@@ -50,6 +50,7 @@ export function makeSky() {
       varying vec3 vDir;
       void main(){
         vec3 rd = normalize(vDir);
+        if (uUnder.x > 0.5) { gl_FragColor = vec4(waterHaze(rd), 1.0); return; }
         vec3 c = skyColor(rd, true);
         float s = dot(rd, uSunDir);
         c += vec3(1.0, 0.86, 0.62) * 14.0 * smoothstep(0.99962, 0.99986, s);

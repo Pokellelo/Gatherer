@@ -1,7 +1,7 @@
 // Builds the heightfield and the derived maps (normals, occlusion, baked sun, biomes).
 // Pure functions of the layout + seed, so every worker produces identical results.
 import { Noise, clamp, clamp01, lerp, smooth, rng } from '../core/math.js';
-import { SIZE, HALF, RES, CELL, SEED, SUN, LAKES, RIVERS, RAVINE, CAMP, TOWN, TRAILS, KARSTS, SPUR } from './layout.js';
+import { SIZE, HALF, RES, CELL, SEED, SUN, LAKES, RIVERS, RAVINE, CAMP, TOWN, HOME, TRAILS, KARSTS, SPUR, PLAY } from './layout.js';
 
 /** Catmull-Rom resample of a coarse polyline to roughly `step` metre spacing. */
 export function resample(pts, step = 6) {
@@ -68,7 +68,7 @@ export class WorldGen {
     this.campY = this.raw(CAMP.x, CAMP.z);
     this.buildTrails();
     this.lanes = new PathField(10);
-    for (const l of TOWN.lanes) this.lanes.add(resample(l.pts, 4).map(([x, z]) => [TOWN.x + x, TOWN.z + z]), l.w);
+    for (const T of [TOWN, HOME]) for (const l of T.lanes) this.lanes.add(resample(l.pts, 4).map(([x, z]) => [T.x + x, T.z + z]), l.w);
   }
 
   buildKarsts() {
@@ -93,7 +93,7 @@ export class WorldGen {
     scatter(9, 560, 1300, 560, 900, 20, 60, 40, 110);
     scatter(8, 400, 900, -350, 200, 14, 40, 30, 80);
     scatter(58, -1900, 1900, 1180, 1960, 16, 95, 30, 165);
-    this.karsts = list;
+    this.karsts = list; this.routes(list, flat);
     this.kgrid = new Array(40 * 40).fill(null);
     for (const k of list) {
       for (let z = Math.floor((k.z - k.reach) / 128); z <= Math.floor((k.z + k.reach) / 128); z++)
@@ -101,6 +101,22 @@ export class WorldGen {
           if (x < -20 || x >= 20 || z < -20 || z >= 20) continue;
           (this.kgrid[x + 20 + (z + 20) * 40] ||= []).push(k);
         }
+    }
+  }
+
+  /**
+   * Some of the smaller towers can be climbed: one buttress rises in steps, short steep pitches with a ledge to rest on
+   * after each, up to a level summit. The rest keep their sheer walls.
+   */
+  routes(list, flat) {
+    const r = rng(SEED + 5);
+    for (const k of list) {
+      const luck = r(), wob = r(); if (k.R < 15 || k.R > 64 || k.H > 112 || luck > 0.62 || Math.abs(k.x) > PLAY - 90 || Math.abs(k.z) > PLAY - 90) continue;
+      const L = k.ax * 1.11, steps = Math.floor(L / 7); if (steps < 2) continue; let best = null;
+      for (const s of [1, -1]) { // up the long side that is clearer of trails, rivers and the village
+        const at = (d) => [k.x + k.c * k.ax * d * s, k.z + k.s * k.ax * d * s], foot = at(1.5), free = Math.min(flat.query(...foot), 50) + Math.min(this.rivers.query(...foot), 60), town = Math.hypot(foot[0] - TOWN.x, foot[1] - TOWN.z); if (town < TOWN.r + 26 || Math.hypot(foot[0] - HOME.x, foot[1] - HOME.z) < HOME.r + 26 || list.some((o) => o !== k && Math.hypot(foot[0] - o.x, foot[1] - o.z) < o.R * 1.25)) continue; if (!best || free > best.free) best = { free, s, foot, at };
+      }
+      if (!best) continue; k.H = clamp(k.H, steps * 5.8, steps * 7.8); k.climb = { s: best.s, steps, wob: wob * 6.28, foot: best.foot, ledges: Array.from({ length: steps }, (_, i) => best.at(1.45 - (1.11 * (i + 0.72)) / steps)) };
     }
   }
 
@@ -250,6 +266,10 @@ export class WorldGen {
         const wall = smooth(1, inner, d);
         const top = 1 - 0.5 * d * d + 0.2 * c.fbm(x / (k.R * 0.55), z / (k.R * 0.55), 3);
         const sea = h < 0 ? -h : 0;
+        if (k.climb && d < 1.75) { // the stepped buttress, and a level top
+          const c2 = k.climb, off = Math.abs(Math.atan2(v * k.az, u * k.ax * c2.s)), across = Math.abs(v * k.az), w = smooth(11.5, 7, across + 2.2 * b.n(x / 11 + c2.wob, z / 11)) * (off < 1.4 ? 1 : 0), run = clamp01((1.45 - (u * c2.s + 0.035 * a.n(x / 13, z / 13 + c2.wob))) / 1.11) * c2.steps, f = Math.min(c2.steps - 1, Math.floor(run)), ramp = (f + 0.95 * smooth(0, 0.38, run - f) + 0.05 * (run - f)) / c2.steps;
+          const flatTop = smooth(0.72, 0.42, d), sheer = wall * lerp(top, 1, flatTop); h += lerp((k.H + sea) * sheer, Math.max(sea * smooth(0, 0.34, run) + k.H * ramp, (k.H + sea) * flatTop * sheer), w) + Math.min(13, k.H * 0.1) * smooth(1.7, 0.95, d) * (1 - wall) * (1 - w) * (h > -1 ? 1 : 0.35); continue;
+        }
         h += (k.H + sea) * wall * top + Math.min(13, k.H * 0.1) * smooth(1.7, 0.95, d) * (1 - wall) * (h > -1 ? 1 : 0.35);
       }
     }
@@ -267,16 +287,18 @@ export class WorldGen {
     // The village stands on a level shelf that falls away to the lake.
     const vd = Math.hypot(x - TOWN.x, z - TOWN.z);
     if (vd < TOWN.r + 24) h = lerp(h, TOWN.y, smooth(TOWN.r + 24, TOWN.r, vd) * smooth(-0.7, 0.35, h));
+    const hd = Math.hypot(x - HOME.x, z - HOME.z); if (hd < HOME.r + 20) h = lerp(h, HOME.y, smooth(HOME.r + 20, HOME.r, hd) * smooth(-0.7, 0.35, h));
     const cd = Math.hypot(x - CAMP.x, z - CAMP.z);
     if (cd < CAMP.r + 46) h = lerp(h, this.campY, smooth(CAMP.r + 44, CAMP.r, cd));
     return h;
   }
 
-  /** 0..1: how trodden the village ground is (lanes, square, building plots). */
+  /** 0..1: how trodden the ground is in the village and at the hunter's home (lanes, square, building plots). */
   trodden(x, z, wob) {
-    const u = x - TOWN.x, v = z - TOWN.z; if (u * u + v * v > 2600) return 0;
-    const ld = this.lanes.query(x, z); let t = ld < 10 ? smooth(this.lanes.w + 1.6, this.lanes.w - 0.6, ld + wob) : 0; t = Math.max(t, 0.16 * smooth(TOWN.r + 3, TOWN.r - 6, Math.hypot(u, v)), smooth(TOWN.plaza + 1.5, TOWN.plaza - 2, Math.hypot(u, v) + wob * 1.5));
-    for (const b of TOWN.buildings) { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = u - b.x, dz = v - b.z, q = Math.max(Math.abs(dx * c - dz * s) - b.w / 2, Math.abs(dx * s + dz * c) - b.d / 2); t = Math.max(t, smooth(2.2, 0.4, q + wob * 0.5)); }
+    const T = Math.hypot(x - HOME.x, z - HOME.z) < Math.hypot(x - TOWN.x, z - TOWN.z) ? HOME : TOWN, u = x - T.x, v = z - T.z, ld = this.lanes.query(x, z); let t = ld < 10 ? smooth(this.lanes.w + 1.6, this.lanes.w - 0.6, ld + wob) : 0;
+    if (T === HOME) { t = Math.max(t, 0.23 * smooth(1.2, -0.8, Math.max(Math.abs(u) - T.w, Math.abs(v) - T.d))); for (const [a, b, w, d] of T.soil) t = Math.max(t, 0.9 * smooth(0.9, -0.5, Math.max(Math.abs(u - a) - w, Math.abs(v - b) - d) + wob * 0.5)); } // a mown yard with earth round the beds
+    else t = Math.max(t, 0.16 * smooth(T.r + 3, T.r - 6, Math.hypot(u, v)), T.plaza ? smooth(T.plaza + 1.5, T.plaza - 2, Math.hypot(u, v) + wob * 1.5) : 0);
+    for (const b of T.buildings) { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = u - b.x, dz = v - b.z, q = Math.max(Math.abs(dx * c - dz * s) - b.w / 2, Math.abs(dx * s + dz * c) - b.d / 2); t = Math.max(t, smooth(2.2, 0.4, q + wob * 0.5)); }
     return t;
   }
 
@@ -349,7 +371,7 @@ export class WorldGen {
         const td = this.trails.query(x, z), tw = this.trails.w;
         f *= smooth(tw + 0.8, tw + 5, td);
         f *= smooth(CAMP.r + 2, CAMP.r + 26, Math.hypot(x - CAMP.x, z - CAMP.z));
-        const vd = Math.hypot(x - TOWN.x, z - TOWN.z); f *= smooth(TOWN.r, TOWN.r + 20, vd);
+        const vd = Math.hypot(x - TOWN.x, z - TOWN.z); f *= smooth(TOWN.r, TOWN.r + 20, vd); const hd = Math.hypot(x - HOME.x, z - HOME.z); f *= smooth(HOME.r, HOME.r + 14, hd);
         const rv = this.ravine.query(x, z);
         if (rv < 30) f *= smooth(9, 19, rv);
         // Golden fields
@@ -357,7 +379,7 @@ export class WorldGen {
         let g = smooth(660, 380, gx2) * smooth(-470, -230, gz2) * smooth(980, 800, gz2) * smooth(-1250, -900, gx2);
         g *= smooth(-0.3, 0.12, c.fbm(x / 170, z / 170, 3)) * smooth(0.5, 0.22, slope);
         g = Math.max(g, 0.55 * northness * smooth(0.1, 0.5, c.fbm(x / 120, z / 120, 3)) * smooth(90, 200, h));
-        g *= lerp(0.25, 1, smooth(TOWN.r - 6, TOWN.r + 14, vd));
+        g *= lerp(0.25, 1, smooth(TOWN.r - 6, TOWN.r + 14, vd)) * lerp(0.2, 1, smooth(HOME.r - 4, HOME.r + 8, hd));
         // Sand: sea beaches, thin gravel elsewhere
         let s = smooth(900, 975, z) * smooth(3.4, 1.7, h + nB);
         s = Math.max(s, 0.75 * smooth(water + 0.9, water + 0.1, h + nB * 0.5));
@@ -368,7 +390,7 @@ export class WorldGen {
         let t = Math.max(tr, rv < 24 ? 0.8 * smooth(13, 7, rv) * (smooth(0, 0.1, this.ravine.t) * smooth(1, 0.92, this.ravine.t)) : 0);
         const cd = Math.hypot(x - CAMP.x, z - CAMP.z);
         if (cd < CAMP.r + 6) t = Math.max(t, 0.75 * smooth(CAMP.r + 2, CAMP.r - 8, cd + nB * 5));
-        if (vd < 52) t = Math.max(t, this.trodden(x, z, nB * 1.2));
+        if (vd < 52 || hd < 74) t = Math.max(t, this.trodden(x, z, nB * 1.2));
         biome[o + 3] = Math.round(clamp01(t) * 255);
       }
     }
@@ -379,6 +401,7 @@ export class WorldGen {
 export function regionAt(x, z, h) {
   const near = (px, pz, r) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
   if (near(TOWN.x, TOWN.z, TOWN.r + 12) || (Math.abs(z - TOWN.z) < 9 && x > TOWN.x && x < TOWN.x + TOWN.pier.x0 + TOWN.pier.len + 8)) return 'town';
+  if (near(HOME.x, HOME.z, HOME.r + 6)) return 'home';
   if (near(CAMP.x, CAMP.z, 60)) return 'camp';
   const [dark, , ] = [LAKES[1]];
   if (near(LAKES[2].x, LAKES[2].z, 230)) return 'tarn';

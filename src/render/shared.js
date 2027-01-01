@@ -17,6 +17,8 @@ export const U = {
   uGndAmb: { value: new THREE.Color(0.50, 0.47, 0.28).multiplyScalar(1.35) },
   uPlayer: { value: new THREE.Vector3() },
   uShadowFade: { value: 60 },
+  uUnder: { value: new THREE.Vector4() }, // camera under water (0/1), height of that surface, loss of sight per metre
+  uWaterCol: { value: new THREE.Color(0.05, 0.37, 0.33) },
   uCamRight: { value: new THREE.Vector3() },
 };
 
@@ -61,6 +63,8 @@ uniform vec3 uSunCol;
 uniform vec3 uSkyAmb;
 uniform vec3 uGndAmb;
 uniform vec3 uPlayer;
+uniform vec4 uUnder;
+uniform vec3 uWaterCol;
 // The map mirrors past its borders, so the horizon never ends.
 vec2 mapCoord(vec2 xz) { return abs(mod((xz + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)} + 1.0, 2.0) - 1.0); }
 vec2 mapUv(vec2 xz) { return (mapCoord(xz) * ${(RES - 1).toFixed(1)} + 0.5) / ${RES.toFixed(1)}; }
@@ -85,11 +89,24 @@ vec3 hazeColor(vec3 rd) {
   vec3 c = mix(vec3(0.56, 0.72, 0.90), vec3(0.42, 0.63, 0.92), clamp(rd.y * 3.0, 0.0, 1.0));
   return c + vec3(0.55, 0.36, 0.16) * (0.35 * pow(s, 3.0) + 0.5 * pow(s, 14.0));
 }
+// Looking through water: what lies far away, and how light fades and ripples on the way down.
+vec3 waterHaze(vec3 rd) { return uWaterCol * mix(0.30, 1.45, smoothstep(-0.75, 0.95, rd.y)) * exp(-max(uUnder.y - cameraPosition.y, 0.0) * 0.055); }
+vec3 sunken(vec3 col, vec3 wp, float dist, vec3 rd) {
+  float down = uUnder.y - wp.y;
+  if (down > 0.0) {
+    vec2 q = wp.xz + uSunDir.xz * down * 0.55;
+    float a = texture2D(uNoiseTex, q * 0.060 + uTime * vec2(0.0110, 0.0070)).b, b = texture2D(uNoiseTex, q * 0.073 - uTime * vec2(0.0090, -0.0110)).b;
+    float net = smoothstep(0.66, 0.98, min(a, b));
+    col *= exp(-down * vec3(0.135, 0.040, 0.036)) * (0.86 + 2.6 * net * exp(-down * 0.10));
+  }
+  return mix(waterHaze(rd), col, exp(-dist * uUnder.z * vec3(1.45, 1.0, 0.95)));
+}
 // Thin blue air everywhere plus mist that pools in the lowlands.
 vec3 aerial(vec3 col, vec3 wp) {
   vec3 d = wp - cameraPosition;
   float dist = length(d);
   vec3 rd = d / max(dist, 0.001);
+  if (uUnder.x > 0.5) return sunken(col, wp, dist, rd);
   const float b = 0.021;
   float ry = abs(rd.y) < 0.0005 ? 0.0005 : rd.y;
   float mist = 0.00085 * exp(-max(cameraPosition.y, 0.0) * b) * (1.0 - exp(-clamp(dist * ry * b, -30.0, 30.0))) / (ry * b);

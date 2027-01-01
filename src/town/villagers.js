@@ -1,51 +1,50 @@
 // The people of the village: same skeleton and animation as the hunter, simpler bodies, everyday clothes.
 import * as THREE from 'three';
 import { TOWN } from '../world/layout.js';
-import { BONES, BONE_NAMES, C, M, Skin, buildHead, creatureMaterial } from '../player/hunter.js';
+import { BONES, BONE_NAMES, M, Skin, creatureMaterial } from '../player/skin.js';
+import { BASE, BASE as C } from '../player/outfits.js';
+import * as W from '../player/clothes.js';
+import { buildHead } from '../player/head.js';
 import { Animator } from '../player/animator.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/math.js';
 
 let faces = 0; // each villager blinks in their own rhythm
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 
-function body(s, o) {
-  const mix = (a, b, t) => [[a, 1 - t], [b, t]], tb = (y) => (y < 1.09 ? mix('hips', 'spine', smooth(0.98, 1.09, y)) : y < 1.24 ? mix('spine', 'chest', smooth(1.1, 1.24, y)) : [['chest', 1]]), f = o.stout ?? 1;
-  const torso = [[0.84, 0.172, 0.13], [0.9, 0.174, 0.132], [0.98, 0.164, 0.124], [1.06, 0.15, 0.114], [1.14, 0.15, 0.114], [1.24, 0.162, 0.12], [1.33, 0.168, 0.118], [1.39, 0.158, 0.104], [1.425, 0.125, 0.086], [1.452, 0.078, 0.066]];
-  s.loft(torso.map(([y, a, b]) => ({ c: [0, y, -0.006], rx: a * lerp(f, 1, smooth(1.2, 1.42, y)), rz: b * lerp(f, 1, smooth(1.2, 1.42, y)), b: tb(y) })), { seg: 22, col: o.top, mat: M.cloth, capA: true });
-  s.loft([[1.44, 0.082], [1.466, 0.07], [1.46, 0.062]].map(([y, r]) => ({ c: [0, y, -0.012], rx: r, rz: r * 0.94, b: [['chest', 1]] })), { seg: 16, col: o.trim, mat: M.cloth });
-  s.lock([V(0, 1.44, 0.066), V(0, 1.33, 0.117), V(0, 1.15, 0.114 * f + 0.002), V(0, 0.9, 0.13 * f)], () => [0.011, 0.004], { col: o.trim, mat: M.cloth, n: 10, seg: 5, up: V(0, 0, 1), b: (t) => tb(lerp(1.44, 0.9, t)) });
-  // waist cloth, or a sash across the shoulder
-  s.loft([[0.955, 0.176, 0.136], [0.985, 0.18, 0.14], [1.02, 0.17, 0.132]].map(([y, a, b]) => ({ c: [0, y, -0.006], rx: a * f, rz: b * f, b: [['hips', 1]] })), { seg: 20, col: o.sash, mat: M.cloth });
-  if (o.shawl) { const P = (t) => { const a = t * TAU; return V(Math.sin(a) * 0.155 + 0.01, 1.235 + 0.185 * Math.sin(a), Math.cos(a) * (0.13 + 0.01 * f)); }; s.lock(Array.from({ length: 21 }, (_, i) => P(i / 20)), () => [0.05, 0.008], { col: o.sash, mat: M.cloth, n: 30, seg: 6, up: V(0, 0, 1), b: (t) => tb(P(t).y) }); }
-}
-function limbs(s, o) {
+const SKIN = ['#c98d62', '#b97c52', '#d6a67c', '#a66d47'], dim = (c, k) => `#${new THREE.Color(c).multiplyScalar(k).getHexString()}`;
+/** A villager's clothes: short jacket, trousers or a woven tube skirt, sandals, and a shawl, hat or flowers. */
+function clothe(s, o) {
+  const C = { ...BASE, skin: o.skin, main: o.top, mainD: dim(o.top, 0.55), hem: o.trim, gold: o.trim, linen: o.trim, sash: o.sash, sashD: dim(o.sash, 0.6), legs: o.bottom }, from = s.p.length;
+  W.base(s, o.bottom); W.bodice(s, C, { seams: [1.25], low: 0.98 }); W.collar(s, C, { high: 1.476, r: 0.061, open: 0.3 });
+  for (const sd of [1, -1]) s.sheet([-1, 0, 1].map((u) => Array.from({ length: 12 }, (_, i) => { const y = lerp(0.985, 1.43, i / 11); return s.v(W.trunk(sd * 0.055 + u * 0.05, y, 0.0135 + 0.0012 * (1 - u * u)), o.trim, M.cloth, W.spineAt(y)); })));
+  for (const y of [1.36, 1.28, 1.2, 1.12]) s.ball(W.trunk(0, y, 0.0165), { x: 0.013, y: 0.0042, z: 0.0035 }, C.mainD, M.cloth, W.spineAt(y), 5);
+  if (!o.skirt) { W.skirt(s, C, { from: 0.1, to: TAU - 0.1, low: 0.84, pleats: 9, depth: 0.003, trim: null }); }
+  W.sash(s, C, { low: 0.985, top: 1.045, edge: null });
+  const V3 = s.p; for (let i = from; i < V3.length; i += 3) { const y = V3[i + 1], f = 1 + ((o.stout ?? 1) - 1) * smooth(1.42, 1.2, y); V3[i] *= f; V3[i + 2] *= f; }
+  if (o.shawl) { // over the left shoulder, one end hanging behind
+    const T = (a, y, q = 0.022) => W.trunk(a, y, q), P = [T(-1.35, 1.05), T(-0.75, 1.13, 0.024), T(-0.1, 1.25, 0.03), T(0.45, 1.36, 0.026), V(0.1, 1.468, 0.03), V(0.102, 1.476, -0.04), T(Math.PI - 0.6, 1.37, 0.022), T(Math.PI - 0.5, 1.24, 0.024), T(Math.PI - 0.42, 1.08, 0.03)];
+    s.lock(P, (t) => [0.05 * lerp(0.62, 1, Math.abs(t - 0.52) * 2), 0.0065 + 0.002 * Math.sin(t * 40) ** 2], { col: o.sash, mat: M.cloth, n: 40, seg: 8, up: V(0, 0.3, 1), b: (t) => (t > 0.35 ? [['chest', 1]] : W.spineAt(lerp(1.05, 1.3, t / 0.35))) });
+  }
   for (const sd of [1, -1]) {
-    const n = sd > 0 ? 'L' : 'R', a = `arm${n}`, f = `fore${n}`, h = `hand${n}`, g = `fing${n}`, c = `clav${n}`, X = (x) => x * sd, ring = (x, y, r, b, k = 1) => ({ c: [X(x), y, -0.004], rx: r, rz: r * k, b });
-    const L = o.sleeve ?? 1; // 0 short .. 1 long
-    s.loft([...(L ? [] : [ring(0.19, 1.2, 0.04, [[a, 1]]), ring(0.194, 1.155, 0.038, [[a, 0.8], [f, 0.2]]), ring(0.196, 1.125, 0.0375, [[a, 0.5], [f, 0.5]]), ring(0.198, 1.09, 0.038, [[a, 0.2], [f, 0.8]]), ring(0.2, 1.04, 0.0385, [[f, 1]])]), ring(0.203, 0.97, 0.034, [[f, 1]]), ring(0.206, 0.89, 0.026, [[f, 0.6], [h, 0.4]])], { seg: 12, col: o.skin, mat: M.skin });
-    s.loft([ring(0.116, 1.42, 0.032, [['chest', 1]]), ring(0.142, 1.415, 0.055, [[c, 0.85], [a, 0.15]]), ring(0.166, 1.39, 0.06, [[a, 0.65], [c, 0.35]]), ring(0.18, 1.3, 0.056, [[a, 1]]), ring(0.188, 1.215, 0.054, [[a, 1]]), ...(L ? [ring(0.195, 1.125, 0.052, [[a, 0.5], [f, 0.5]]), ring(0.2, 1.03, 0.051, [[f, 1]]), ring(0.203, 0.96, 0.052, [[f, 1]])] : [])], { seg: 14, col: o.top, mat: M.cloth });
-    s.loft(L ? [ring(0.203, 0.975, 0.054, [[f, 1]]), ring(0.204, 0.945, 0.055, [[f, 1]]), ring(0.204, 0.945, 0.04, [[f, 1]])] : [ring(0.187, 1.225, 0.0565, [[a, 1]]), ring(0.189, 1.195, 0.0575, [[a, 1]]), ring(0.189, 1.195, 0.04, [[a, 1]])], { seg: 14, col: o.trim, mat: M.cloth });
-    s.loft([ring(0.206, 0.895, 0.026, [[f, 0.5], [h, 0.5]]), { c: [X(0.208), 0.85, 0.003], rx: 0.019, rz: 0.036, e: 3, b: [[h, 1]] }, { c: [X(0.21), 0.81, 0.005], rx: 0.0165, rz: 0.04, e: 3, b: [[h, 1]] }, { c: [X(0.21), 0.79, 0.005], rx: 0.014, rz: 0.037, e: 3, b: [[h, 0.5], [g, 0.5]] }], { seg: 12, col: o.skin, mat: M.skin, capB: true });
-    for (let i = 0; i < 4; i++) { const z = 0.031 - i * 0.0185, l = [0.06, 0.068, 0.064, 0.05][i]; s.lock([V(X(0.21), 0.797, z), V(X(0.208), 0.797 - l * 0.5, z), V(X(0.201), 0.797 - l, z)], (t) => [0.0085 * (1 - t * 0.3), 0.0088 * (1 - t * 0.35)], { col: o.skin, mat: M.skin, b: [[g, 1]], n: 4, seg: 5, up: V(1, 0, 0) }); }
-    s.lock([V(X(0.203), 0.853, 0.031), V(X(0.197), 0.83, 0.05), V(X(0.192), 0.805, 0.058)], (t) => [0.0105 * (1 - t * 0.35), 0.0098 * (1 - t * 0.35)], { col: o.skin, mat: M.skin, b: [[h, 1]], n: 4, seg: 6 });
-    // legs, sandals
-    const t = `thigh${n}`, k = `shin${n}`, ft = `foot${n}`, tt = `toe${n}`, leg = (x, y, r, b, kz = 1.05, z = 0) => ({ c: [X(x), y, z], rx: r, rz: r * kz, b });
-    s.loft([leg(0.099, 0.47, 0.05, [[t, 0.3], [k, 0.7]]), leg(0.1, 0.4, 0.053, [[k, 1]], 1.05, -0.008), leg(0.1, 0.3, 0.046, [[k, 1]], 1.05, -0.01), leg(0.1, 0.2, 0.036, [[k, 1]], 1.05, -0.012), leg(0.1, 0.11, 0.032, [[k, 0.6], [ft, 0.4]], 1.15, -0.012), leg(0.1, 0.07, 0.034, [[ft, 1]], 1.3, -0.014)], { seg: 12, col: o.skin, mat: M.skin });
+    const n = sd > 0 ? 'L' : 'R', ft = `foot${n}`, tt = `toe${n}`, X = (x) => x * sd; W.arm(s, sd, o.skin, M.skin, 1.3); W.hand(s, C, sd, null); if (o.sleeve === 0) W.shortSleeve(s, C, sd, { cuff: o.trim }); else W.sleeve(s, C, sd, { col: o.top, from: 1.5, cuff: o.trim, end: 0.965, fat: 1.06 });
+    W.bareLeg(s, C, sd); if (!o.skirt) W.trousers(s, C, sd, { col: o.bottom, loose: 1.15, low: 0.245 });
     const secs = [[-0.08, 0.024, 0.05, [[ft, 1]]], [-0.05, 0.034, 0.085, [[ft, 1]]], [0, 0.035, 0.085, [[ft, 1]]], [0.05, 0.04, 0.062, [[ft, 1]]], [0.095, 0.044, 0.046, [[ft, 0.4], [tt, 0.6]]], [0.135, 0.038, 0.036, [[tt, 1]]], [0.16, 0.018, 0.026, [[tt, 1]]]];
     const foot = (w, lo, hi, col, mat) => s.sheet(secs.map(([z, ww, hh, b]) => Array.from({ length: 11 }, (_, i) => { const q = ((i % 10) / 10) * TAU, sn = Math.sin(q), cs = Math.cos(q); return s.v(V(X(0.102) + sn * (ww + w), cs > 0 ? lerp(lo, hi ?? hh, cs) : lo - 0.012 * -cs, z * (1 + w * 2)), col, mat, b); }))); foot(0, 0.022, null, o.skin, M.skin); foot(0.007, 0.012, 0.022, C.leatherD, M.leather);
     s.lock([V(X(0.058), 0.03, 0.03), V(X(0.085), 0.072, 0.05), V(X(0.125), 0.07, 0.05), V(X(0.147), 0.03, 0.03)], () => [0.01, 0.004], { col: C.leather, mat: M.leather, b: [[ft, 1]], n: 6, seg: 5 });
-    if (!o.skirt) s.loft([leg(0.07, 0.94, 0.078, [['hips', 0.8], [t, 0.2]], 1.3), leg(0.084, 0.87, 0.096, [['hips', 0.35], [t, 0.65]], 1.15), leg(0.09, 0.76, 0.094, [[t, 1]], 1.1), leg(0.096, 0.62, 0.088, [[t, 1]], 1.08), leg(0.098, 0.5, 0.082, [[t, 0.5], [k, 0.5]], 1.08), leg(0.1, 0.38, 0.082, [[k, 1]], 1.06), leg(0.1, 0.27, 0.084, [[k, 1]], 1.06), leg(0.1, 0.265, 0.06, [[k, 1]], 1.06)], { seg: 14, col: o.bottom, mat: M.cloth });
   }
-  if (o.skirt) { // a tube skirt shared between both legs, with a woven band at the hem
-    const rows = 13, seg = 26, hem = new THREE.Color(o.hem || o.sash), base = new THREE.Color(o.bottom), line = new THREE.Color(o.trim);
-    s.sheet(Array.from({ length: rows + 1 }, (_, j) => { const q = j / rows, y = lerp(0.97, 0.2, q); return Array.from({ length: seg + 1 }, (_, i) => { const a = ((i % seg) / seg) * TAU, x = Math.sin(a), z = Math.cos(a), wl = smooth(-0.7, 0.7, x), kn = smooth(0.6, 0.4, y), hi = smooth(0.8, 0.97, y), e = 1 - hi * 0.9; return s.v(V(x * lerp(0.17, 0.196, smooth(0, 0.3, q)), y, z * lerp(0.13, 0.152, q) + 0.01 * q), j > rows - 3 ? hem : j === rows - 3 || j === 4 || j === 7 ? line : base, M.cloth, [['hips', hi * 0.9 + 0.001], [`thigh${wl > 0.5 ? 'L' : 'R'}`, Math.max(wl, 1 - wl) * (1 - kn) * e + 1e-4], [`thigh${wl > 0.5 ? 'R' : 'L'}`, Math.min(wl, 1 - wl) * (1 - kn) * e + 1e-4], [wl > 0.5 ? 'shinL' : 'shinR', kn * e + 1e-4]]); }); }));
+  if (o.skirt) { // a tube skirt shared between both legs, woven in bands with a broad hem
+    const seg = 30, col = (c) => new THREE.Color(c), base = col(o.bottom), line = col(o.trim), hem = col(o.hem || o.sash), rows = [[0, base], [0.05, base], [0.12, base], [0.2, base], [0.2, line], [0.222, line], [0.222, base], [0.26, base], [0.26, line], [0.272, line], [0.272, base], [0.36, base], [0.46, base], [0.46, line], [0.482, line], [0.482, base], [0.52, base], [0.52, line], [0.532, line], [0.532, base], [0.62, base], [0.7, base], [0.76, base], [0.76, line], [0.782, line], [0.782, hem], [0.86, hem], [0.94, hem], [0.94, line], [0.962, line], [0.962, hem], [1, hem]];
+    s.sheet(rows.map(([q, c]) => { const y = lerp(0.995, 0.2, q); return Array.from({ length: seg + 1 }, (_, i) => { const a = ((i % seg) / seg) * TAU, x = Math.sin(a), z = Math.cos(a), wl = smooth(-0.7, 0.7, x), kn = smooth(0.6, 0.4, y), hi = smooth(0.8, 0.97, y), e = 1 - hi * 0.9, r = 1 + 0.012 * Math.sin(a * 7) * smooth(0.1, 0.6, q); return s.v(V(x * lerp(0.168, 0.196, smooth(0, 0.3, q)) * r, y, (z * lerp(0.126, 0.152, q) + 0.01 * q) * r), c, M.cloth, [['hips', hi * 0.9 + 0.001], [`thigh${wl > 0.5 ? 'L' : 'R'}`, Math.max(wl, 1 - wl) * (1 - kn) * e + 1e-4], [`thigh${wl > 0.5 ? 'R' : 'L'}`, Math.min(wl, 1 - wl) * (1 - kn) * e + 1e-4], [wl > 0.5 ? 'shinL' : 'shinR', kn * e + 1e-4]]); }); }));
   }
 }
 function hat(s, o) {
-  const H = [['head', 1]], y = 1.71;
+  const H = [['head', 1]], y = 1.705;
   if (o.hat === 'cone') { s.loft([[0.0, 0.245], [0.012, 0.248], [0.05, 0.185], [0.1, 0.115], [0.145, 0.055], [0.172, 0.004]].map(([h, r]) => ({ c: [0, y + h, -0.005], rx: r, rz: r, b: H, ty: -0.12 })), { seg: 26, col: '#c9ab6a', mat: M.wicker }); s.loft([[0.002, 0.244], [0.05, 0.12], [0.075, 0.03]].map(([h, r]) => ({ c: [0, y + h, -0.005], rx: r, rz: r, b: H, ty: -0.12 })), { seg: 20, col: '#7d6236', mat: M.wicker }); }
-  if (o.hat === 'wrap') { const P = (t, r, h) => { const a = t * TAU * 2; return V(Math.sin(a) * 0.092 * r, 1.7 + h + 0.02 * t - 0.02 * Math.cos(a), Math.cos(a) * 0.108 * r + 0.006); }; s.lock(Array.from({ length: 33 }, (_, i) => P(i / 32, 1, 0)), (t) => [0.026, 0.014 + 0.003 * Math.sin(t * 40)], { col: o.sash, col2: o.trim, mat: M.cloth, b: H, n: 44, seg: 6 }); s.ball(V(0, 1.72, -0.006), { x: 0.088, y: 0.05, z: 0.104 }, o.sash, M.cloth, H, 8); }
-  if (o.bun) { s.ball(V(0, 1.735, -0.085), { x: 0.045, y: 0.042, z: 0.042 }, o.hair, M.hair, H, 8); s.disc(V(0, 1.735, -0.05), V(0, 0.3, 1), 0.03, 0.006, C.brass, M.brass, H, 10, 0.004); for (const [x, c] of [[0.03, '#f4efe2'], [0.045, '#e0486a'], [-0.03, '#f0b030']]) s.ball(V(x, 1.75, -0.055), 0.014, c, M.cloth, H, 5); }
+  if (o.hat === 'wrap') { // a cloth wound round the head, crossed above the brow
+    s.loft([[1.668, 0.096, 0.11], [1.69, 0.1, 0.115], [1.715, 0.097, 0.112], [1.74, 0.083, 0.097], [1.76, 0.055, 0.066], [1.77, 0.004, 0.005]].map(([h, a, b]) => ({ c: [0, h, 0.006], rx: a, rz: b, b: H, ty: 0.1 })), { seg: 26, col: o.sash, mat: M.cloth });
+    for (const [k, c] of [[1, o.trim], [-1, o.sash]]) s.lock(Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * TAU; return V(Math.sin(a) * 0.1, 1.692 + 0.016 * k * Math.sin(a) + 0.012 * Math.cos(a), Math.cos(a) * 0.117 + 0.006); }), (t) => [0.0165 + 0.002 * Math.sin(t * 50), 0.0085], { col: c, mat: M.cloth, b: H, n: 44, seg: 7, up: V(0, 0, 1) });
+  }
+  if (o.bun) { s.ball(V(0, 1.738, -0.088), { x: 0.046, y: 0.043, z: 0.042 }, o.hair, M.hair, H, 9); s.disc(V(0, 1.735, -0.052), V(0, 0.3, 1), 0.032, 0.006, C.brass, M.brass, H, 10, 0.004); for (const [x, yy, z, c] of [[0.045, 1.742, -0.052, '#f4efe2'], [0.062, 1.728, -0.045, '#e0486a'], [0.058, 1.752, -0.066, '#f0b030']]) { s.ball(V(x, yy, z), 0.006, '#f2c33c', M.cloth, H, 4); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; s.ball(V(x + 0.005, yy + Math.cos(a) * 0.0105, z + Math.sin(a) * 0.0105), { x: 0.0045, y: 0.0075, z: 0.0075 }, c, M.cloth, H, 4); } } }
 }
 
 const FOLK = [ // at / path are metres from the centre of the village
@@ -54,19 +53,18 @@ const FOLK = [ // at / path are metres from the centre of the village
   { at: [-15.5, -6.9], yaw: 0, tall: 0.94, look: { skirt: true, top: '#5f8a4a', bottom: '#6b2f24', trim: '#f0dca8', sash: '#d98a2c', hat: 'wrap', stout: 1.08 } },
   { at: [-20.5, 7], yaw: Math.PI, tall: 0.97, look: { top: '#c8a24e', bottom: '#4a3a2c', trim: '#6b3a22', sash: '#3f7a86', hat: 'cone', sleeve: 0 } },
   { at: [-25.5, 6.9], yaw: Math.PI, tall: 0.93, look: { skirt: true, shawl: true, top: '#2f6f6a', bottom: '#5a2340', trim: '#f0c860', sash: '#c8452f', bun: true } },
-  { spot: 'store', side: 1.55, tall: 1.02, look: { top: '#3c5a46', bottom: '#2b2a26', trim: '#d9a032', sash: '#8f2c20', stout: 1.1, hat: 'wrap' } },
+  { at: [11.4, 15.2], yaw: 2.9, tall: 1.02, look: { top: '#3c5a46', bottom: '#2b2a26', trim: '#d9a032', sash: '#8f2c20', stout: 1.1, hat: 'wrap' } },
   { spot: 'rest', side: -1.5, tall: 0.96, look: { skirt: true, shawl: true, top: '#efe4cf', bottom: '#2f5f6a', trim: '#d9a032', sash: '#c8553a', bun: true, sleeve: 0 } },
   { path: [[-29, 1.2], [-12, -1], [1, -3], [1.6, -15], [0.4, -3], [-12, 1.2]], speed: 1.1, rest: 5, tall: 0.97, look: { skirt: true, shawl: true, top: '#7a4a8a', bottom: '#3a2450', trim: '#e9c9d8', sash: '#e0a23a', bun: true } },
   { path: [[3, 1.5], [22, 0.6], [44, 0], [70, 0.5], [90, 0.3], [70, -0.4], [44, 0], [20, -0.8]], speed: 1.25, rest: 9, tall: 1.03, look: { top: '#31506e', bottom: '#57432e', trim: '#1e2c3a', sash: '#c23a2a', hat: 'cone', sleeve: 0 } },
   { path: [[-2, 3], [-6, 0], [-4, -6], [3, -8], [6, -3], [1, 4], [0, 16], [0.5, 8]], speed: 2.9, rest: 2.2, tall: 0.68, kid: true, look: { top: '#e08a2c', bottom: '#2f5f7a', trim: '#f4e8c8', sash: '#f4e8c8', sleeve: 0 } },
   { at: [-15.6, 27.2], yaw: -0.7, work: true, tall: 0.98, look: { top: '#6f7f8e', bottom: '#3a342c', trim: '#2c343c', sash: '#a8622c', hat: 'cone' } },
 ];
-const SKIN = ['#c98f66', '#b97d55', '#d3a078', '#a86f4a'];
 
 class Villager {
   constructor(d, i, world, material) {
     this.d = d; this.world = world; this.r = 0.26 * Math.max(0.8, d.tall); const s = new Skin(), look = { skin: SKIN[i % 4], hair: d.grey ? '#9a9a98' : '#1d1715', ...d.look };
-    buildHead(s, { skin: look.skin, lip: '#a85f50', brow: '#2a1d18', hair: look.hair, hairD: '#0f0b0a', iris: '#3a2416', blush: '#a8664a', plain: true, seed: faces++ }); body(s, look); limbs(s, look); hat(s, look);
+    buildHead(s, { skin: look.skin, brow: '#2a1d18', hair: look.hair, hairD: '#0d0908', hairL: '#2b211d', lash: '#1a0f0c', iris: '#6b3f22', arch: 0.0045, smile: 0.0017, plain: true, seed: faces++ }); clothe(s, look); hat(s, look);
     const bones = {}, list = []; for (const n of BONE_NAMES) { const [p, x, y, z] = BONES[n], b = new THREE.Bone(); if (p) { const q = BONES[p]; b.position.set(x - q[1], y - q[2], z - q[3]); bones[p].add(b); } else b.position.set(x, y, z); bones[n] = b; list.push(b); }
     const mesh = new THREE.SkinnedMesh(s.geometry(), material); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; const root = (this.root = new THREE.Group()); root.add(bones.hips, mesh); root.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(list), new THREE.Matrix4());
     root.scale.setScalar(d.tall); if (d.kid) bones.head.scale.setScalar(1.55);
@@ -97,7 +95,7 @@ class Villager {
 
 export class Villagers {
   constructor(world) {
-    this.group = new THREE.Group(); const { material } = creatureMaterial(world.env); this.list = FOLK.map((d, i) => new Villager(d, i, world, material)); this.list.forEach((v) => this.group.add(v.root)); this.world = world;
+    this.group = new THREE.Group(); const { material } = creatureMaterial(world.env, true); this.list = FOLK.map((d, i) => new Villager(d, i, world, material)); this.list.forEach((v) => this.group.add(v.root)); this.world = world;
   }
   update(dt, player, pet) {
     const away = Math.hypot(player.pos.x - TOWN.x, player.pos.z - TOWN.z) > 260; this.group.visible = !away; if (away) return;

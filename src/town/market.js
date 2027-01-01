@@ -5,10 +5,10 @@ import { hash2 } from '../core/math.js';
 /** Keys match the town's spots; the number is the stall's `goods` in the village plan. deals: its own trade, paid better and kept in stock. */
 export const STALLS = {
   stall0: { name: 'Mushroom stall', deals: (i) => i.kind === 'Mushroom' && i.rare < 3, trade: 'mushrooms' },
-  stall1: { name: 'Potter', deals: (i) => i.rare === 3, trade: 'rare curiosities' },
-  stall2: { name: 'Herb stall', deals: (i) => i.kind === 'Herb', trade: 'herbs' },
+  stall1: { name: 'Potter', deals: (i) => i.rare === 3 || i.kind === 'Shell', trade: 'shells and rare curiosities' },
+  stall2: { name: 'Herb stall', deals: (i) => i.kind === 'Herb' || i.kind === 'Flower', trade: 'herbs and flowers' },
   stall3: { name: 'Weaver', deals: (i) => i.kind === 'Vine', trade: 'vines' },
-  stall4: { name: 'Fruit stall', deals: (i) => i.kind === 'Berry' && i.rare < 3, trade: 'berries' },
+  stall4: { name: 'Fruit stall', deals: (i) => (i.kind === 'Berry' || i.kind === 'Fruit') && i.rare < 3, trade: 'berries and fruit' },
 };
 export const ROUND = 600; // seconds of play between deliveries
 // Own trade and demand together pay 1.875 times the base price, always less than the charge, so reselling never earns.

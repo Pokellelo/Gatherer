@@ -31,8 +31,9 @@ export function weave(s, { C, M }, shape, b, { N = 20, tight = 7, stakes = 8, tu
   for (let i = 0; i < 30; i++) { const a = (i / 30) * TAU; s.lock([P(0.968, a, 0.0125), P(1.01, a + 0.035, 0.0125), P(1.022, a + 0.05, 0), P(1.01, a + 0.06, -0.011)], () => [0.0035, 0.0022], { col: '#b5803f', mat: M.wicker, b, n: 5, seg: 5 }); }
 }
 
-export function buildBasket(s, { C, M }, surf, torsoBones) {
-  const b = [['back', 1]], P = (t, a, o) => BASKET.at(t, a, o);
+/** lift: how much the straps clear, for clothes that are thick on the shoulders. */
+export function buildBasket(s, { C, M, lift = 0 }, skin, torsoBones) {
+  const surf = (a, y, o) => skin(a, y, o + lift), b = [['back', 1]], P = (t, a, o) => BASKET.at(t, a, o);
   weave(s, { C, M }, BASKET, b);
   // cord lashed round the belly with a loose knot
   s.lock(Array.from({ length: 41 }, (_, i) => P(0.44 + 0.012 * Math.sin(i * 0.9), (i / 40) * TAU, 0.0125)), () => [0.0042, 0.0042], { col: '#4a4638', mat: M.cloth, b, n: 64, seg: 6 });
@@ -41,7 +42,7 @@ export function buildBasket(s, { C, M }, surf, torsoBones) {
 
   // shoulder straps: over each shoulder, down the chest and back under the arm
   for (const d of [1, -1]) {
-    const pts = [P(0.84, d * 0.42, 0.004), V(d * 0.088, 1.445, -0.108), V(d * 0.094, 1.47, -0.045), V(d * 0.093, 1.452, 0.045), surf(d * 0.62, 1.385, 0.022), surf(d * 0.68, 1.31, 0.024), surf(d * 0.86, 1.22, 0.022), surf(d * 1.25, 1.14, 0.022), surf(d * 1.9, 1.09, 0.02), P(0.14, d * 0.5, 0.004)];
+    const pts = [P(0.84, d * 0.42, 0.004), V(d * 0.088, 1.445 + lift, -0.108 - lift), V(d * 0.094, 1.47 + lift, -0.045), V(d * 0.093, 1.452 + lift, 0.045 + lift * 0.5), surf(d * 0.62, 1.385, 0.022), surf(d * 0.68, 1.31, 0.024), surf(d * 0.86, 1.22, 0.022), surf(d * 1.25, 1.14, 0.022), surf(d * 1.9, 1.09, 0.02), P(0.14, d * 0.5, 0.004)];
     s.lock(pts, () => [0.0165, 0.0046], { col: C.strap, mat: M.leather, n: 40, seg: 6, up: V(0, 0.25, 1), b: (t) => (t < 0.07 || t > 0.95 ? [['back', 1]] : t < 0.5 ? [['chest', 1]] : torsoBones(lerp(1.33, 1.07, smooth(0.5, 0.9, t)))) });
     s.disc(surf(d * 0.68, 1.31, 0.03), V(d * 0.55, 0, 1), 0.014, 0.004, C.brass, M.brass, [['chest', 1]], 12, 0.002);
   }

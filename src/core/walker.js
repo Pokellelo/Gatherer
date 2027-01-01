@@ -22,6 +22,8 @@ export class Walker {
     if (Math.hypot(dx, dz) < 1e-6) return;
     const onWalk = () => w.landmarks.walkHeight(p.x + dx, p.z + dz) !== null;
     const blocked = (x, z) => { const len = Math.hypot(x, z); return w.ground(p.x + x, p.z + z, p.y) - p.y > this.steep * 1.12 * len + 0.06; };
+    const sunk = this.swimming && this.sink > 0.3, wall = (x, z) => w.data.height(p.x + x, p.z + z) - p.y - 0.62 > 1.7 * Math.hypot(x, z) + 0.05; // a diver glides up slopes but not through walls
+    if (sunk && wall(dx, dz)) { const g = w.data.gradient(p.x + dx, p.z + dz, this.g, 0.9), l = Math.hypot(g.x, g.y) || 1, into = Math.max(0, (dx * g.x + dz * g.y) / l); dx -= (g.x / l) * into; dz -= (g.y / l) * into; if (wall(dx, dz)) { this.speed *= 0.8; return; } }
     if (!this.swimming && !onWalk() && blocked(dx, dz)) { // in the air too, so nobody jumps up a cliff
       const g = w.data.gradient(p.x + dx, p.z + dz, this.g, 0.9), l = Math.hypot(g.x, g.y) || 1, nx = g.x / l, nz = g.y / l, into = Math.max(0, dx * nx + dz * nz);
       dx -= nx * into; dz -= nz * into;
@@ -47,7 +49,7 @@ export class Walker {
     if (this.swimming) this.swimming = depth > F - 0.12; else if (depth > F && p.y < lvl - F + 0.1) this.swimming = true;
     if (this.swimming) {
       if (!wasSwim) { this.events.push('splash'); this.onSplash(); }
-      this.grounded = false; this.vy = 0; p.y += (lvl - F + Math.sin(performance.now() * 0.0016) * 0.035 - p.y) * damp(6, dt);
+      this.grounded = false; this.vy = 0; const sink = this.sink || 0; p.y += (lvl - F - sink + Math.sin(performance.now() * 0.0016) * 0.035 * Math.max(0, 1 - sink * 2) - p.y) * damp(6 + Math.min(14, sink * 40), dt);
     } else if (this.grounded || wasSwim) {
       if (ground < p.y - 0.42 - this.speed * dt) { this.grounded = false; this.vy = 0; }
       else { this.grounded = true; p.y += (ground - p.y) * (Math.abs(ground - p.y) < 0.02 ? 1 : damp(26, dt)); if (p.y < ground - 0.12) p.y = ground - 0.12; }

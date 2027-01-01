@@ -14,6 +14,13 @@ export const wrapAngle = (a) => {
   return a < 0 ? a + Math.PI : a - Math.PI;
 };
 
+/** Smooth curve through [x, y] points that never overshoots. */
+export function spline(p) {
+  const n = p.length, h = [], d = [], m = []; for (let i = 0; i < n - 1; i++) { h[i] = p[i + 1][0] - p[i][0]; d[i] = (p[i + 1][1] - p[i][1]) / h[i]; }
+  m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (3 * (h[i - 1] + h[i])) / ((2 * h[i] + h[i - 1]) / d[i - 1] + (h[i] + 2 * h[i - 1]) / d[i]);
+  return (x) => { x = clamp(x, p[0][0], p[n - 1][0]); let i = 0; while (i < n - 2 && x > p[i + 1][0]) i++; const t = (x - p[i][0]) / h[i], a = t * t * (3 - 2 * t); return p[i][1] * (1 - a) + p[i + 1][1] * a + h[i] * t * (1 - t) * ((1 - t) * m[i] - t * m[i + 1]); };
+}
+
 /** Deterministic PRNG. */
 export function rng(seed) {
   let s = seed >>> 0;

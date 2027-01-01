@@ -36,7 +36,7 @@ export const TOWN = {
   home: [0.5, 9.5, Math.PI], // where you arrive, looking at the temple
   buildings: [
     { k: 'temple', x: 2, z: -28, rot: 0, w: 12, d: 20 }, { k: 'chedi', x: -13.5, z: -28.5, rot: 0, w: 10, d: 10 },
-    { k: 'store', x: 18.5, z: 13.5, rot: -2.2, w: 6.4, d: 6.4 }, { k: 'inn', x: -15.5, z: 16.5, rot: 2.4, w: 9, d: 7.6 }, { k: 'stable', x: 18.5, z: -13, rot: -0.96, w: 8, d: 5 },
+    { k: 'house', x: 18.5, z: 13.5, rot: -2.2, w: 6.2, d: 6.8, style: 1 }, { k: 'inn', x: -15.5, z: 16.5, rot: 2.4, w: 9, d: 7.6 }, { k: 'stable', x: 18.5, z: -13, rot: -0.96, w: 8, d: 5 },
     { k: 'sala', x: 29.5, z: 9, rot: 0, w: 5.6, d: 5.6 }, { k: 'gate', x: -33, z: 0, rot: -Math.PI / 2, w: 9, d: 2 },
     { k: 'stall', x: -25.5, z: -5.8, rot: 0, w: 3.2, d: 1.9, goods: 0 }, { k: 'stall', x: -20.5, z: -5.9, rot: 0, w: 3.2, d: 1.9, goods: 1 }, { k: 'stall', x: -15.5, z: -5.8, rot: 0, w: 3.2, d: 1.9, goods: 2 },
     { k: 'stall', x: -25.5, z: 5.8, rot: Math.PI, w: 3.2, d: 1.9, goods: 3 }, { k: 'stall', x: -20.5, z: 5.9, rot: Math.PI, w: 3.2, d: 1.9, goods: 4 },
@@ -49,6 +49,17 @@ export const TOWN = {
   ],
   trees: [[8, 7, 'rain', 0.78], [12.5, -22, 'palm', 0.85], [13.5, -35, 'palm', 1], [-22, -35, 'copse', 1], [-42, 11, 'palm', 0.9], [-36.8, -9, 'bamboo', 0.85], [-20, 33, 'bamboo', 0.9], [31, 32, 'palm', 1], [38, 8, 'palm', 0.95], [39, -10, 'palm', 0.8], [-37, 27, 'copse', 0.9], [26, -28, 'copse', 0.95], [0, 42, 'palm', 0.9], [-36, -26, 'copse', 1.05]],
   pier: { z: 0, x0: 40, len: 44, half: 1.5, y: 1.05 },
+};
+
+// The hunter's own plot between the village and the lake, in metres from its centre like the village. w / d: half size of the fenced yard.
+export const HOME = {
+  x: -238, z: 342, r: 24, y: 3.2, w: 18, d: 14.5, gate: [2, 1.6], // where the opening in the north fence is and half its width
+  arrive: [1.2, -4.5, 0.2],
+  buildings: [{ k: 'cabin', x: -11, z: 3.8, rot: Math.PI / 2, w: 9.6, d: 8 }, { k: 'store', x: -11.8, z: -8.6, rot: Math.PI / 2, w: 6.4, d: 6.4 }, { k: 'stable', x: 11.2, z: 10.4, rot: Math.PI, w: 8, d: 5 }],
+  lanes: [{ w: 1.9, pts: [[2, -15], [1.8, -6], [0.5, 2], [3, 6.4], [10, 6.6]] }, { w: 1.5, pts: [[1.6, -7], [-7, -8]] }, { w: 1.6, pts: [[1, 0], [-6, 3.8]] }, { w: 1.5, pts: [[-25.5, -67], [-20, -50], [-9, -34], [0, -23], [2, -15]] }],
+  soil: [[10.6, -6, 5.3, 4.9]], // bare earth: x, z, half width, half depth
+  beds: [-9.6, -6, -2.4].flatMap((z) => [7.3, 9.5, 11.7, 13.9].map((x) => [x, z])), // one plot each, four to a bed
+  trees: [[-17.2, -14.6, 'copse', 0.9], [17, 15, 'palm', 0.95], [-18.5, 12, 'bamboo', 0.85], [-2.5, 12.2, 'rain', 0.6], [18.8, -12.5, 'palm', 0.8]],
 };
 
 // Crest line of the spur below the mountains: x, z, height.
@@ -87,6 +98,7 @@ export const KARSTS = [
 
 export const REGIONS = {
   town: ['Ban Rim Nong', 'The village by the crystal water'],
+  home: ['Ban Suan', 'Your house and garden'],
   camp: ['Phu Lom Camp', 'Camp on the windy shoulder'],
   doi: ['Doi Fa Ridge', 'Mountains beneath the sky'],
   cloud: ['Pa Mek Cloud Forest', 'Where the moss drinks the mist'],

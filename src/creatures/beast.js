@@ -1,0 +1,178 @@
+// The drake's life: it sleeps curled round its nest, wanders and feeds, and hunts down whatever steals from it.
+// It sees ahead (less of you when you sneak, crawl or stand in cover), hears how loud you are, and cannot be fought.
+import * as THREE from 'three';
+import { Walker } from '../core/walker.js';
+import { QuadRig } from '../pets/rig.js';
+import { buildDrake, SIZE } from './drake.js';
+import { PLAY, TOWN } from '../world/layout.js';
+import { clamp, clamp01, damp, lerp, smooth, wrapAngle } from '../core/math.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PACE = Math.sqrt(SIZE); // large animals move their legs more slowly
+const WALK = 2.1, TROT = 4.6, RUN = 7.6, CHARGE = 12.5, LEASH = 125, ROAM = 62;
+const SIGHT = [44, 25, 11], EYES = [1.5, 0.95, 0.3]; // metres it can make you out: upright, sneaking, crawling. Height of what it looks at
+/** What lives where: nests with its tiger-striped eggs. */
+const KEEPS = (n) => n.kinds[0] === 'tiger';
+export const DRAKE = { name: 'Hill Drake', home: KEEPS };
+// Body as a chain of thick rings, [bone, offset along z, half width, half height]
+const RINGS = [['head', 0.5, 0.12, 0.09], ['head', 0.12, 0.24, 0.17], ['neck', 0.05, 0.27, 0.25], ['chest', 0.1, 0.48, 0.41], ['body', -0.02, 0.51, 0.44], ['rump', -0.12, 0.46, 0.41], ['tail1', 0.05, 0.25, 0.25], ['tail2', 0, 0.18, 0.18], ['tail3', 0, 0.12, 0.13], ['tail4', 0, 0.08, 0.09], ['tailE', 0, 0.03, 0.06]];
+const MOODS = { sleep: 'asleep', roam: 'calm', home: 'calm', eat: 'calm', lured: 'wary', rouse: 'wary', alert: 'wary', search: 'wary', roar: 'angry', chase: 'angry', charge: 'angry', rest: 'angry', bay: 'angry' };
+
+export class Beast extends Walker {
+  constructor(world, nests) {
+    super(world, { radius: 0.85, float: 2.6, steep: 1.2 }); this.nests = nests; this.homes = nests.list.filter(KEEPS); this.model = buildDrake(world.env, world.veg.atlas); this.root = this.model.root; this.rig = new QuadRig(this.model); world.scene.add(this.root);
+    this.rings = RINGS.map(() => V()); this.state = 'sleep'; this.t = 0; this.aware = 0; this.rage = 0; this.bored = 0; this.seenAt = V(); this.lost = 0; this.seen = false; this.known = false; this.turn = 0; this.look = 0; this.jaw = 0; this.goal = null; this.curl = 1; this.lids = 1; this.tick = 0; this.side = 1; this.active = false; this.hidden = 0; this.breath = 0; this.onBack = false; this.laps = 0; this.wait = 2; this.stay = 60; this.lure = 0; world.landmarks.beast = this;
+    if (this.homes.length) this.settleAt(this.homes[0]); else this.root.visible = false;
+  }
+  get mood() { return MOODS[this.state]; }
+  /** Moves in beside a nest and goes to sleep. */
+  settleAt(n) {
+    const d = this.world.data; let best = null; this.nest = n; this.own = true;
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283, x = n.x + Math.sin(a) * 6, z = n.z + Math.cos(a) * 6, q = { x, y: d.height(x, z), z }; this.world.veg.collide(q, 2.1); const s = d.slope(x, z) * 4 + Math.abs(d.height(x, z) - n.y) + Math.hypot(q.x - x, q.z - z) * 2; if (!best || s < best.s) best = { s, x, z, a }; }
+    this.bed = best; this.place(best.x, best.z, best.a + Math.PI / 2); this.own = false; this.set('sleep'); this.aware = 0; this.rage = 0; this.eggs = this.count(); this.curl = this.lids = 1; this.nap = 70 + Math.random() * 60; this.rig.w.lie = 1; this.pose(1 / 60);
+  }
+  count() { return this.nests.items.filter((o) => o.home && o.home[0] === this.nest.id).length; }
+  set(s) { if (this.state !== s) { this.was = this.state; this.events.push(s); } this.state = s; this.t = 0; }
+
+  // --- senses ---------------------------------------------------------------------------------------
+  /** Something made a sound that carries r metres. who: 'hunter', 'call' (a pet's lure) or 'thing'. */
+  hear(p, r, who = 'hunter') {
+    if (!this.active) return; const d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z), asleep = this.state === 'sleep', R = r * (asleep ? 0.6 : 1); if (d > R) return; const k = 1 - d / R;
+    if (who === 'call') { if (this.mood === 'angry' && !this.lost) return; this.seenAt.copy(p); if (asleep) { this.aware = Math.min(0.8, this.aware + 0.3); if (this.aware > 0.6) { this.lure = 8; this.set('rouse'); } } else { this.lure = 5; if (this.state !== 'lured' && this.state !== 'rouse') this.set('lured'); } return; }
+    if (this.mood === 'angry') { if (who === 'hunter') this.seenAt.copy(p); return; }
+    this.aware = Math.max(this.aware, Math.min(0.82, this.aware + (0.06 + 0.3 * k) * (this.rage > 0 ? 1.5 : 1))); this.seenAt.copy(p); this.heard = 1; // ears alone never give you away for certain
+    if (who === 'thing' && this.aware > 0.1) this.aware = Math.max(this.aware, 0.45);
+  }
+  /** How well hidden is somebody low at p: 0 in the open, 1 in the thick of it. */
+  cover(p, stance) {
+    if (!stance) return 0; const v = this.world.veg, d = this.world.data; let c = stance === 2 && d.bio(p.x, p.z, 1) > 0.3 ? 0.55 : 0; // flat in the long golden grass
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const q of v.plantCell(Math.floor(p.x / 16) + i, Math.floor(p.z / 16) + j)) { const s = Math.hypot(q[1] - p.x, q[3] - p.z); if (s < 1.5 * q[4]) c += (v.plantKeys[q[0]] === 'tuft' ? 0.25 : 0.42) * (1 - s / (1.5 * q[4]) * 0.5); }
+    v.near(p.x, p.z, 3, (x, y, z, sp, sc) => { if (v.treeMeshes && !v.trunkOf(sp) && Math.hypot(x - p.x, z - p.z) < 1.9 * sc) c += 0.75; }); return clamp01(c);
+  }
+  /** Is the line from its eyes to (x, y, z) clear of ground? */
+  clear(x, y, z) { const e = this.rings[1], d = this.world.data; for (let i = 1; i < 12; i++) { const k = i / 12; if (d.height(lerp(e.x, x, k), lerp(e.z, z, k)) > lerp(e.y + 0.4, y, k)) return false; } return true; }
+  /** 0..1, how plainly it sees the hunter right now. */
+  sees(player) {
+    const p = player.pos, dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz); if (this.state === 'sleep' || this.onBack || player.state === 'faint' || player.under > 0.5) return 0;
+    const st = player.mount || player.state === 'climb' ? 0 : player.stance, far = SIGHT[st] * (1 - 0.72 * this.hidden) * (this.rage > 0 ? 1.25 : 1) * (player.mount ? 1 : player.kit.sight); if (d > far) return 0;
+    const a = Math.abs(wrapAngle(Math.atan2(dx, dz) - this.yaw - this.look * 0.8)), f = a < 0.95 ? 1 : a < 1.75 ? 0.35 : d < 7 && !st ? 0.3 : 0; if (!f || !this.clear(p.x, p.y + EYES[st], p.z)) return 0;
+    return f * (0.25 + 0.75 * smooth(far, far * 0.35, d));
+  }
+
+  // --- moving ---------------------------------------------------------------------------------------
+  /** Heading that leads towards (x, z) without walking into trees, cliffs or deep water. */
+  steer(x, z) {
+    const p = this.pos, d = this.world.data, want = Math.atan2(x - p.x, z - p.z), dist = Math.hypot(x - p.x, z - p.z); if (this.tick % 8 && this.way !== undefined && dist > 6) return this.way; let best = want, bs = 1e9; const near = []; this.world.veg.near(p.x, p.z, 10, (a, b, c, sp, sc) => { const r = this.world.veg.trunkOf(sp) * sc; if (r) near.push([a, c, r]); }); if (Math.hypot(x - this.nest.x, z - this.nest.z) > 3) near.push([this.nest.x, this.nest.z, 2.6]);
+    for (const o of [0, 0.3, -0.3, 0.65, -0.65, 1.05, -1.05, 1.6, -1.6]) {
+      const a = want + o, sx = Math.sin(a), sz = Math.cos(a), L = Math.min(8, dist); let s = Math.abs(o) * 1.1 + Math.abs(wrapAngle(a - this.yaw)) * 0.35;
+      for (const [tx, tz, r] of near) { const ux = tx - p.x, uz = tz - p.z, k = ux * sx + uz * sz; if (k < 0 || k > L) continue; const q = Math.abs(ux * sz - uz * sx) - r; if (q < 1.5) s += (1.6 - Math.max(0, q)) * 1.7 * (1.2 - k / L); }
+      for (const k of [2.5, 5, 8]) { if (k > L + 1) break; const X = p.x + sx * k, Z = p.z + sz * k, h = d.height(X, Z); if (d.waterLevel(X, Z) - h > 1.3) s += 6; const g = Math.abs(h - p.y) / k; if (g > 0.75) s += (g - 0.6) * 9; if (Math.max(Math.abs(X), Math.abs(Z)) > PLAY - 6 || Math.hypot(X - TOWN.x, Z - TOWN.z) < TOWN.r + 14) s += 12; }
+      if (s < bs) { bs = s; best = a; }
+    }
+    this.blocked = bs > 5; return (this.way = best);
+  }
+  /** Walks towards a place; true once there. */
+  walkTo(dt, x, z, speed, near = 2.5, rate = 1.5) {
+    const p = this.pos, d = Math.hypot(x - p.x, z - p.z); if (d < near) { this.pace(dt, 0); return true; }
+    const diff = wrapAngle(this.steer(x, z) - this.yaw); this.yaw += clamp(diff * 2.6, -rate, rate) * dt; this.pace(dt, speed * (1 - 0.7 * smooth(0.5, 1.7, Math.abs(diff))) * (this.blocked ? 0.35 : 1));
+    this.mark ||= { x: p.x, z: p.z, t: 0 }; this.mark.t += dt; if (Math.hypot(this.mark.x - p.x, this.mark.z - p.z) > 1.2) this.mark = null; else if (this.mark.t > 3.5) { this.mark = null; this.squeeze = 1.2; this.goal = null; return 'stuck'; } return false;
+  }
+  pace(dt, v) { this.speed += clamp(v - this.speed, -9 * dt, (this.state === 'charge' ? 16 : 6) * dt); this.squeeze = Math.max(0, (this.squeeze || 0) - dt); const r = this.radius; if (this.squeeze) this.radius = -0.4; this.step(Math.sin(this.yaw) * this.speed * dt, Math.cos(this.yaw) * this.speed * dt); this.radius = r; }
+  face(dt, p, rate = 1.3) { const a = wrapAngle(Math.atan2(p.x - this.pos.x, p.z - this.pos.z) - this.yaw); this.yaw += clamp(a * 2.2, -rate, rate) * dt * smooth(0.25, 0.9, Math.abs(a)); return a; }
+  /** A level, dry place to wander to. */
+  spot(r0, r1) { const d = this.world.data, n = this.nest; for (let i = 0; i < 20; i++) { const a = Math.random() * 6.283, r = lerp(r0, r1, Math.random()), x = n.x + Math.sin(a) * r, z = n.z + Math.cos(a) * r; if (d.height(x, z) > d.waterLevel(x, z) + 0.3 && d.slope(x, z) < 0.55 && Math.abs(d.height(x, z) - n.y) < 30) return [x, z]; } return [this.bed.x, this.bed.z]; }
+
+  // --- one frame ------------------------------------------------------------------------------------
+  /** ctx: { baits, pet }. The hunter may be standing on its back, and is then carried along. */
+  update(dt, player, { baits, pet }) {
+    if (!this.homes.length) return; const p = this.pos, h = player.pos; let far = Math.hypot(h.x - p.x, h.z - p.z);
+    if (far > 230) { const n = this.homes.find((q) => q !== this.nest && Math.hypot(q.x - h.x, q.z - h.z) < 210); if (n) { this.settleAt(n); far = Math.hypot(h.x - p.x, h.z - p.z); } }
+    this.active = far < 260; this.root.visible = far < 330; if (!this.active) { if (this.state !== 'sleep') { this.settleAt(this.nest); this.events.length = 0; } return; }
+    this.own = true; this.tick++; this.t += dt; this.rage = Math.max(0, this.rage - dt); this.bored = Math.max(0, this.bored - dt); this.cool = Math.max(0, (this.cool || 0) - dt);
+    // who stands on the back rides along
+    const top = player.mount || player.state === 'climb' ? null : this.floor(h.x, h.z), on = top !== null && player.grounded && Math.abs(h.y - top) < 0.6 && top > this.world.data.height(h.x, h.z) + 0.5; this.onBack = on; const old = on ? this.root.matrixWorld.clone().invert() : null, yaw0 = this.yaw;
+
+    if (this.tick % 12 === 0) this.hidden = this.cover(h, player.mount || player.state === 'climb' ? 0 : player.stance); const k = this.sees(player); this.seen = k > 0;
+    if (k > 0) { this.seenAt.copy(h); this.lost = 0; if (this.mood !== 'angry') this.aware = Math.min(1, this.aware + dt * (0.22 + 1.1 * k) * (player.cargo?.held && player.cargo.def.fragile ? 2 : 1) * (this.rage > 0 ? 1.7 : 1) * (this.bored > 0 ? 0.3 : 1)); }
+    else { this.lost += dt; if (!this.heard && this.mood !== 'angry') this.aware = Math.max(0, this.aware - dt * (this.state === 'sleep' ? 0.05 : this.mood === 'wary' ? 0.05 : 0.14)); }
+    if (this.onBack && this.state !== 'sleep') this.aware = Math.min(1, this.aware + dt * (player.speed < 0.2 ? 0.02 : player.stance ? 0.07 : 0.3)); this.heard = 0;
+    if (Math.hypot(p.x - this.nest.x, p.z - this.nest.z) < 14 && this.state !== 'sleep') { const c = this.count(); if (c < this.eggs) { this.rage = 75; this.events.push('rage'); this.aware = Math.max(this.aware, 0.6); this.seenAt.copy(h).add(V((Math.random() - 0.5) * 16, 0, (Math.random() - 0.5) * 16)); if (this.mood === 'calm') this.set('alert'); } this.eggs = c; }
+
+    this.think(dt, player, baits, pet, far);
+    this.settle(dt);
+    this.turn += (wrapAngle(this.yaw - yaw0) / Math.max(dt, 1e-3) - this.turn) * damp(6, dt); this.pose(dt, player);
+    if (on && this.onBack) { const q = h.clone().applyMatrix4(old).applyMatrix4(this.root.matrixWorld); h.x = q.x; h.z = q.z; player.yaw += wrapAngle(this.yaw - yaw0); const f = this.floor(h.x, h.z); if (f !== null) h.y = f; }
+    this.own = false;
+  }
+  think(dt, player, baits, pet, far) {
+    const p = this.pos, h = player.pos, s = this.state, t = this.t, n = this.nest, home = Math.hypot(p.x - n.x, p.z - n.z); let look = 0; this.sniff = false; const at = () => clamp(wrapAngle(Math.atan2(this.seenAt.x - p.x, this.seenAt.z - p.z) - this.yaw), -1.1, 1.1);
+    if (this.mood === 'calm' && s !== 'eat') { const b = baits.nearest(p, 48, this); if (b && Math.hypot(b.p.x - n.x, b.p.z - n.z) < LEASH) { this.food = b; this.set('eat'); return; } }
+    if ((this.mood === 'calm' || this.mood === 'wary') && s !== 'sleep' && s !== 'rouse' && this.aware >= 1) { this.set('roar'); return; }
+    if (this.mood === 'calm' && this.aware > 0.4) { this.set('alert'); return; }
+    switch (s) {
+      case 'sleep': this.pace(dt, 0); if (this.aware > 0.62) this.set('rouse'); else if (t > this.nap) { this.set('roam'); this.stay = 90 + Math.random() * 70; this.goal = null; } break;
+      case 'rouse': this.pace(dt, 0); look = at(); if (t > 1.9) this.set(this.lure > 0 ? 'lured' : 'alert'); break;
+      case 'roam': {
+        this.stay -= dt; if (this.stay < 0) { this.set('home'); break; }
+        if (!this.goal) { this.pace(dt, 0); this.sniff = this.wait > 1.5; look = 0.7 * Math.sin(this.t * 0.7); if ((this.wait = (this.wait ?? 2) - dt) < 0) this.goal = this.spot(14, ROAM); } else if (this.walkTo(dt, ...this.goal, WALK, 3, 0.8)) { this.goal = null; this.wait = 4 + Math.random() * 7; } break;
+      }
+      case 'home': if (home > 25 ? this.walkTo(dt, n.x, n.z, this.rage > 0 ? TROT : WALK * 1.3, 24) && false : this.walkTo(dt, this.bed.x, this.bed.z, WALK, 1.3, 1)) { const a = wrapAngle(this.bed.a + Math.PI / 2 - this.yaw); this.yaw += clamp(a * 2, -0.9, 0.9) * dt; if (Math.abs(a) < 0.15 || t > 40) { if (this.rage > 20) { this.set('search'); this.seenAt.set(...this.spot3()); } else { this.set('sleep'); this.nap = 80 + Math.random() * 80; } } } break;
+      case 'eat': {
+        const b = this.food; if (!b || b.gone) { this.set('roam'); this.stay = Math.max(this.stay || 0, 40); this.goal = null; break; }
+        const r = this.walkTo(dt, b.p.x, b.p.z, WALK * 1.35, 5.1, 1.3); if (r === 'stuck') { b.ignored.add(this); this.food = null; } else if (r) { const a = this.face(dt, b.p, 1); look = clamp(a, -0.9, 0.9); this.sniff = true; this.chew = (this.chew || 0) + dt; this.jaw = this.chew > 2.6 ? 0.25 + 0.25 * Math.sin(this.t * 9) : 0.06; if (this.chew > 4.2) { this.chew = 0; baits.eat(b); this.events.push('ate'); this.food = null; } } else this.chew = 0; break;
+      }
+      case 'lured': this.lure -= dt; look = at(); if (this.walkTo(dt, this.seenAt.x, this.seenAt.z, TROT, 7, 1.4) && this.lure < 0) this.set('search'); if (home > LEASH) { this.set('home'); this.aware = 0; } break;
+      case 'alert': this.pace(dt, 0); look = at(); this.face(dt, this.seenAt, 0.9); if (t > 2.4) { if (this.aware > 0.3) this.set('search'); else { this.set('roam'); this.stay = Math.max(this.stay || 0, 30); this.goal = null; } } break;
+      case 'search': if (!this.arrived) { look = at(); if (this.walkTo(dt, this.seenAt.x, this.seenAt.z, this.rage > 0 ? TROT : WALK * 1.3, 4, 1.3) || t > 16) { this.arrived = true; this.t = 0; } } else { this.pace(dt, 0); this.sniff = this.t < 2.5; look = 0.95 * Math.sin(this.t * 0.9); if (this.t > 6) { this.arrived = false; if (this.rage > 0 && this.laps++ < 5) { this.seenAt.set(...this.spot3()); this.t = 0; } else { this.laps = 0; this.aware = Math.min(this.aware, 0.1); this.set(home > 30 || Math.random() < 0.5 ? 'home' : 'roam'); this.stay = 40; this.goal = null; } } } break;
+      case 'roar': this.pace(dt, 0); this.face(dt, h, 2); look = at(); this.jaw = 0.72 * smooth(0.25, 0.5, t) * smooth(1.6, 1.3, t); if (t > 1.7) { this.set('chase'); this.arrived = false; } break;
+      case 'chase': {
+        look = at(); const up = h.y - this.world.data.height(h.x, h.z), wet = this.world.data.waterLevel(h.x, h.z) - this.world.data.height(h.x, h.z), theft = player.cargo?.held && player.cargo.def.fragile; this.jaw = 0.12 + 0.05 * Math.sin(this.t * 5);
+        if (player.state === 'faint') { this.calm(); break; } if (home > LEASH * (theft ? 1.6 : 1)) { this.calm(25); break; }
+        if (this.lost > 5) { this.aware = 0.5; this.set('search'); this.arrived = false; break; }
+        if ((up > 2.7 && player.state !== 'move') || wet > 1.3 || (up > 2.7 && !this.onBack && player.grounded)) { if (far < 11) { this.set('bay'); break; } }
+        if (this.onBack) { this.set('bay'); break; }
+        const r = this.walkTo(dt, this.seenAt.x, this.seenAt.z, RUN, 2, 1.9), a = Math.abs(wrapAngle(Math.atan2(h.x - p.x, h.z - p.z) - this.yaw)); if (r === true && this.lost > 1) this.lost += dt * 2;
+        if (this.seen && far < 19 && far > 4.5 && a < 0.22 && !this.cool) { this.set('charge'); this.hitOne = false; } else if (far < 6.5 && !this.cool && a < 0.5) { this.set('charge'); this.t = 0.1; this.hitOne = false; } break;
+      }
+      case 'charge': { // head down, then a straight rush: step aside late
+        look = 0; if (t < 0.5) { this.pace(dt, 1); this.face(dt, h, 2.2); this.jaw = 0.5; } else { this.yaw += clamp(wrapAngle(Math.atan2(h.x - p.x, h.z - p.z) - this.yaw) * 2, -0.3, 0.3) * dt; this.pace(dt, CHARGE); this.jaw = 0.3; this.strike(player, pet); } if (t > 2.3 || (this.hitOne && t > 0.7)) { this.cool = 1.5; this.set('rest'); } break;
+      }
+      case 'rest': this.pace(dt, 0); look = at(); this.jaw = 0.16 + 0.08 * Math.sin(this.t * 7); if (t > (this.hitOne ? 3.4 : 1.7)) { if (this.hitOne && !player.cargo) this.fed = (this.fed || 0) + 1; this.set('chase'); } break;
+      case 'bay': // out of reach: it waits below, then loses interest
+        this.pace(dt, 0); this.face(dt, h, 1.2); look = at(); this.jaw = 0.3 + 0.2 * Math.sin(this.t * 2.5); if (this.onBack) { if (t > 0.9) { this.onBack = false; this.events.push('buck'); const a = this.yaw + (Math.random() < 0.5 ? 1 : -1) * 1.57; player.knock(Math.sin(a) * 7, Math.cos(a) * 7, 5); this.cool = 1.2; this.set('chase'); } break; }
+        if (t > 13) this.calm(30); else if (t > 1.2 && far < 30 && h.y - this.world.data.height(h.x, h.z) < 2.2 && this.world.data.waterLevel(h.x, h.z) - this.world.data.height(h.x, h.z) < 1.2) this.set('chase'); else if (far > 16) this.set('chase'); break;
+    }
+    if (!['charge', 'roar', 'bay', 'chase', 'rest', 'eat'].includes(this.state)) this.jaw = 0; this.look += (look - this.look) * damp(3.2, dt);
+  }
+  spot3() { const [x, z] = this.spot(10, 55); return [x, 0, z]; }
+  calm(bored = 12) { this.aware = 0; this.bored = bored; this.lost = 9; this.arrived = false; this.set('home'); }
+  /** Anything the head runs into. */
+  strike(player, pet) {
+    const a = this.rings[0], h = player.pos, mounted = player.mount, r = 1.75, d = Math.hypot(a.x - h.x, a.z - h.z); if (this.hitOne || d > r || Math.abs(h.y + 0.9 - a.y) > 2.6) return; this.hitOne = true; const ux = Math.sin(this.yaw), uz = Math.cos(this.yaw);
+    if (mounted) { pet.hurt(34); player.hurt(14); } else player.hurt(36); player.knock(ux * 9.5, uz * 9.5, 5.5); this.events.push('hit');
+  }
+
+  // --- body -----------------------------------------------------------------------------------------
+  pose(dt) {
+    const s = this.state, lie = s === 'sleep', b = this.model.bones, E = Beast.E, q = Beast.Q, add = (n, x, y, z = 0) => b[n].quaternion.multiply(q.setFromEuler(E.set(x, y, z, 'YXZ'))); this.root.position.copy(this.pos); this.root.rotation.y = this.yaw;
+    const g = (x, z) => this.world.data.height(x, z); this.rig.update(dt / PACE, { speed: this.speed * PACE, turn: this.turn * PACE, grounded: true, vy: 0, swimming: false, lie, sniff: this.sniff, lookYaw: clamp(this.look, -0.9, 0.9) }, g); if (this.rig.footfall) this.events.push('step');
+    this.curl += ((lie ? 1 : 0) - this.curl) * damp(lie ? 0.9 : 2.2, dt); this.lids += ((lie ? 1 : 0) - this.lids) * damp(lie ? 1.2 : 7, dt); const c = this.curl * smooth(0.3, 0.9, this.rig.w.lie), sd = this.sideOf(), br = Math.sin((this.breath += dt * (lie ? 1.1 : 2.2)));
+    // asleep: the tail and neck close round the nest, chin on the ground; otherwise the head follows its interest
+    add('neck', c * 0.3 - (s === 'bay' ? 0.45 : 0) + (s === 'charge' ? 0.3 : 0) - (s === 'roar' ? 0.35 : 0), c * 0.55 * sd + this.look * 0.25); add('head', c * -0.05 + (s === 'charge' ? 0.1 : 0) - (s === 'roar' ? 0.2 : 0), c * 0.5 * sd + this.look * 0.2); for (const [i, n] of this.model.tail.entries()) add(n, c * [-0.05, 0.12, 0.1, 0.05][i], c * -0.42 * sd); add('chest', c * -0.02 - br * 0.008, 0);
+    this.jawK = (this.jawK || 0) + (this.jaw - (this.jawK || 0)) * damp(11, dt); add('jaw', this.jawK, 0); const f = (this.mood === 'angry' ? 0.5 : this.mood === 'wary' ? 0.2 : 0) + (s === 'roar' ? 0.35 : 0); this.frill = (this.frill || 0) + (f - (this.frill || 0)) * damp(6, dt); add('earL', 0, -this.frill, 0); add('earR', 0, this.frill, 0);
+    for (const n of ['lidL', 'lidR']) b[n].scale.setScalar(Math.max(0.02, lie || this.lids > 0.05 ? this.lids : Math.max(0, 1 - Math.abs(((this.breath * 0.13) % 1) - 0.5) * 70)));
+    this.root.updateMatrixWorld(true); RINGS.forEach(([n, z], i) => b[n].localToWorld(this.rings[i].set(0, 0, z)));
+  }
+  sideOf() { return 1; } // lies with the nest on its left: see settleAt
+  /** Height of its back over (x, z), or null. */
+  floor(x, z) {
+    if (!this.root.visible || Math.abs(x - this.pos.x) > 10 || Math.abs(z - this.pos.z) > 10) return null; let best = null; const r = this.rings;
+    for (let i = 2; i < r.length - 1; i++) { const a = r[i], b = r[i + 1], ux = b.x - a.x, uz = b.z - a.z, l = ux * ux + uz * uz, k = clamp01(((x - a.x) * ux + (z - a.z) * uz) / l), q = Math.hypot(a.x + ux * k - x, a.z + uz * k - z), w = lerp(RINGS[i][2], RINGS[i + 1][2], k) * SIZE; if (q > w) continue; const y = lerp(a.y, b.y, k) + lerp(RINGS[i][3], RINGS[i + 1][3], k) * SIZE * 0.97 * Math.sqrt(1 - 0.75 * smooth(0.45, 1, q / w)); if (best === null || y > best) best = y; }
+    return best;
+  }
+  /** Keeps others from walking through the body. rad: their size. */
+  block(p, rad = 0.28) {
+    if (!this.root.visible || Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 11) return; const r = this.rings;
+    for (let i = 0; i < r.length - 1; i++) { const a = r[i], b = r[i + 1], ux = b.x - a.x, uz = b.z - a.z, k = clamp01(((p.x - a.x) * ux + (p.z - a.z) * uz) / (ux * ux + uz * uz || 1)), cx = a.x + ux * k, cz = a.z + uz * k, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz), m = lerp(RINGS[i][2], RINGS[i + 1][2], k) * SIZE + rad, y = lerp(a.y, b.y, k), hh = lerp(RINGS[i][3], RINGS[i + 1][3], k) * SIZE; if (d < m && d > 1e-3 && p.y < y + hh - 0.88 && p.y + 1.6 > y - hh) { p.x = cx + (dx / d) * m; p.z = cz + (dz / d) * m; } }
+  }
+  static E = new THREE.Euler(); static Q = new THREE.Quaternion();
+}

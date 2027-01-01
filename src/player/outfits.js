@@ -1,0 +1,61 @@
+// Outfits: a palette and a list of pieces each.
+import { M } from './skin.js';
+import { buildHead } from './head.js';
+import { buildBasket, buildLegPouch, buildAnklePouch } from './gear.js';
+import * as W from './clothes.js';
+import * as X from './specials.js';
+
+/** Colours shared by all outfits; an outfit replaces what it needs. */
+export const BASE = {
+  skin: '#d19468', steel: '#b3b8bb', steelD: '#6a7178', brass: '#c99a4a', gold: '#d8a73c', goldD: '#a87722', leather: '#7a4726', leatherD: '#3f2617', strap: '#5f3820',
+  main: '#1f8c9c', mainD: '#125f6e', hem: '#0f5060', under: '#3c4452', glove: '#2f343e', legs: '#66717f', boot: '#2c2a30', plate: '#2f4258', flap: '#8c6a45', bracer: '#b05f26', linen: '#efe6d2', scarf: '#17697a', sash: '#b5261c', sashD: '#7d1612', fur: '#b9a27e', furL: '#f0e5cc',
+};
+
+export const OUTFITS = {
+  trail: {
+    colors: {}, cut: 'swept',
+    dress(s, C) {
+      W.base(s, C.legs); W.bodice(s, C); W.placket(s, C); W.skirt(s, C, { from: -0.86, to: 1.16, pleats: 9 }); W.skirt(s, C, { from: 1.72, to: 5.05, pleats: 15 }); W.sash(s, C); W.belt(s, C); W.belt(s, C, { y: 0.968, w: 0.0135, o: 0.024, tilt: -0.045, col: C.strap }); W.crest(s, C); W.sashTails(s, C);
+      W.neckcloth(s, C); W.collar(s, C); W.furCollar(s, C); W.neckGoggles(s, C);
+      for (const sd of [1, -1]) { W.arm(s, sd, C.under, M.cloth); W.sleeve(s, C, sd, { from: 1.25 }); W.puff(s, C, sd); W.armStrap(s, C, sd, 1.212, 0.0475); W.bracer(s, C, sd); W.hand(s, C, sd, 'full'); W.trousers(s, C, sd, { loose: 0.35 }); W.knee(s, C, sd); W.boot(s, C, sd); }
+      W.pauldron(s, C, 1); W.thighStrap(s, C, 1);
+    },
+  },
+  // Woods: hood, a cape of leaves and nothing that clinks.
+  moss: {
+    colors: { main: '#565a36', mainD: '#373c22', hem: '#2a2e1a', under: '#57452f', glove: '#4a3522', legs: '#5c4c36', boot: '#4f3a26', linen: '#cfc39a', sash: '#6b4023', sashD: '#4a2b16', gold: '#b99a52', goldD: '#8a6f34', leather: '#6b452a', strap: '#4f3220', bracer: '#6b452a', trim: '#c9bd84', wood: '#8a6238', wrap: '#8d8257', wrapD: '#5d5636', leaves: ['#5c6f38', '#73823f', '#485a2e', '#85894a', '#525f33', '#7d6a38', '#667a3c'] },
+    cut: 'tucked', lift: 0.013,
+    dress(s, C) {
+      const rag = (u) => 0.05 * (0.5 + 0.5 * Math.sin(u * 37)) * (0.55 + 0.45 * Math.sin(u * 91 + 2));
+      W.base(s, C.legs); W.bodice(s, C, { top: 1.44, seams: [1.2] }); W.skirt(s, C, { from: -0.95, to: 1.0, pleats: 8, low: 0.73, trim: null, cut: rag }); W.skirt(s, C, { from: 1.25, to: 5.03, pleats: 15, low: 0.73, trim: null, cut: rag }); W.sash(s, C, { edge: null }); W.belt(s, C); W.belt(s, C, { y: 0.968, w: 0.0115, o: 0.024, tilt: -0.045, col: C.strap }); W.crest(s, C);
+      for (const sd of [1, -1]) { X.tails(s, C, sd, { trim: null, low: 0.46, rag: 0.13, front: 1.5, col: C.mainD, dark: C.hem }); W.arm(s, sd, C.under, M.cloth); W.sleeve(s, C, sd, { from: 1.5 }); W.armStrap(s, C, sd, 1.19, 0.0525); W.bracer(s, C, sd, { edge: C.trim }); W.hand(s, C, sd, 'half'); W.trousers(s, C, sd, { loose: 0.55, low: 0.36 }); W.knee(s, C, sd, { col: C.leather, mat: M.leather, trim: C.leatherD, flaps: null }); W.boot(s, C, sd, { high: 0.2, cap: null, plate: null, cuff: false }); X.wraps(s, C, sd); }
+      X.leafCape(s, C); X.hood(s, C); W.thighStrap(s, C, 1);
+    },
+  },
+  // Water: bare arms, goggles and a gourd to rest on.
+  diver: {
+    colors: { main: '#24405f', mainD: '#162a40', hem: '#ee7a55', legs: '#24405f', linen: '#f2e8d2', sash: '#c23b2c', sashD: '#8a2519', gold: '#e2b45a', strap: '#4a3324', wood: '#7a4a28', woodL: '#b8814a', lens: '#7fe3ee', gourd: '#d99a3c', wrap: '#2f5274', wrapD: '#1b334c', boot: '#1f3852', tie: '#ee7a55' },
+    cut: 'swept',
+    dress(s, C) {
+      W.base(s, C.legs); W.bodice(s, C, { seams: [Math.PI - 0.5] }); X.stripes(s, C); W.collar(s, C, { col: C.main, high: 1.476, r: 0.06, open: 0.02, trim: C.hem, spread: 0.03 }); X.necklace(s, C);
+      W.skirt(s, C, { from: -2.1, to: 2.25, pleats: 13, low: 0.78, top: 0.99, col: C.sash, dark: C.sashD, hem: null, trim: null, mat: M.plaid, cut: (u) => 0.1 * Math.abs(u - 0.62) }); W.skirt(s, C, { from: 1.9, to: 4.5, pleats: 9, low: 0.8, col: C.sash, dark: C.sashD, hem: null, trim: null, mat: M.plaid, o: -0.004 }); W.sash(s, C, { low: 0.972, top: 1.022, edge: null }); W.belt(s, C, { y: 1.03, w: 0.013, o: 0.0235 }); W.sashTails(s, C); X.gourd(s, C); X.mask(s, C);
+      for (const sd of [1, -1]) { W.arm(s, sd, C.skin, M.skin); X.armhole(s, C, sd); W.armStrap(s, C, sd, 1.222, 0.0485); X.bangles(s, C, sd, [[0.945, 0.0325, 0.0042, C.hem], [0.932, 0.0322, 0.003, C.linen]]); W.hand(s, C, sd, sd < 0 ? 'half' : null); W.trousers(s, C, sd, { loose: 0.06, low: 0.57 }); W.bareLeg(s, C, sd, 0.64); W.boot(s, C, sd, { high: 0.16, cap: null, plate: null, strap: null, cuff: false, sole: '#d9694a' }); X.wraps(s, C, sd, { y1: 0.37, n: 8 }); }
+      X.shinKnife(s, C, -1); W.thighStrap(s, C, 1, 0.64, { r: 0.0775 });
+    },
+  },
+  // Open country: a cream coat with yellow edges, rolled sleeves and light shoes.
+  wind: {
+    colors: { main: '#dfd2b6', mainD: '#b9a47c', hem: '#dea22c', vest: '#333b4b', under: '#dfd2b6', legs: '#3b5a80', linen: '#fbf6ea', sash: '#dea22c', sashD: '#a86f16', boot: '#9a6138', leather: '#7d4a28', strap: '#6b4226', bangle: '#cf3a2b', wrap: '#e9dcc0', wrapD: '#bfa97e', tie: '#eeb02e', glove: '#8a5430' },
+    cut: 'swept',
+    dress(s, C) {
+      W.base(s, C.legs); W.bodice(s, C, { col: C.vest, line: '#20262f', o: 0.0095, seams: [0.3] }); X.buttons(s, C); W.skirt(s, C, { from: -1.2, to: 1.2, pleats: 7, low: 0.79, depth: 0.004, col: C.vest, dark: '#20262f', hem: '#262d3a', trim: C.gold, o: -0.006, cut: (u) => 0.055 * Math.abs(u - 0.5) * 2 }); W.collar(s, C, { col: C.linen, high: 1.478, r: 0.058, open: 0.5 }); X.coat(s, C); W.collar(s, C, { col: C.main, high: 1.524, r: 0.079, open: 1.25, trim: C.hem, spread: 0.034 }); W.sash(s, C, { low: 1.0, top: 1.078, edge: null }); W.belt(s, C, { y: 1.032, w: 0.0135 }); W.crest(s, C, { y: 1.033 }); W.sashTails(s, C, { col: C.bangle });
+      for (const sd of [1, -1]) { X.tails(s, C, sd, { low: 0.45 }); W.arm(s, sd, C.skin, M.skin, 1.2); W.sleeve(s, C, sd, { from: 1.5, end: 1.075, cuff: C.hem, fat: 1.06 }); X.bangles(s, C, sd, [[0.962, 0.0365, 0.0046, C.bangle], [0.944, 0.0358, 0.0046, C.bangle], [0.927, 0.0345, 0.0036, C.gold, M.brass]]); W.hand(s, C, sd, 'half'); W.trousers(s, C, sd, { loose: 0.85, low: 0.15 }); W.boot(s, C, sd, { high: 0.19, cap: null, plate: null }); }
+      W.thighStrap(s, C, 1);
+    },
+  },
+};
+
+/** Build everything the hunter has on. */
+export function dress(s, id) {
+  const o = OUTFITS[id] || OUTFITS.trail, C = { ...BASE, ...o.colors }, kit = { C, M, lift: o.lift || 0 }; buildHead(s, { cut: o.cut, skin: C.skin, tie: C.tie }); o.dress(s, C); buildBasket(s, kit, W.trunk, W.spineAt); buildLegPouch(s, kit); buildAnklePouch(s, kit);
+}

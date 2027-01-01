@@ -13,6 +13,7 @@ export const BIG = {
   tiger: { ...EGG, name: 'Tiger-stripe Egg', price: 320, color: '#f2b53a' },
   speckled: { ...EGG, name: 'Speckled Egg', price: 240, color: '#c08a4e' },
   ember: { ...EGG, name: 'Ember Egg', price: 480, color: '#ff7a2a' },
+  cloud: { ...EGG, name: 'Cloud Egg', price: 560, color: '#8fc6ef' },
   scale: { name: 'Giant Scale', price: 280, color: '#35b39a', at: [0.97, 0.335], mid: 0.15, hand: [0.345, -0.03, 0.02], reach: 0.72, r: 0.34, fragile: false, tilt: -0.16, lie: 1.38 },
 };
 const KINDS = Object.keys(BIG);
@@ -21,13 +22,15 @@ const SITES = [
   [-400, 110, ['speckled', 'speckled', 'scale']], [-170, -130, ['tiger', 'tiger', 'tiger']], [-430, -560, ['scale', 'speckled']], [-600, 500, ['speckled', 'speckled', 'speckled']], [130, -240, ['tiger', 'scale', 'tiger']],
   [720, -200, ['speckled', 'tiger', 'scale']], [1330, 190, ['ember', 'ember', 'scale']], [830, 560, ['scale', 'ember']], [-740, -960, ['ember', 'scale', 'ember']], [140, 930, ['tiger', 'speckled', 'tiger']],
 ];
+// Nests on top of climbable towers: roughly where the tower stands, and what lies up there.
+const PEAKS = [[-120, 200, ['cloud', 'scale']], [-640, 330, ['cloud', 'cloud', 'scale']], [-407, 655, ['cloud', 'cloud']], [1226, 697, ['cloud', 'ember', 'cloud']], [-763, 1204, ['cloud', 'scale', 'cloud']]];
 const R = 2.75, REFILL = 15 * 60, LOOSE = 12, BITS = 42; // nest radius; seconds until an emptied place is filled again; finds remembered outside nests
 
 /** Height of the woven bowl above the ground, d metres from its middle. */
 const bowl = (d) => 0.1 + 0.32 * smooth(0.85, 1.7, d) - 0.42 * smooth(1.85, R, d);
 
 /** Chooses the clearings. Runs on the raw terrain, before anything grows, so trees and grass can keep away. */
-export function findNests(data) {
+export function findNests(data, towers = []) {
   const out = [];
   for (const [X, Z, kinds] of SITES) {
     let best = null, bs = 1e9;
@@ -38,6 +41,7 @@ export function findNests(data) {
     }
     if (best && best.tilt < 2.2) out.push(best);
   }
+  for (const [X, Z, kinds] of PEAKS) { const k = towers.filter((t) => t.climb).sort((a, b) => Math.hypot(a.x - X, a.z - Z) - Math.hypot(b.x - X, b.z - Z))[0]; if (!k || Math.hypot(k.x - X, k.z - Z) > 60) continue; k.nest = true; out.push({ x: k.x, z: k.z, y: data.height(k.x, k.z), kinds, tilt: 0, high: true }); }
   return out;
 }
 /** Bare earth under every nest: the trail channel of the biome map keeps grass and plants away. */
@@ -119,6 +123,9 @@ function bigMaterial(env) {
       else if (id == 2.0) { // pumice grey, split by fire that breathes
         float cr = 1.0 - smoothstep(0.0, 0.045, abs(m.g - 0.5)), cr2 = 1.0 - smoothstep(0.0, 0.03, abs(f.r - 0.5)), hot = smoothstep(0.50, 0.68, n.r + 0.12 * sin(vBP.y * 6.0 + 1.0)), br = 0.72 + 0.28 * sin(uTime * 1.4 + n.g * 9.0);
         c = mix(vec3(0.045, 0.042, 0.045), vec3(0.19, 0.175, 0.165), f.b * 0.75 + 0.15 * m.a); c = mix(c, vec3(0.16, 0.03, 0.008), hot * 0.8); gGlow = (vec3(1.0, 0.13, 0.01) * hot * 0.10 + vec3(1.0, 0.24, 0.02) * (cr * (0.12 + 1.1 * hot) + cr2 * hot * 0.35)) * br; gRough = 0.85; gBump = f.b * 0.003 - cr * 0.002; }
+      else if (id == 3.0) { // sky blue under drifting white, a faint pearl sheen
+        vec3 V0 = normalize(vViewPosition); float fr = pow(1.0 - abs(dot(normalize(vNormal), V0)), 2.0), sw = smoothstep(0.40, 0.66, n.r + 0.35 * (m.r - 0.5) + 0.10 * sin(vBP.y * 16.0 + n.g * 7.0));
+        c = mix(vec3(0.10, 0.30, 0.52), vec3(0.20, 0.44, 0.62), n.g + vBP.y); c = mix(c, vec3(0.74, 0.77, 0.78), sw * 0.9); c = mix(c, vec3(0.05, 0.11, 0.24), smoothstep(0.68, 0.74, f.g) * 0.7); c += vec3(0.16, 0.07, 0.20) * fr; gRough = 0.32; }
       else { // horn: growth rings, fine ribs, a sheen that slides from jade to violet
         vec3 V0 = normalize(vViewPosition); float fr = pow(1.0 - abs(dot(normalize(vNormal), V0)), 1.5), gr = length(vec2(vBP.x * 1.25, vBP.y - 0.62)) * 15.0 + (n.r - 0.5) * 1.6, ring = 1.0 - 2.0 * pow(fract(gr), 3.0), rib = sin(vQ.x * 150.0 + n.g * 3.0), old = smoothstep(0.55, 0.0, vQ.y + (m.g - 0.5) * 0.35);
         c = mix(vec3(0.012, 0.10, 0.085), vec3(0.04, 0.27, 0.17), clamp(0.25 + 0.5 * n.g + 0.3 * sin(gr * 0.9), 0.0, 1.0)); c = mix(c, vec3(0.30, 0.20, 0.085), old * 0.9); c = mix(c, vec3(0.10, 0.045, 0.20), fr * 0.9); c = mix(c, vec3(0.36, 0.27, 0.12), smoothstep(0.88, 0.99, vQ.y) + smoothstep(0.90, 1.0, abs(vQ.x - 0.5) * 2.0) * 0.8); c *= (0.42 + 0.66 * smoothstep(-0.9, 0.5, ring)) * (0.9 + 0.12 * rib) * (0.8 + 0.4 * f.r);

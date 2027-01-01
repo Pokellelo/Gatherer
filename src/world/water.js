@@ -28,7 +28,7 @@ export class Water {
   material(level) {
     return new THREE.ShaderMaterial({
       uniforms: { ...U, ...this.uni, uLevel: { value: level } },
-      transparent: true, depthWrite: false,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: `varying vec3 vWPos; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vWPos = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `${GLSL_COMMON}\n${GLSL_SKY}
         varying vec3 vWPos;
@@ -43,6 +43,11 @@ export class Water {
           float depth = vWPos.y - g;
           if (depth < -0.05) discard;
           vec3 d = vWPos - cameraPosition; float dist = length(d); vec3 rd = d / dist;
+          if (uUnder.x > 0.5) { // from below: the sky squeezed into a round window, the deep mirrored all around it
+            vec2 rp = ripple(vWPos.xz, 0.16, vec2(0.011, 0.017)) * 0.4 + ripple(vWPos.xz, 0.047, vec2(-0.006, 0.0045)) * 0.6; vec3 m = normalize(vec3(-rp.x * 0.05, 1.0, -rp.y * 0.05)); float c0 = dot(rd, m);
+            vec3 out0 = refract(rd, -m, 1.33); float win = smoothstep(0.655, 0.735, c0); vec3 sky = skyColor(normalize(vec3(out0.x, max(out0.y, 0.05), out0.z)), false) * 1.15 + vec3(1.0, 0.9, 0.7) * 5.0 * pow(max(dot(normalize(out0 + 1e-4), uSunDir), 0.0), 90.0);
+            vec3 mir = waterHaze(reflect(rd, -m)) * 1.5 + uWaterCol * 0.5 * smoothstep(0.2, 0.9, abs(rp.x + rp.y) * 0.25); gl_FragColor = vec4(mix(waterHaze(rd), mix(mir, sky * mix(vec3(1.0), uWaterCol * 2.2, 0.45), win), exp(-dist * uUnder.z)), 1.0); return;
+          }
           float sea = smoothstep(900.0, 1120.0, abs(vWPos.z)) * step(uLevel, 0.5);
           float jungle = smoothstep(620.0, 820.0, vWPos.x) * (1.0 - sea);
           float fade = 1.0 / (1.0 + dist * 0.012);
@@ -82,7 +87,7 @@ export class Water {
           foam *= mix(0.22, 0.85, sea) * (1.0 - jungle * 0.8);
           // rings around a wading hunter
           float pd = distance(vWPos.xz, uPlayer.xz);
-          if (pd < 3.2 && uPlayer.y < vWPos.y + 0.1) foam += 0.22 * smoothstep(0.75, 1.0, sin(pd * 9.0 - uTime * 7.0)) * smoothstep(3.2, 0.4, pd);
+          if (pd < 3.2 && uPlayer.y < vWPos.y + 0.1 && uPlayer.y > vWPos.y - 1.75) foam += 0.22 * smoothstep(0.75, 1.0, sin(pd * 9.0 - uTime * 7.0)) * smoothstep(3.2, 0.4, pd);
           col = mix(col, vec3(0.92, 0.95, 0.94) * (0.45 + 0.75 * sun), clamp(foam, 0.0, 1.0));
           alpha = max(max(alpha, fres), foam);
           alpha *= smoothstep(-0.02, 0.10, depth);

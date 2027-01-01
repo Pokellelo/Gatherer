@@ -1,70 +1,22 @@
 // Ban Rim Nong, the home village: assembles the buildings and answers where one can stand, bump and do things.
-import * as THREE from 'three';
 import { TOWN } from '../world/layout.js';
 import { Kit, K, V, townMaterial } from './kit.js';
+import { Place } from './place.js';
 import { build, garland, lantern, jar, basketOf, LAMPS } from './buildings.js';
-import { clamp, clamp01, hash2, lerp } from '../core/math.js';
+import { clamp01, hash2, lerp } from '../core/math.js';
 
 const { WOOD, TILE, PLASTER, CLOTH, GOLD, STONE, THATCH } = K, DARK = 0x4a2d1a, TEAK = 0x7a4a28;
 
-export class Town {
+export class Town extends Place {
   constructor(data) {
-    this.data = data; this.group = new THREE.Group(); this.boats = []; this.t = 0;
-    this.solids = []; // circles {x, z, r, y0, y1}
-    this.boxes = [];  // turned rectangles {x, z, c, s, hw, hd, y0, y1}
-    this.roofs = [];  // the same, but only the camera minds them
-    this.floors = []; // {x, z, c, s, hw, hd, y0, y1, edge}: rises from y0 at the rim to y1 over edge metres
-    this.spots = {};  // where the hunter can do something
-    this.reach = TOWN.r + 65; this.mat = townMaterial();
+    super(data, TOWN, TOWN.r + 65); this.boats = []; this.mat = townMaterial();
     const k = new Kit(11); k.m.setPosition(TOWN.x, TOWN.y, TOWN.z);
     for (const b of TOWN.buildings) { k.at(b.x, 0, b.z, b.rot, () => build(k, b)); this.shape(b); }
     this.square(k); this.lights(k); this.garden(k); this.pier(k);
     this.group.add(k.mesh(this.mat)); this.moor();
   }
 
-  // --- colliders --------------------------------------------------------------------------------
-  /** Rectangle u, v metres from a building's centre, in its own frame. */
-  rect(b, u, v, hw, hd, y0, y1, more) { const c = Math.cos(b.rot), s = Math.sin(b.rot); return { x: TOWN.x + b.x + u * c + v * s, z: TOWN.z + b.z - u * s + v * c, c, s, hw, hd, y0: TOWN.y + y0, y1: TOWN.y + y1, ...more }; }
-  post(b, u, v, r, h) { const q = this.rect(b, u, v, 0, 0, -1, h); this.solids.push({ x: q.x, z: q.z, r, y0: q.y0, y1: q.y1 }); }
-  shape(b) {
-    const w = b.w / 2, d = b.d / 2, wall = (...a) => this.boxes.push(this.rect(b, ...a)), roof = (...a) => this.roofs.push(this.rect(b, ...a)), floor = (u, v, hw, hd, h, edge) => this.floors.push(this.rect(b, u, v, hw, hd, 0, h, { edge, stone: b.k === 'temple' || b.k === 'sala' }));
-    if (b.k === 'house') { wall(0, 0, w - 0.1, d, -1, 4); wall((w - 0.3) * 0.45, d + 0.7, 0.6, 0.75, -1, 1.3); roof(0, 0, w + 0.5, d + 0.4, 3.7, 3.6 + w); }
-    else if (b.k === 'store') { wall(0, 0, w - 0.3, d, -1, 4); wall(0, d + 0.25, 1.05, 0.6, -1, 1.2); this.post(b, -2.3, d - 0.1, 0.5, 1); this.post(b, -2.5, d - 1, 0.5, 1); this.post(b, 2.35, d + 0.1, 0.5, 1); roof(0, 0, w, d, 3.6, 5.6); this.spots.store = this.rect(b, 0, d + 1.5, 0, 0, 0, 1.5); }
-    else if (b.k === 'inn') { floor(0, 0, w, d, 0.42, 0.25); floor(0, d + 0.3, 1.2, 0.3, 0.22, 0.15); wall(0, -d / 2 + 0.05, w - 0.05, d / 2 + 0.05, -1, 3.2); for (const x of [-w + 0.15, -w / 3, w / 3, w - 0.15]) this.post(b, x, d - 0.15, 0.14, 3); for (const s of [-1, 1]) this.post(b, s * 2.5, 2.3, 0.5, 0.9); this.post(b, w + 0.5, 1.5, 0.42, 0.8); roof(0, 0, w + 0.6, d + 1, 3.1, 5); this.spots.rest = this.rect(b, 0, d - 1.5, 0, 0, 0.42, 1.9); }
-    else if (b.k === 'stable') { for (const x of [-w + 0.2, 0, w - 0.2]) for (const z of [-d + 0.2, d - 0.2]) this.post(b, x, z, 0.17, 3); wall(0, -d + 0.2, w - 0.2, 0.08, -1, 1.1); for (const s of [1, -1]) wall(s * (w - 0.2), 0, 0.08, d - 0.2, -1, 1.1); wall(0, -0.4, 0.08, d - 0.6, -1, 1.1); wall(w - 1.2, d + 0.5, 0.75, 0.28, -1, 0.4); this.post(b, -w + 0.8, d + 0.4, 0.36, 0.5); this.post(b, -w + 1.7, d + 0.5, 0.3, 0.5); wall(-w - 0.85, -0.6, 0.4, 0.62, -1, 0.9); roof(0, 0, w + 0.5, d + 0.7, 2.9, 4.1); }
-    else if (b.k === 'sala') { floor(0, 0, w, w, 0.45, 0.5); for (const x of [1, -1]) for (const z of [1, -1]) this.post(b, x * (w - 0.6), z * (w - 0.6), 0.18, 3); for (const s of [1, -1]) wall(0, s * (w - 0.65), w - 0.75, 0.2, -1, 0.88); roof(0, 0, w + 0.4, w + 0.4, 3, 4.6); }
-    else if (b.k === 'temple') { floor(0, 0, w, d, 0.66, 1.05); wall(0, -1.75, 4.05, 6.25, -1, 5); for (const x of [-3.5, -1.55, 1.55, 3.5]) this.post(b, x, 7.3, 0.34, 4); for (const s of [1, -1]) { wall(s * 1.75, 8.9, 0.24, 1.8, -1, 1.6); this.post(b, s * 5.3, 11.2, 0.1, 6); this.post(b, s * 6.7, 5, 0.1, 6); } roof(0, -0.9, 5, 9.3, 4.3, 7); roof(0, -0.9, 2.6, 8.6, 6, 9); }
-    else if (b.k === 'chedi') { wall(0, 0, 4.9, 4.9, -1, 0.5); wall(0, 0, 4.1, 4.1, -1, 2); roof(0, 0, 2.6, 2.6, 2, 7); for (const x of [1, -1]) for (const z of [1, -1]) this.post(b, x * 4.3, z * 4.3, 0.1, 2); }
-    else if (b.k === 'stall') { wall(0, d - 0.35, w, 0.55, -1, 1.1); for (const s of [1, -1]) this.post(b, s * w, -d, 0.08, 3); this.post(b, w + 0.35, d - 0.1, 0.32, 0.5); this.post(b, -w - 0.35, 0.1, 0.38, 0.5); this.spots['stall' + b.goods] = this.rect(b, 0, d + 1, 0, 0, 0, 1.7); }
-    else if (b.k === 'gate') { const g = w - 0.9; for (const s of [1, -1]) wall(s * g, 0, 0.58, 0.58, -1, 5); }
-  }
-  local(p, b) { const dx = p.x - b.x, dz = p.z - b.z; return [dx * b.c - dz * b.s, dx * b.s + dz * b.c]; }
-  around(x, z, R = this.reach) { const dx = x - TOWN.x, dz = z - TOWN.z; return dx * dx + dz * dz < R * R; }
-
-  collide(p, rad) {
-    if (!this.around(p.x, p.z)) return;
-    for (const s of this.solids) { const dx = p.x - s.x, dz = p.z - s.z, m = s.r + rad, q = dx * dx + dz * dz; if (q < m * m && q > 1e-8 && p.y < s.y1 && p.y > s.y0) { const d = Math.sqrt(q); p.x = s.x + (dx / d) * m; p.z = s.z + (dz / d) * m; } }
-    for (const b of this.boxes) {
-      if (p.y > b.y1 || p.y < b.y0) continue; const [u, v] = this.local(p, b), cu = clamp(u, -b.hw, b.hw), cv = clamp(v, -b.hd, b.hd), du = u - cu, dv = v - cv, q = du * du + dv * dv; if (q >= rad * rad) continue;
-      let U, W; if (q > 1e-10) { const k = rad / Math.sqrt(q); U = cu + du * k; W = cv + dv * k; } else if (b.hw - Math.abs(u) < b.hd - Math.abs(v)) { U = (u < 0 ? -1 : 1) * (b.hw + rad); W = v; } else { U = u; W = (v < 0 ? -1 : 1) * (b.hd + rad); }
-      p.x = b.x + U * b.c + W * b.s; p.z = b.z - U * b.s + W * b.c;
-    }
-  }
-  /** Floor height, or null on bare ground. */
-  floor(x, z) {
-    if (!this.around(x, z)) return null; let best = null;
-    for (const f of this.floors) { const [u, v] = this.local({ x, z }, f), e = Math.min(f.hw - Math.abs(u), f.hd - Math.abs(v)); if (e < 0) continue; const h = lerp(f.y0, f.y1, f.edge ? clamp01(e / f.edge) : 1); if (best === null || h > best) { best = h; this.stone = f.stone; } }
-    return best;
-  }
-  /** Would this point be inside a wall or a roof? Used by the camera. */
-  blocks(x, y, z) {
-    if (!this.around(x, z)) return false; const p = { x, z };
-    for (const l of [this.boxes, this.roofs]) for (const b of l) { if (y < b.y0 || y > b.y1 + 0.15) continue; const [u, v] = this.local(p, b); if (Math.abs(u) < b.hw + 0.14 && Math.abs(v) < b.hd + 0.14) return true; }
-    return false;
-  }
-
   // --- the places between the buildings ---------------------------------------------------------
-  solid(x, z, r, h) { this.solids.push({ x: TOWN.x + x, z: TOWN.z + z, r, y0: TOWN.y - 2, y1: TOWN.y + h }); }
   square(k) {
     // the old tree, ringed by a bench and wrapped in cloth
     const [tx, tz] = TOWN.trees[0]; k.lathe(tx, -0.2, tz, [[1.95, 0], [1.95, 0.5], [1.8, 0.55], [1.6, 0.55], [1.55, 0.42], [0, 0.5]], 0x9a948a, STONE, 20); k.lathe(tx, 0.36, tz, [[2.05, 0], [2.05, 0.07], [1.62, 0.07], [1.62, 0]], TEAK, WOOD, 20); this.solid(tx, tz, 2, 3);
@@ -80,8 +32,7 @@ export class Town {
     for (const [x, z, r, f] of [[-9, 8.6, 0.34, [0x6b9a3c]], [12.6, 9.6, 0.36, [0xffb52e, 0xd9902a]], [-11.5, -8.8, 0.3, [0xd8283a]]]) { basketOf(k, x, 0, z, r, f); this.solid(x, z, r, 0.5); }
     for (const [x, z, a] of [[-8.4, 5.6, 1.1], [4.5, -9.2, 0.1]]) k.at(x, 0, z, a, () => { k.box(0, 0.4, 0, 1.9, 0.07, 0.42, TEAK); for (const s of [1, -1]) k.box(s * 0.75, 0, 0, 0.1, 0.4, 0.36, DARK); this.boxes.push(this.rect({ x, z, rot: a }, 0, 0, 0.95, 0.21, -1, 0.45)); });
     // bamboo fence along the western edge, open at the road and the trail's corner
-    const fence = (pts) => { for (let i = 0; i < pts.length - 1; i++) { const a = V(pts[i][0], 0, pts[i][1]), b = V(pts[i + 1][0], 0, pts[i + 1][1]), n = Math.round(a.distanceTo(b) / 1.5), g = (p) => p.clone().setY(this.data.height(TOWN.x + p.x, TOWN.z + p.z) - TOWN.y); for (let j = 0; j <= n; j++) { const p = g(a.clone().lerp(b, j / n)); k.pole(p.clone().add(V(0, -0.3, 0)), p.clone().add(V(0, 1.05, 0)), 0.045, 0.04, 0xb59a5c, WOOD, 6); if (j < n) { const q = g(a.clone().lerp(b, (j + 1) / n)); for (const h of [0.38, 0.85]) k.pole(p.clone().add(V(0, h, 0.03)), q.clone().add(V(0, h, 0.03)), 0.032, 0.032, 0xc2a766, WOOD, 5); } } const l = a.distanceTo(b); this.boxes.push(this.rect({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, rot: -Math.atan2(b.z - a.z, b.x - a.x) }, 0, 0, l / 2, 0.06, -2, 1.1)); } };
-    fence([[-33, -5.2], [-34.5, -12], [-33, -21]]); fence([[-33, 5.2], [-32.4, 14.5]]);
+    this.fence(k, [[-33, -5.2], [-34.5, -12], [-33, -21]]); this.fence(k, [[-33, 5.2], [-32.4, 14.5]]);
   }
   lights(k) {
     const pole = (x, z, h = 4.3) => { k.pole(V(x, -0.3, z), V(x, h, z), 0.08, 0.055, DARK, WOOD, 7); k.lathe(x, h, z, [[0.08, 0], [0.1, 0.1], [0, 0.3]], 0xd9a032, GOLD, 8); this.solid(x, z, 0.1, 4); return V(x, h - 0.08, z); };

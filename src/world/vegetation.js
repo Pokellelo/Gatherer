@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U, patch, GLSL_COMMON } from '../render/shared.js';
 import { makeAtlas } from './atlas.js';
 import { SPECIES, SPECIES_KEYS, PLANTS } from './flora.js';
-import { HALF, SIZE, CAMP, TOWN, RAVINE } from './layout.js';
+import { HALF, SIZE, CAMP, TOWN, HOME, RAVINE } from './layout.js';
 import { Noise, hash2, smooth, lerp, clamp, rng } from '../core/math.js';
 import { resample } from './worldgen.js';
 
@@ -79,12 +79,12 @@ export class Vegetation {
     const S = Object.fromEntries(SPECIES_KEYS.map((k, i) => [k, i]));
     const ravine = resample(RAVINE.pts, 20);
     const plant = (x, y, z, sp, sc, r) => buckets[clamp(((x + HALF) / TCELL) | 0, 0, TN - 1) + clamp(((z + HALF) / TCELL) | 0, 0, TN - 1) * TN].push(x, y, z, sp, sc, r);
-    for (const [u, v, sp, sc] of TOWN.trees) plant(TOWN.x + u, data.height(TOWN.x + u, TOWN.z + v) - 0.12, TOWN.z + v, S[sp], sc, hash2(u * 7, v * 7, 3));
+    for (const T of [TOWN, HOME]) for (const [u, v, sp, sc] of T.trees) plant(T.x + u, data.height(T.x + u, T.z + v) - 0.12, T.z + v, S[sp], sc, hash2(u * 7, v * 7, 3));
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = (i + hash2(i, j, 1)) * step - HALF, z = (j + hash2(i, j, 2)) * step - HALF;
       const f = data.bio(x, z, 0), r0 = hash2(i, j, 3), r1 = hash2(i, j, 4), r2 = hash2(i, j, 5);
       const h = data.height(x, z), wl = data.waterLevel(x, z);
-      if (h < wl + 0.25 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r + 3 || data.nearNest(x, z, 5.4)) continue;
+      if (h < wl + 0.25 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r + 3 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.r + 2 || data.nearNest(x, z, 5.4)) continue;
       const jungle = x > 600 && z < 950 && z > -520;
       const lone = f < 0.15 && z < 880 && r0 < 0.006 && data.bio(x, z, 3) < 0.05 && Math.hypot(x - CAMP.x, z - CAMP.z) > 40;
       const shore = z > 860 && h < 6 && h > 1.1 && r0 < 0.10 && data.bio(x, z, 3) < 0.05;
@@ -132,6 +132,9 @@ export class Vegetation {
       }
     }
   }
+
+  /** Trunk radius of a species index at scale 1; 0 for bushes. */
+  trunkOf(sp) { return SPECIES[SPECIES_KEYS[sp]].trunk; }
 
   /** Push a circle out of tree trunks and boulders. */
   collide(p, rad) {

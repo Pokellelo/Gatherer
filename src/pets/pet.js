@@ -4,7 +4,7 @@ import { Walker, fallDamage } from '../core/walker.js';
 import { SPECIES, STAGES } from './species.js';
 import { QuadRig } from './rig.js';
 import { Basket, slotsFor } from '../player/basket.js';
-import { PLAY } from '../world/layout.js';
+import { PLAY, HOME } from '../world/layout.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/math.js';
 
 const sum = (inv) => Object.values(inv).reduce((a, b) => a + b, 0);
@@ -12,6 +12,7 @@ const sum = (inv) => Object.values(inv).reduce((a, b) => a + b, 0);
 /** What it can be told to do: the line shown while it does so, and the button text. */
 export const ORDERS = { follow: ['', 'Follow'], stay: ['is waiting', 'Stay'], wander: ['is roaming', 'Wander'], lure: ['is making noise', 'Lure'] };
 const LURE = 40, CALL = 1.7; // seconds a lure lasts, seconds between calls
+const YARD = [-4, 15, 0.8, 7.4], HAY = 0.4; // free ground in front of the shelter at home (x0, x1, z0, z1 from its centre); food per second from the trough
 
 export class Pet extends Walker {
   /** save: whatever data() returned earlier, or just { species }. */
@@ -21,10 +22,12 @@ export class Pet extends Walker {
     const m = sp.build(world.env); this.model = m.root; this.seat = m.seat; this.tack = m.tack; this.bare = m.bare; this.damage = m.damage; this.bones = m.bones; this.rig = new QuadRig(m);
     this.load = new Basket(m.packs.bone, m.packs.shapes.map((s) => slotsFor(s, m.packs.origin, { inset: 0.045, each: m.packs.each, layers: 0.16 })).reduce((a, b) => a.flatMap((x, i) => [x, b[i]]))); this.load.group.visible = true;
     this.crumbs = []; this.moving = false; this.rider = null; this.turn = 0; this.stuck = 0; this.idle = 0; this.safe = 99; this.hit = 0; this.down = this.health <= 0;
-    this.order = ORDERS[save.order] && save.order !== 'lure' ? save.order : 'follow'; this.post = Array.isArray(save.post) && save.post.every(Number.isFinite) ? save.post : null; if (!this.post) this.order = 'follow'; this.noise = 0; // noise: how far its calls carry right now, in metres
+    this.order = ORDERS[save.order] && save.order !== 'lure' ? save.order : 'follow'; this.post = Array.isArray(save.post) && save.post.every(Number.isFinite) ? save.post : null; this.home = !!save.home; if (!this.post) this.order = 'follow'; if (this.home) this.lodge(); this.noise = 0; // noise: how far its calls carry right now, in metres
     this.applyGrowth(); this.load.fill(this.inv);
   }
-  data() { const { species, name, growth, food, health, inv, order } = this; return { species, name, growth, food, health, inv, order: order === 'lure' ? 'follow' : order, post: this.post }; }
+  data() { const { species, name, growth, food, health, inv, order, home } = this; return { species, name, growth, food, health, inv, home, order: order === 'lure' ? 'follow' : order, post: this.post }; }
+  /** Left at the shelter at home: it roams the yard, eats hay and rests until somebody takes it along. */
+  lodge() { this.order = 'wander'; this.home = true; this.post = [HOME.x + 7, HOME.z + 4]; this.goal = null; this.rests = 1; this.mark = null; this.crumbs.length = 0; this.called = this.moving = false; this.noise = 0; }
 
   // --- stats, all derived from growth ----------------------------------------------------------
   by(pair) { return lerp(pair[0], pair[1], this.growth); }
@@ -53,6 +56,7 @@ export class Pet extends Walker {
 
   live(dt) {
     const work = this.rider ? (this.sprinting ? 3.2 : 1.5) : this.order === 'lure' ? 5 : 1; this.food = Math.max(0, this.food - dt * this.sp.hunger * work); this.safe += dt; this.hit = Math.max(0, this.hit - dt * 2.4);
+    if (this.home) { this.food = Math.min(100, this.food + dt * HAY); this.health = Math.min(this.maxHealth, this.health + dt * 3); }
     if (this.food <= 0) this.health = Math.max(Math.min(this.health, this.maxHealth * 0.25), this.health - dt * 0.6);
     else if (this.safe > 7) this.health = Math.min(this.maxHealth, this.health + dt * (this.food > 40 ? 2.6 : 1.3));
     if (this.growth < 1 && !this.down && (this.age = (this.age || 0) + dt) > 2) { this.grow(this.age * this.sp.grow * smooth(0, 50, this.food)); this.age = 0; }
@@ -87,7 +91,7 @@ export class Pet extends Walker {
   // --- on its own feet --------------------------------------------------------------------------
   /** yaw: the way the hunter is looking, where a lure runs off to. */
   command(order, yaw = this.yaw) {
-    const p = this.pos; this.order = order; this.post = order === 'follow' ? null : [p.x, p.z]; this.goal = null; this.rests = 0; this.mark = null; this.crumbs.length = 0; this.idle = 0; this.moving = this.called = order === 'follow'; this.noise = 0;
+    const p = this.pos; this.order = order; this.home = false; this.post = order === 'follow' ? null : [p.x, p.z]; this.goal = null; this.rests = 0; this.mark = null; this.crumbs.length = 0; this.idle = 0; this.moving = this.called = order === 'follow'; this.noise = 0;
     if (order === 'lure') { this.lureT = 0; this.callT = 0.5; this.lap = 0; for (const d of [46, 36, 27, 18, 10]) for (const a of [0, 0.3, -0.3, 0.7, -0.7]) { const x = p.x + Math.sin(yaw + a) * d, z = p.z + Math.cos(yaw + a) * d; if (this.open(x, z)) { this.post = [x, z]; return; } } }
   }
   /** Dry, fairly level ground. */
@@ -102,14 +106,14 @@ export class Pet extends Walker {
       if (this.lureT > LURE || this.food < 3) { this.events.push('spent'); this.command('follow'); }
     }
     if (this.order === 'stay') { const d = Math.hypot(this.post[0] - p.x, this.post[1] - p.z); if (d > 2.5 && !this.goal) this.goal = [...this.post]; } // nudged or washed away: walk back
-    else if (!this.goal && (this.rests -= dt) <= 0 && this.order !== 'follow') for (let i = 0; i < 12 && !this.goal; i++) {
+    else if (this.home) { if (!this.goal && (this.rests -= dt) <= 0) this.goal = [HOME.x + lerp(YARD[0], YARD[1], Math.random()), HOME.z + lerp(YARD[2], YARD[3], Math.random())]; } else if (!this.goal && (this.rests -= dt) <= 0 && this.order !== 'follow') for (let i = 0; i < 12 && !this.goal; i++) {
       const lure = this.order === 'lure', a = lure ? (this.lap += 0.75 + Math.random() * 0.3) : Math.random() * 6.283, r = lure ? 9 + Math.random() * 7 : 3 + Math.random() * 15, x = this.post[0] + Math.sin(a) * r, z = this.post[1] + Math.cos(a) * r; if (this.open(x, z)) this.goal = [x, z];
     }
     if (this.goal) {
       const gx = this.goal[0] - p.x, gz = this.goal[1] - p.z, d = Math.hypot(gx, gz), diff = wrapAngle(Math.atan2(gx, gz) - this.yaw), lure = this.order === 'lure'; this.yaw += clamp(diff * 5, -3.4, 3.4) * dt; look = 0; this.idle = 0;
       target = this.terrain(Math.min(this.swimming ? this.by(this.sp.swim) : this.top, lure ? this.top * 0.86 : this.by([1.1, 1.9])) * (1 - 0.75 * smooth(0.6, 2, Math.abs(diff))));
       this.mark = this.mark || { x: p.x, z: p.z, t: 0 }; this.mark.t += dt; if (Math.hypot(this.mark.x - p.x, this.mark.z - p.z) > 0.9) this.mark = null;
-      if (d < (lure ? 3 : 0.9) || this.mark?.t > 1.8) { this.goal = null; this.mark = null; this.rests = lure ? 0 : 2 + Math.random() * 7; if (!lure) this.sniffT = 1.5; }
+      if (d < (lure ? 3 : 0.9) || this.mark?.t > 1.8) { this.goal = null; this.mark = null; this.rests = lure ? 0 : (this.home ? 4 : 2) + Math.random() * (this.home ? 16 : 7); if (!lure) this.sniffT = 1.5; }
     } else this.idle += dt;
     this.go(dt, target, 11, 16); this.finish(dt, prev, clamp(look, -0.9, 0.9) * 0.8);
   }

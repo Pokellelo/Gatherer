@@ -1,11 +1,12 @@
 // A pony-sized cross of armadillo and leaf-sheep sea slug, in riding tack. Faces +z, +x is its left, metres at full growth.
 import * as THREE from 'three';
-import { Skin, M as HM, C as HC, creatureMaterial } from '../player/hunter.js';
+import { Skin, M as HM, creatureMaterial } from '../player/skin.js';
+import { C as HC } from '../player/hunter.js';
 import { weave } from '../player/gear.js';
 import { clamp01, lerp, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
-const both = (o) => Object.fromEntries(Object.entries(o).flatMap(([k, [p, x, y, z]]) => [[k + 'L', [p.endsWith('*') ? p.slice(0, -1) + 'L' : p, x, y, z]], [k + 'R', [p.endsWith('*') ? p.slice(0, -1) + 'R' : p, -x, y, z]]]));
+export const both = (o) => Object.fromEntries(Object.entries(o).flatMap(([k, [p, x, y, z]]) => [[k + 'L', [p.endsWith('*') ? p.slice(0, -1) + 'L' : p, x, y, z]], [k + 'R', [p.endsWith('*') ? p.slice(0, -1) + 'R' : p, -x, y, z]]]));
 const BONES = {
   body: [null, 0, 0.85, -0.05], rump: ['body', 0, 0.85, -0.42], chest: ['body', 0, 0.85, 0.3], neck: ['chest', 0, 0.83, 0.66], head: ['neck', 0, 0.85, 0.86],
   tail1: ['rump', 0, 0.66, -0.95], tail2: ['tail1', 0, 0.55, -1.17], tail3: ['tail2', 0, 0.42, -1.4], tail4: ['tail3', 0, 0.31, -1.65], tailE: ['tail4', 0, 0.25, -1.92],
@@ -15,10 +16,10 @@ const NAMES = Object.keys(BONES), M = { ...HM, leaf: (edge) => [0.4, edge, 11], 
 const C = { skin: '#dfb4ac', skinD: '#bd807c', bed: '#3d6f18' };
 
 /** Smooth curve through [z, ...values] rows. */
-const curve = (rows) => { const n = rows[0].length - 1, f = new THREE.CubicInterpolant(new Float32Array(rows.map((r) => r[0])), new Float32Array(rows.flatMap((r) => r.slice(1))), n); return (z) => [...f.evaluate(Math.min(rows.at(-1)[0], Math.max(rows[0][0], z)))]; };
+export const curve = (rows) => { const n = rows[0].length - 1, f = new THREE.CubicInterpolant(new Float32Array(rows.map((r) => r[0])), new Float32Array(rows.flatMap((r) => r.slice(1))), n); return (z) => [...f.evaluate(Math.min(rows.at(-1)[0], Math.max(rows[0][0], z)))]; };
 const torso = curve([[-1.0, 0.66, 0.1, 0.12], [-0.95, 0.69, 0.22, 0.24], [-0.82, 0.74, 0.335, 0.36], [-0.6, 0.775, 0.405, 0.445], [-0.3, 0.79, 0.435, 0.485], [0, 0.79, 0.43, 0.475], [0.3, 0.775, 0.405, 0.435], [0.52, 0.765, 0.365, 0.385], [0.68, 0.77, 0.3, 0.315], [0.78, 0.78, 0.245, 0.25]]);
 const skull = curve([[0.7, 0.8, 0.2, 0.21], [0.82, 0.85, 0.2, 0.21], [0.94, 0.872, 0.208, 0.208], [1.06, 0.862, 0.212, 0.2], [1.17, 0.835, 0.202, 0.182], [1.27, 0.808, 0.19, 0.16], [1.34, 0.79, 0.174, 0.143], [1.385, 0.78, 0.148, 0.118], [1.412, 0.777, 0.092, 0.07], [1.42, 0.776, 0.002, 0.002]]);
-const surfaceOf = (prof) => (z, a, o = 0) => { const [y, w, h] = prof(z); return V(Math.sin(a) * (w + o), y + Math.cos(a) * (h + o), z); };
+export const surfaceOf = (prof) => (z, a, o = 0) => { const [y, w, h] = prof(z); return V(Math.sin(a) * (w + o), y + Math.cos(a) * (h + o), z); };
 const S = surfaceOf(torso), H0 = surfaceOf(skull);
 /** The head: its muzzle widens towards the mouth and is flat below. */
 const H = (z, a, o = 0) => { const p = H0(z, a, o), y = skull(z)[0], k = smooth(1.08, 1.33, z), lo = smooth(0.35, -0.75, Math.cos(a)); p.x *= 1 + 0.2 * k * lo; if (p.y < y) p.y = y + (p.y - y) * (1 - 0.16 * k); return p; };
@@ -27,11 +28,11 @@ const zb = (z) => (z < -0.05 ? [['body', smooth(-0.5, -0.08, z) + 0.001], ['rump
 const hb = (z) => (z < 0.9 ? [['chest', 1 - smooth(0.66, 0.78, z)], ['neck', smooth(0.66, 0.78, z) * (1 - smooth(0.76, 0.9, z)) + 0.001], ['head', smooth(0.76, 0.9, z)]] : [['head', 1]]);
 
 /** Loft along z. rows: [z, offset, mat, colour(a)]. */
-function zloft(s, P, rows, bones, { from = 0, to = TAU, n = 40 } = {}) {
+export function zloft(s, P, rows, bones, { from = 0, to = TAU, n = 40 } = {}) {
   s.sheet(rows.map(([z, o, mat, col]) => { const row = [], b = bones(z); for (let i = 0; i <= n; i++) { const a = lerp(from, to, i / n); row.push(s.v(P(z, a, o), col(a), mat, b)); } return row; }));
 }
 /** Smooth tube with a colour along its length; the end is rounded off. */
-function horn(s, pts, r, col, mat, b, n = 18, seg = 12) {
+export function horn(s, pts, r, col, mat, b, n = 18, seg = 12) {
   const cur = new THREE.CatmullRomCurve3(pts), g = []; let side = null;
   for (let i = 0; i <= n + 4; i++) {
     const t = Math.min(1, i / n), q = Math.max(0, i - n) / 4, T = cur.getTangent(t), p = cur.getPoint(t).addScaledVector(T, Math.sin(q * 1.571) * r(1)), R = r(t) * Math.max(0.001, Math.cos(q * 1.571)), c = col(t), row = [];

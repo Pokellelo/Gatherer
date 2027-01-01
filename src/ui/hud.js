@@ -1,12 +1,23 @@
 import { ITEMS, ITEM } from '../world/items.js';
-import { REGIONS, HALF, SIZE, RES, CAMP, TOWN, LAKES, SUN, PLAY } from '../world/layout.js';
+import { REGIONS, HALF, SIZE, RES, CAMP, TOWN, HOME, LAKES, SUN, PLAY } from '../world/layout.js';
 import { STALLS } from '../town/market.js';
 import { ORDERS } from '../pets/pet.js';
+import { cropOf } from '../town/garden.js';
+import { BAGS, FITS, TRAITS, effect } from '../player/wardrobe.js';
 import { clamp, lerp } from '../core/math.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const COIN = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#8f5f1c"/><circle cx="10" cy="9.3" r="8.6" fill="#f0bd4f"/><circle cx="10" cy="9.3" r="6.3" fill="none" stroke="#b9802b" stroke-width="1.3"/><path d="M10 5.6l2.6 7.2H7.4z" fill="#b9802b"/></svg>'; // a little chedi on the face
-const LABELS = { town: [TOWN.x - 30, TOWN.z + 105], camp: [CAMP.x, CAMP.z + 60], doi: [330, -1330], cloud: [-470, -800], tarn: [LAKES[2].x, LAKES[2].z], valley: [-560, -110], lake: [200, 190], jungle: [1420, -600], darklake: [1190, 480], ravine: [1210, -260], bay: [560, 1180], west: [-1500, -40] };
+const LABELS = { town: [TOWN.x - 30, TOWN.z - 95], home: [HOME.x - 20, HOME.z + 75], camp: [CAMP.x, CAMP.z + 60], doi: [330, -1330], cloud: [-470, -800], tarn: [LAKES[2].x, LAKES[2].z], valley: [-560, -110], lake: [200, 190], jungle: [1420, -600], darklake: [1190, 480], ravine: [1210, -260], bay: [560, 1180], west: [-1500, -40] };
+
+/** What the buttons do on foot, and what changes in the water, on a wall and in the saddle. */
+const HINTS = {
+  foot: [['move', 'Move'], ['look', 'Camera'], ['sprint', 'Dash (hold)'], ['dodge', 'Jump'], ['sneak', 'Sneak'], ['crawl', 'Crawl'], ['gather', 'Gather'], ['recenter', 'Camera behind'], ['ride', 'Call / ride'], ['order', 'Pet orders'], ['pet', 'Companion'], ['craft', 'Craft'], ['aim', 'Throw bait (hold)'], ['pouch', 'Pouch'], ['map', 'Map']],
+  swim: [['move', 'Swim'], ['look', 'Camera, steers a dive'], ['sprint', 'Swim fast (hold)'], ['sneak', 'Dive (hold)'], ['dodge', 'Come up (hold)'], ['gather', 'Gather'], ['ride', 'Call / ride'], ['pouch', 'Pouch'], ['map', 'Map']],
+  climb: [['move', 'Climb'], ['look', 'Camera'], ['sprint', 'Climb fast (hold)'], ['dodge', 'Leap off'], ['sneak', 'Let go'], ['gather', 'Pick'], ['map', 'Map']],
+  ride: [['move', 'Ride'], ['look', 'Camera'], ['sprint', 'Gallop (hold)'], ['dodge', 'Leap'], ['gather', 'Pick fruit'], ['ride', 'Hop off'], ['pet', 'Companion'], ['pouch', 'Pouch'], ['map', 'Map']],
+};
+const PIN = '#ff5d73'; // the hunter's own markers
 
 export class Hud {
   constructor(input) {
@@ -14,17 +25,17 @@ export class Hud {
     const ui = (this.ui = document.createElement('div')); ui.id = 'ui';
     ui.innerHTML = `
       <div id="hud" class="hide">
-        <div id="vitals"><div class="nm">Stamina</div><div class="bar"><i></i><s></s></div><div class="nm">Food</div><div class="bar food"><i></i></div><div id="purse">${COIN}<b>0</b></div><div id="order" class="hide"></div><div id="steed" class="hide"><div class="nm"></div><div class="bar hp"><i></i></div><div class="bar food"><i></i></div></div></div>
+        <div id="vitals"><div class="nm">Stamina</div><div class="bar"><i></i><s></s></div><div class="nm">Food</div><div class="bar food"><i></i></div><div id="air" class="hide"><div class="nm">Air</div><div class="bar air"><i></i></div></div><div id="purse">${COIN}<b>0</b></div><div id="order" class="hide"></div><div id="steed" class="hide"><div class="nm"></div><div class="bar hp"><i></i></div><div class="bar food"><i></i></div></div></div>
         <div id="mini"><canvas width="380" height="380"></canvas><div class="rg"></div></div>
-        <div id="prompt" class="hide"></div>
-        <div id="ring" class="hide"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="30"/><circle cx="37" cy="37" r="30"/></svg><img alt=""></div>
-        <div id="tool" class="hide"><img alt=""><b></b><span></span></div><div id="orders" class="hide"></div><div id="trip" class="hide"></div><div id="feed"></div><div id="place" class="hide"><h2></h2><p></p></div><div id="hints"></div><div id="toast" class="hide"></div>
+        <div id="prompt" class="hide"></div><div id="watch" class="hide"><svg viewBox="0 0 48 30"><defs><clipPath id="wc"><rect x="0" y="30" width="48" height="30"/></clipPath></defs><path class="bk" d="M2 15Q24-7 46 15Q24 37 2 15z"/><path class="fl" clip-path="url(#wc)" d="M2 15Q24-7 46 15Q24 37 2 15z"/><path class="ln" d="M2 15Q24-7 46 15Q24 37 2 15z"/><ellipse class="pu" cx="24" cy="15" rx="3.4" ry="8"/><path class="sh" d="M4 14Q24 28 44 14M12 20l-3 5M24 22v6M36 20l3 5"/></svg><span></span></div>
+        <div id="ring" class="hide"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="30"/><circle cx="37" cy="37" r="30"/><circle class="sp" cx="37" cy="37" r="30"/><path class="hd" d="M60 37h14"/></svg><img alt=""></div>
+        <div id="tool" class="hide"><img alt=""><b></b><span></span></div><div id="orders" class="hide"></div><div id="trip" class="hide"></div><div id="feed"></div><div id="place" class="hide"><h2></h2><p></p></div><div id="hints"></div><div id="toast" class="hide"></div><div id="mark" class="hide"><svg viewBox="0 0 24 32"><path d="M12 31C5 20 2 16 2 11a10 10 0 0 1 20 0c0 5-3 9-10 20z"/><circle cx="12" cy="11" r="4"/></svg><span></span></div>
       </div>
       <div id="title" class="hide"><h1>Gatherer</h1><p>Wander misty ridges, emerald bays and a ravine roofed with giant roots. Fill your pouch with whatever the land is growing.</p><div class="go"></div></div>
       <div id="pause" class="menu hide"><div class="sheet"></div></div><div id="pouch" class="menu hide"><div class="sheet"></div></div>
-      <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><canvas width="1400" height="1400"></canvas><div class="ft"></div></div></div>`;
+      <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="sow" class="menu hide"><div class="sheet"></div></div><div id="pens" class="menu hide"><div class="sheet"></div></div><div id="gear" class="menu hide"><div class="sheet"></div></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><canvas width="1400" height="1400"></canvas><div class="ft"></div></div></div>`;
     document.body.append(ui);
-    this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders'].map((k) => [k, $('#' + k, ui)]));
+    this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders', 'watch', 'air', 'mark', 'sow', 'pens', 'gear'].map((k) => [k, $('#' + k, ui)]));
     this.bar = $('#vitals .bar', ui); this.fill = $('i', this.bar); this.cap = $('s', this.bar); this.foodBar = $('#vitals .food', ui); this.foodFill = $('i', this.foodBar); this.arc = $('#ring circle + circle', ui); this.mctx = $('#mini canvas', ui).getContext('2d'); this.rg = $('.rg', ui);
     this.show = (k, on) => this.el[k].classList.toggle('hide', !on);
     this.device();
@@ -36,11 +47,13 @@ export class Hud {
   }
   device() {
     const d = this.input.device, r = document.body.classList; r.toggle('pad', d !== 'kb'); r.toggle('ps', d === 'ps');
-    const rows = [['move', 'Move'], ['look', 'Camera'], ['sprint', 'Dash (hold)'], ['dodge', 'Jump'], ['sneak', 'Sneak'], ['crawl', this.input.device === 'kb' ? 'Crawl' : 'Crawl (hold)'], ['gather', 'Gather'], ['recenter', 'Camera behind'], ['ride', 'Call / ride'], ['order', 'Pet orders'], ['pet', 'Companion'], ['craft', 'Craft'], ['aim', 'Throw bait (hold)'], ['pouch', 'Pouch'], ['map', 'Map']];
-    this.el.hints.innerHTML = rows.map(([a, t]) => `${this.key(a)}<span>${t}</span>`).join('');
+    this.el.hints.innerHTML = HINTS[this.way || 'foot'].map(([a, t]) => `${this.key(a)}<span>${t}${a === 'crawl' && d !== 'kb' ? ' (hold)' : ''}</span>`).join('');
     $('.go', this.ui).innerHTML = d === 'kb' ? 'Click or press any key to set out' : `Press ${this.key('confirm')} to set out`;
     this.promptKey = this.toolKey = null; this.onDevice?.();
   }
+
+  /** How the hunter is getting about: foot, swim, climb or ride. */
+  going(way) { if (way !== this.way) { this.way = way; this.device(); } }
 
   /** Paints the whole map once: relief shading over biome colours. */
   buildMap(data, trails) {
@@ -64,37 +77,59 @@ export class Hud {
   /** Map sign of a giant nest: an egg in a bowl of twigs. */
   nest(x, px, py, s) { x.lineJoin = 'round'; x.strokeStyle = '#2a1206'; x.lineWidth = s * 0.25; x.beginPath(); x.ellipse(px, py - s * 0.25, s * 0.5, s * 0.7, 0, 0, 7); x.fillStyle = '#fbe9bd'; x.stroke(); x.fill(); x.beginPath(); x.moveTo(px - s, py); x.quadraticCurveTo(px, py + s * 0.5, px + s, py); x.quadraticCurveTo(px + s * 0.7, py + s, px, py + s); x.quadraticCurveTo(px - s * 0.7, py + s, px - s, py); x.closePath(); x.fillStyle = '#a8703a'; x.stroke(); x.fill(); }
 
-  minimap(p, yaw, camYaw, nodes, pet, nests) {
+  /** A marker: a pin whose tip stands on the spot. */
+  pin(x, px, py, s, n) { x.beginPath(); x.moveTo(px, py); x.bezierCurveTo(px - s * 0.35, py - s * 0.75, px - s * 0.8, py - s, px - s * 0.8, py - s * 1.55); x.arc(px, py - s * 1.55, s * 0.8, Math.PI, 0); x.bezierCurveTo(px + s * 0.8, py - s, px + s * 0.35, py - s * 0.75, px, py); x.closePath(); x.lineJoin = 'round'; x.strokeStyle = '#2a0810'; x.lineWidth = s * 0.3; x.stroke(); x.fillStyle = PIN; x.fill(); if (n) { x.fillStyle = '#fff'; x.font = `700 ${s * 1.15}px 'Alegreya Sans', sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, px, py - s * 1.5); } else { x.beginPath(); x.arc(px, py - s * 1.55, s * 0.32, 0, 7); x.fillStyle = '#fff'; x.fill(); } }
+  route(x, pts, w, dash) { x.beginPath(); pts.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](a, b)); x.setLineDash(dash); x.lineCap = 'round'; x.strokeStyle = 'rgba(42,8,16,.75)'; x.lineWidth = w * 1.9; x.stroke(); x.strokeStyle = PIN; x.lineWidth = w; x.stroke(); x.setLineDash([]); x.lineCap = 'butt'; }
+
+  /** marks: the hunter's own markers, next one first. */
+  minimap(p, yaw, camYaw, nodes, pet, nests, beast, marks = []) {
     const x = this.mctx, R = 190, scale = R / 105, im = 1024 / SIZE;
     x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#2c5c70'; x.fillRect(0, 0, 380, 380);
     x.translate(R, R); x.rotate(camYaw); x.scale(scale, scale);
     x.imageSmoothingEnabled = true; x.drawImage(this.mapImg, (p.x - 160 + HALF) * im, (p.z - 160 + HALF) * im, 320 * im, 320 * im, -160, -160, 320, 320);
+    if (marks.length) this.route(x, [[0, 0], ...marks.map(([a, b]) => [a - p.x, b - p.z])], 1.5, [3.5, 4.5]);
     for (const n of nodes) { x.beginPath(); x.arc(n.x - p.x, n.z - p.z, 2.7, 0, 7); x.fillStyle = ITEMS[n.k].color; x.strokeStyle = 'rgba(20,12,5,.9)'; x.lineWidth = 1.1; x.fill(); x.stroke(); }
     for (const n of nests.list) { const dx = n.x - p.x, dz = n.z - p.z; if (!nests.found.has(n.id) || Math.hypot(dx, dz) > 100) continue; x.save(); x.translate(dx, dz); x.rotate(-camYaw); this.nest(x, 0, 0, 6.5); x.restore(); }
     for (const o of nests.items) { const dx = o.pos.x - p.x, dz = o.pos.z - p.z; if (o.home || o.held || Math.hypot(dx, dz) > 100) continue; x.beginPath(); x.ellipse(dx, dz, 3.4, 4.4, camYaw, 0, 7); x.fillStyle = o.def.color; x.strokeStyle = '#1b0e05'; x.lineWidth = 1.5; x.fill(); x.stroke(); }
+    if (beast?.known && beast.active) { const dx = beast.pos.x - p.x, dz = beast.pos.z - p.z; if (Math.hypot(dx, dz) < 104) { const c = { asleep: '#9fb4c8', calm: '#f3e6c4', wary: '#ffc23c', angry: '#ff4a2a' }[beast.mood], a = Math.PI / 2 - beast.yaw - beast.look * 0.8; if (beast.mood !== 'asleep') { x.beginPath(); x.moveTo(dx, dz); x.arc(dx, dz, 42, a - 0.95, a + 0.95); x.closePath(); x.globalAlpha = 0.2; x.fillStyle = c; x.fill(); x.globalAlpha = 1; } x.save(); x.translate(dx, dz); x.rotate(-beast.yaw); x.beginPath(); for (const [u, v] of [[0, 9], [4.5, 2], [7.5, -6], [3, -3], [0, -8], [-3, -3], [-7.5, -6], [-4.5, 2]]) x.lineTo(u, v); x.closePath(); x.fillStyle = c; x.strokeStyle = '#22100a'; x.lineWidth = 1.8; x.stroke(); x.fill(); x.restore(); } }
     if (pet?.noise) { const k = (performance.now() / 1700) % 1; x.beginPath(); x.arc(pet.pos.x - p.x, pet.pos.z - p.z, 4 + k * pet.noise, 0, 7); x.strokeStyle = `rgba(255,214,120,${0.9 * (1 - k)})`; x.lineWidth = 2; x.stroke(); }
     if (pet && !pet.rider) { const dx = pet.pos.x - p.x, dz = pet.pos.z - p.z, k = Math.min(1, 92 / Math.max(1, Math.hypot(dx, dz))); x.beginPath(); x.arc(dx * k, dz * k, 4.4, 0, 7); x.fillStyle = '#a6e04f'; x.strokeStyle = '#21350d'; x.lineWidth = 1.8; x.fill(); x.stroke(); }
-    for (const [o, town] of [[CAMP, false], [TOWN, true]]) { const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz); if (!town && d > 105) continue; const k = Math.min(1, 92 / Math.max(d, 1)); x.save(); x.translate(dx * k, dz * k); x.rotate(-camYaw); this.sign(x, 0, 0, town ? 6 : 5.5, town); x.restore(); } // the village always shows at the rim
+    for (const [o, k] of [[CAMP, 'camp'], [TOWN, 'town'], [HOME, 'home']]) { const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz); if (k === 'camp' && d > 105) continue; const q = Math.min(1, 92 / Math.max(d, 1)); x.save(); x.translate(dx * q, dz * q); x.rotate(-camYaw); this.sign(x, 0, 0, k === 'camp' ? 5.5 : 6, k); x.restore(); } // village and home always show at the rim
+    for (let i = marks.length - 1; i >= 0; i--) { const dx = marks[i][0] - p.x, dz = marks[i][1] - p.z, d = Math.hypot(dx, dz); if (i && d > 100) continue; const q = Math.min(1, 90 / Math.max(d, 1)); x.save(); x.translate(dx * q, dz * q); x.rotate(-camYaw); this.pin(x, 0, d > 90 ? 5 : 0, 6.2, marks.length > 1 ? i + 1 : 0); x.restore(); }
     x.save(); x.rotate(-camYaw); const nx = Math.sin(camYaw) * 94, ny = -Math.cos(camYaw) * 94; x.fillStyle = '#fff4d8'; x.strokeStyle = '#1b140c'; x.lineWidth = 3; x.font = '700 15px Cinzel, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.strokeText('N', nx, ny); x.fillText('N', nx, ny); x.restore();
     x.setTransform(1, 0, 0, 1, 0, 0); this.arrow(x, R, R, yaw - camYaw + 0, 15);
   }
 
-  /** Map signs: a gabled house for the village, a tent for the camp. */
-  sign(x, px, py, s, town) { x.beginPath(); if (town) { for (const [a, b] of [[0, -1.15], [1.15, -0.1], [0.75, -0.1], [0.75, 0.9], [-0.75, 0.9], [-0.75, -0.1], [-1.15, -0.1]]) x.lineTo(px + a * s, py + b * s); } else for (const [a, b] of [[0, -1], [1, 0.8], [-1, 0.8]]) x.lineTo(px + a * s, py + b * s); x.closePath(); x.fillStyle = town ? '#f0b93c' : '#d86f2c'; x.strokeStyle = '#2a1206'; x.lineWidth = s * 0.25; x.lineJoin = 'round'; x.stroke(); x.fill(); }
+  /** Map signs: a gabled house for the village, one with a chimney in teal for home, a tent for the camp. */
+  sign(x, px, py, s, k) { const house = k !== 'camp', own = k === 'home'; x.beginPath(); if (own) { for (const [a, b] of [[0, -1.15], [0.45, -0.74], [0.45, -1.1], [0.8, -1.1], [0.8, -0.42], [1.15, -0.1], [0.75, -0.1], [0.75, 0.9], [0.25, 0.9], [0.25, 0.25], [-0.25, 0.25], [-0.25, 0.9], [-0.75, 0.9], [-0.75, -0.1], [-1.15, -0.1]]) x.lineTo(px + a * s, py + b * s); } else if (house) { for (const [a, b] of [[0, -1.15], [1.15, -0.1], [0.75, -0.1], [0.75, 0.9], [-0.75, 0.9], [-0.75, -0.1], [-1.15, -0.1]]) x.lineTo(px + a * s, py + b * s); } else for (const [a, b] of [[0, -1], [1, 0.8], [-1, 0.8]]) x.lineTo(px + a * s, py + b * s); x.closePath(); x.fillStyle = own ? '#4fd0c0' : house ? '#f0b93c' : '#d86f2c'; x.strokeStyle = '#2a1206'; x.lineWidth = s * 0.25; x.lineJoin = 'round'; x.stroke(); x.fill(); }
 
-  drawMap(p, yaw, seen, nests) {
-    const cv = $('#map canvas', this.ui), x = cv.getContext('2d'), W = cv.width, s = W / (PLAY * 2 + 60), P = (v) => (v + PLAY + 30) * s, im = 1024 / SIZE;
+  /** Where a point of the map canvas lies in the world. */
+  mapAt(e) { const cv = e.target, s = (PLAY * 2 + 60) / cv.clientWidth, f = (v) => clamp(v * s - PLAY - 30, -PLAY, PLAY); return [f(e.offsetX), f(e.offsetY)]; }
+  /** marks: the hunter's markers in order; cur: where the cursor is. */
+  drawMap(p, yaw, seen, nests, marks, cur) {
+    const cv = $('#map canvas', this.ui), out = cv.getContext('2d'), W = cv.width, s = W / (PLAY * 2 + 60), P = (v) => (v + PLAY + 30) * s, im = 1024 / SIZE, key = `${seen.size}|${nests.found.size}`;
+    if (this.sheetKey !== key) { this.sheetKey = key; const c = (this.sheet ||= document.createElement('canvas')); c.width = c.height = W; this.drawSheet(c.getContext('2d'), W, P, im, seen, nests); }
+    out.drawImage(this.sheet, 0, 0); if (marks.length) this.route(out, [[P(p.x), P(p.z)], ...marks.map(([a, b]) => [P(a), P(b)])], 4.5, [10, 13]);
+    this.arrow(out, P(p.x), P(p.z), yaw, 24); marks.forEach(([a, b], i) => this.pin(out, P(a), P(b), 17, i + 1));
+    const on = this.near(marks, cur); if (cur) { const [a, b] = [P(cur[0]), P(cur[1])]; for (const [c, w] of [['rgba(30,10,8,.8)', 8], [on >= 0 ? '#ffd2d8' : '#fff4d8', 3.6]]) { out.strokeStyle = c; out.lineWidth = w; out.beginPath(); out.arc(a, b, on >= 0 ? 30 : 19, 0, 7); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { out.moveTo(a + u * 12, b + v * 12); out.lineTo(a + u * 30, b + v * 30); } out.stroke(); } }
+    const ft = `<span>${this.key('confirm')} ${on >= 0 ? 'Remove this marker' : marks.length ? 'Add to the route' : 'Place a marker'}</span>${marks.length ? `<span>${this.key('feed')} Clear markers</span>` : ''}<span>${this.key('back')} Close</span><span>${seen.size} of ${Object.keys(REGIONS).length} places discovered, ${nests.found.size} of ${nests.list.length} nests</span>`; if (ft !== this.mapFt) { this.mapFt = ft; $('#map .ft', this.ui).innerHTML = ft; }
+  }
+  /** The marker under the cursor, or -1. */
+  near(marks, q) { let best = -1, bd = 62; if (q) marks.forEach(([a, b], i) => { const d = Math.hypot(a - q[0], b - 32 - q[1]); if (d < bd) { bd = d; best = i; } }); return best; }
+  /** The printed part of the map: land, names, nests and houses. */
+  drawSheet(x, W, P, im, seen, nests) {
     x.drawImage(this.mapImg, (HALF - PLAY - 30) * im, (HALF - PLAY - 30) * im, (PLAY * 2 + 60) * im, (PLAY * 2 + 60) * im, 0, 0, W, W);
     const g = x.createRadialGradient(W / 2, W / 2, W * 0.38, W / 2, W / 2, W * 0.75); g.addColorStop(0, 'rgba(60,36,12,0)'); g.addColorStop(1, 'rgba(45,26,8,.55)'); x.fillStyle = g; x.fillRect(0, 0, W, W);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
     for (const k in LABELS) { const on = seen.has(k); x.font = `700 ${on ? 30 : 26}px Cinzel, serif`; x.lineWidth = 7; x.strokeStyle = 'rgba(24,15,6,.82)'; x.fillStyle = on ? '#fff1d0' : 'rgba(255,241,208,.6)'; const t = on ? REGIONS[k][0] : '?', [a, b] = LABELS[k]; x.strokeText(t, P(a), P(b)); x.fillText(t, P(a), P(b)); }
     for (const n of nests.list) if (nests.found.has(n.id)) this.nest(x, P(n.x), P(n.z), 15);
-    this.sign(x, P(CAMP.x), P(CAMP.z), 17, false); this.sign(x, P(TOWN.x), P(TOWN.z), 19, true);
-    this.arrow(x, P(p.x), P(p.z), yaw, 24);
-    $('#map .ft', this.ui).innerHTML = `<span>${this.key('back')} Close</span><span>${seen.size} of ${Object.keys(REGIONS).length} places discovered, ${nests.found.size} of ${nests.list.length} nests</span>`;
+    this.sign(x, P(CAMP.x), P(CAMP.z), 17, 'camp'); this.sign(x, P(TOWN.x), P(TOWN.z), 17, 'town'); this.sign(x, P(HOME.x), P(HOME.z), 17, 'home');
   }
+  /** The next marker out in the world, or null while it is off the screen. */
+  mark(pos, t) { this.show('mark', !!pos); if (!pos) return; const e = this.el.mark; e.style.transform = `translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`; if (t !== this.markT) { this.markT = t; e.lastChild.textContent = t; } }
 
-  vitals({ stamina, maxStamina, tired, food }) {
+  vitals({ stamina, maxStamina, tired, food, air, under, fresh }) {
+    this.show('air', under > 0.5 || air < 99); (this.airFill ||= $('.air i', this.ui)).style.transform = `scaleX(${air / 100})`; if (this.airLow !== (air < 28) || this.airNew !== fresh) { this.airLow = air < 28; this.airNew = fresh; this.airFill.parentNode.className = `bar air ${this.airLow ? 'low' : ''} ${fresh ? 'fresh' : ''}`; } const gone = under > 0.5 ? Math.max(0, 1 - air / 28) : 0; if (gone !== this.gone) { this.gone = gone; this.el.hud.style.boxShadow = gone ? `inset 0 0 ${18 + gone * 20}vmin rgba(0,10,22,${0.35 + gone * 0.55})` : ''; }
     this.fill.style.transform = `scaleX(${stamina / 100})`; this.bar.classList.toggle('low', tired); this.cap.style.width = `${100 - maxStamina}%`;
     this.foodFill.style.transform = `scaleX(${food / 100})`; this.foodBar.classList.toggle('low', food < 15);
   }
@@ -138,23 +173,29 @@ export class Hud {
   fade(on) { this.el.black.classList.toggle('on2', on); }
   setPrompt(node, item, pos, key = 'gather') {
     this.show('prompt', !!node); if (!node) { this.promptKey = null; return; }
-    const k = node.id + '|' + this.input.device + '|' + node.left; if (k !== this.promptKey) { this.promptKey = k; this.el.prompt.innerHTML = `${this.key(key)}<span>${item.name}</span><small>${item.kind}</small>`; }
+    const k = node.id + '|' + this.input.device + '|' + node.left + item.kind; if (k !== this.promptKey) { this.promptKey = k; this.el.prompt.innerHTML = `${key ? this.key(key) : ''}<span>${item.name}</span><small>${item.kind}</small>`; }
     this.el.prompt.style.transform = `translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`;
   }
-  setRing(item, k, pos) { this.show('ring', !!item); if (!item) return; if (this.ringId !== item.id) { this.ringId = item.id; $('#ring img', this.ui).src = this.icons[item.id]; } this.arc.style.strokeDashoffset = 188.5 * (1 - k); this.el.ring.style.transform = `translate(${pos.x}px,${pos.y}px)`; }
+  /** k: 0..1 round the ring; spot: { a, w, s } the part where pressing again pays off, and how that went. */
+  setRing(item, k, pos, spot) { this.show('ring', !!item); if (!item) return; if (this.ringId !== item.id) { this.ringId = item.id; $('#ring img', this.ui).src = this.icons[item.id]; } this.arc.style.strokeDashoffset = 188.5 * (1 - k); const sp = (this.spotEl ||= $('#ring .sp', this.ui)), hd = (this.headEl ||= $('#ring .hd', this.ui)); hd.style.transform = `rotate(${k * 360}deg)`; if (spot) { const key = `${spot.a.toFixed(3)}${spot.s}`; if (key !== this.spotKey) { this.spotKey = key; sp.style.strokeDasharray = `${188.5 * spot.w} 188.5`; sp.style.transform = `rotate(${spot.a * 360}deg)`; this.el.ring.className = spot.s; } } else if (this.spotKey !== '-') { this.spotKey = '-'; sp.style.strokeDasharray = '0 188.5'; this.el.ring.className = ''; } this.el.ring.style.transform = `translate(${pos.x}px,${pos.y}px)`; }
   got(item, n, total, first) {
     const d = document.createElement('div'); d.className = 'got'; d.style.setProperty('--c', item.color); d.innerHTML = `<img src="${this.icons[item.id]}" alt=""><div>${first ? '<em>New find</em>' : ''}<b>${item.name}</b> <span>\u00d7${n}</span></div><em>${total}</em>`;
     this.el.feed.append(d); while (this.el.feed.children.length > 4) this.el.feed.firstChild.remove(); setTimeout(() => d.classList.add('out'), 3200); setTimeout(() => d.remove(), 3800);
   }
   region(k, first) { this.rg.textContent = REGIONS[k][0]; if (!first) return; $('h2', this.el.place).textContent = REGIONS[k][0]; $('p', this.el.place).textContent = REGIONS[k][1]; this.show('place', true); clearTimeout(this.pt); this.pt = setTimeout(() => this.show('place', false), 3600); }
-  toast(t) { this.el.toast.textContent = t; this.show('toast', true); clearTimeout(this.tt); this.tt = setTimeout(() => this.show('toast', false), 2300); }
+  toast(t, ms = 2300) { this.el.toast.textContent = t; this.show('toast', true); clearTimeout(this.tt); this.tt = setTimeout(() => this.show('toast', false), ms); }
+  /** The eye over a great beast: shut while it sleeps, filling as it grows suspicious, red once it hunts. Sticks to the screen's edge. */
+  watch(mood, aware, pos, hidden) {
+    if (mood !== this.watchOn) { this.watchOn = mood; this.show('watch', !!mood); if (mood) this.el.watch.className = mood; } if (!mood) return; const e = this.el.watch, W = innerWidth, H = innerHeight; let { x, y } = pos; if (!pos.ok) { x = W - x; y = H; }
+    const out = !pos.ok || x < 50 || x > W - 50 || y < 60 || y > H - 90; x = clamp(x, 50, W - 50); y = clamp(y, 60, H - 90); e.classList.toggle('out', out); e.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; const r = (this.wr ||= $('#wc rect', this.ui)); r.setAttribute('y', 30 - 30 * (mood === 'angry' ? 1 : aware)); const t = hidden ? 'Hidden' : ''; if (t !== this.watchT) { this.watchT = t; e.lastChild.textContent = t; }
+  }
 
   tabs(on, pet) { return `<span class="tabs">${this.key('prev')}<a class="on ${on === 'pouch' ? 'cur' : ''}" data-m="pouch">Pouch</a><a class="on ${on === 'pet' ? 'cur' : ''}" data-m="pet">${pet}</a><a class="on ${on === 'craft' ? 'cur' : ''}" data-m="craft">Craft</a>${this.key('next')}</span>`; }
   hookTabs(root) { root.querySelectorAll('.tabs a').forEach((e) => (e.onclick = () => this.onTab(e.dataset.m))); }
-  drawPet(pet, inv, cap, sel, pick, act) {
+  drawPet(pet, inv, cap, sel, here, pick, act) {
     const it = ITEMS[sel], root = $('#pet .sheet', this.ui), mine = inv[it.id] || 0, its = pet.inv[it.id] || 0, known = it.id in inv || its > 0, tot = Object.values(inv).reduce((a, b) => a + b, 0), pct = (v) => `<i style="transform:scaleX(${v})"></i>`, hp = pet.health / pet.maxHealth, like = it.kind === pet.sp.likes;
-    const btn = (a, label, on) => `<button class="eat on" data-a="${a}" ${on ? '' : 'disabled'}>${this.key(a)} ${label}</button>`, can = { confirm: mine > 0 && pet.room > 0, take: its > 0 && tot < cap, feed: it.food > 0 && mine + its > 0 && pet.food <= 99 };
-    root.innerHTML = `<h2>${this.tabs('pet', pet.name)}</h2><div id="beast"><img src="${this.petIcon}" alt=""><p>${pet.stage} ${pet.sp.name}${pet.down ? '. Too hurt to walk' : ''}</p>
+    const btn = (a, label, on) => `<button class="eat on" data-a="${a}" ${on ? '' : 'disabled'}>${this.key(a)} ${label}</button>`, can = { confirm: here && mine > 0 && pet.room > 0, take: here && its > 0 && tot < cap, feed: here && it.food > 0 && mine + its > 0 && pet.food <= 99 };
+    root.innerHTML = `<h2>${this.tabs('pet', pet.name)}</h2><div id="beast"><img src="${pet.icon}" alt=""><p>${pet.stage} ${pet.sp.name}${pet.down ? '. Too hurt to walk' : here ? '' : pet.home ? '. Resting at home' : '. Too far away'}</p>
       <dl><dt>Health</dt><dd><div class="bar hp ${hp < 0.25 ? 'low' : ''}">${pct(hp)}</div><b>${Math.round(pet.health)} / ${pet.maxHealth}</b></dd><dt>Food</dt><dd><div class="bar food ${pet.food < 15 ? 'low' : ''}">${pct(pet.food / 100)}</div><b>${Math.round(pet.food)} / 100</b></dd><dt>Speed</dt><dd><div class="bar">${pct(Math.min(1, pet.top / 15))}</div><b>${(pet.top * 3.6).toFixed(0)} km/h</b></dd><dt>Carrying</dt><dd><div class="bar">${pct(pet.carried / pet.capacity)}</div><b>${pet.carried} / ${pet.capacity}</b></dd><dt>Growth</dt><dd><div class="bar grow">${pct(pet.growth)}</div><b>${Math.floor(pet.growth * 100)}%</b></dd></dl><p class="dim">Favourite food: ${pet.sp.likes.toLowerCase()}s. ${pet.growth < 1 ? 'Grows with time while it is fed, and with every expedition you bring it home from.' : ''}</p></div>
       <div id="bags"><div id="grid">${ITEMS.map((i, k) => { const a = inv[i.id] || 0, b = pet.inv[i.id] || 0; return `<div class="slot on ${a + b ? '' : i.id in inv ? 'out' : 'no'} ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt="">${b ? `<u>${b}</u>` : ''}${a ? `<i>${a}</i>` : ''}</div>`; }).join('')}</div>
       <p class="legend"><u>${pet.name}'s panniers</u><i>Your basket (${tot} / ${cap})</i></p><div class="acts"><b>${known ? it.name : 'Not found yet'}</b>${btn('confirm', 'Give', can.confirm)}${btn('take', 'Take back', can.take)}${btn('feed', known && it.food ? `Feed +${Math.round(it.food * (like ? 1.5 : 1))}` : 'Feed', can.feed)}</div></div>
@@ -165,10 +206,37 @@ export class Hud {
   drawStore(inv, store, pet, cap, sel, pick, act) {
     const it = ITEMS[sel], root = $('#store .sheet', this.ui), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0), mine = inv[it.id] || 0, kept = store[it.id] || 0, known = it.id in inv || kept > 0, tot = sum(inv), all = tot + (pet ? pet.carried : 0);
     const btn = (a, label, on) => `<button class="eat on" data-a="${a}" ${on ? '' : 'disabled'}>${this.key(a)} ${label}</button>`;
-    root.innerHTML = `<h2>Storehouse</h2><div id="grid">${ITEMS.map((i, k) => { const a = inv[i.id] || 0, b = store[i.id] || 0; return `<div class="slot on ${a + b ? '' : i.id in inv ? 'out' : 'no'} ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt="">${b ? `<u>${b}</u>` : ''}${a ? `<i>${a}</i>` : ''}</div>`; }).join('')}</div>
+    root.innerHTML = `<h2>Warehouse</h2><div id="grid">${ITEMS.map((i, k) => { const a = inv[i.id] || 0, b = store[i.id] || 0; return `<div class="slot on ${a + b ? '' : i.id in inv ? 'out' : 'no'} ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt="">${b ? `<u>${b}</u>` : ''}${a ? `<i>${a}</i>` : ''}</div>`; }).join('')}</div>
       <p class="legend"><u>Stored here (${sum(store)})</u><i>Your basket (${tot} / ${cap})</i></p><div class="acts"><b>${known ? it.name : 'Not found yet'}</b>${btn('confirm', 'Store', mine > 0)}${btn('take', 'Take out', kept > 0 && tot < cap)}${btn('feed', 'Store all', all > 0)}</div>
       <p class="dim">${pet ? `Store all also empties ${pet.name}'s panniers.` : 'Everything is safe here until you need it.'}</p><div class="ft"><span>${this.key('back')} Close</span></div>`;
     root.querySelectorAll('.slot').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a)));
+  }
+  /** Planting: what could go into a garden bed. count: how many are at hand; known: seen before. */
+  drawSow(list, sel, count, known, pick, act) {
+    const it = list[sel], root = $('#sow .sheet', this.ui), n = count(it.id), c = cropOf(it), on = known(it.id);
+    root.innerHTML = `<h2>Plant a bed</h2><div id="grid">${list.map((i, k) => `<div class="slot on ${count(i.id) ? '' : known(i.id) ? 'out' : 'no'} ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt="">${count(i.id) ? `<i>${count(i.id)}</i>` : ''}</div>`).join('')}</div>
+      <div id="info"><img src="${this.icons[it.id]}" alt="" style="${on ? '' : 'filter:brightness(0) opacity(.45)'}"><h3>${on ? it.name : 'Not found yet'}</h3><p>${on ? 'One goes into the soil and more come out. Watered beds grow almost twice as fast.' : 'Bring one home and it can grow here.'}</p><dl><dt>Ripe after</dt><dd>${c.minutes} min, watered</dd><dt>Bears</dt><dd>${c.lo === c.hi ? c.lo : `${c.lo} to ${c.hi}`}</dd><dt>At hand</dt><dd>${n}</dd></dl><button class="eat on" ${n ? '' : 'disabled'}>${n ? `${this.key('confirm')} Plant one` : 'None at hand'}</button></div>
+      <div class="ft"><span>${this.key('back')} Close</span><span>Counts your basket, the panniers and the warehouse</span></div>`;
+    root.querySelectorAll('.slot').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); $('.eat', root).onclick = () => act('confirm');
+  }
+  /** The shelter: who stays at home and who comes along. meal: what one helping from the stores would be. */
+  drawPens(pets, active, sel, meal, pick, act) {
+    const p = pets[sel], root = $('#pens .sheet', this.ui), bar = (k, v, low) => `<div class="bar ${k} ${low ? 'low' : ''}"><i style="transform:scaleX(${v})"></i></div>`, btn = (a, label, on) => `<button class="eat on" data-a="${a}" ${on ? '' : 'disabled'}>${this.key(a)} ${label}</button>`, along = (q) => q === active && !q.home;
+    root.innerHTML = `<h2>Shelter</h2><div id="herd">${pets.map((q, i) => `<div class="pen on ${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${q.icon}" alt=""><div><h3>${q.name}</h3><p>${q.stage} ${q.sp.name}</p><p class="st">${q.down ? 'Badly hurt, resting' : along(q) ? 'Travels with you' : 'At home'}</p><dl><dt>Health</dt><dd>${bar('hp', q.health / q.maxHealth, q.health < q.maxHealth * 0.25)}</dd><dt>Food</dt><dd>${bar('food', q.food / 100, q.food < 15)}</dd><dt>Growth</dt><dd>${bar('grow', q.growth)}</dd></dl></div></div>`).join('')}</div>
+      <div class="acts two">${btn('confirm', along(p) ? `Leave ${p.name} at home` : `Take ${p.name} along`, true)}${btn('feed', p.food > 96 ? `${p.name} is full` : meal ? `Feed ${meal.name}` : 'Nothing to feed', p.food <= 96 && !!meal)}</div>
+      <p class="dim">Pets at home eat hay, heal quickly and keep growing. Only one that travels with you learns from expeditions.</p><div class="ft"><span>${this.key('back')} Close</span></div>`;
+    root.querySelectorAll('.pen').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a)));
+  }
+  /** The wardrobe. w: what has been made and what is worn; need: [{ id, n, have }] for the row picked; known(id): ever found. */
+  drawGear(w, sel, need, money, known, pick, act) {
+    const rows = w.rows, r = rows[sel], has = w.has(r), on = w.on(r), fit = r.kind === 'fit' ? r.id : w.fit, bag = r.kind === 'bag' ? r.id : w.bag, now = effect(w.fit, w.bag), next = effect(fit, bag), root = $('#gear .sheet', this.ui), poor = money < r.price, can = has || (!poor && need.every((q) => q.have >= q.n));
+    const rack = (kind, t) => `<div><h3>${t}</h3>${rows.map((q, i) => (q.kind !== kind ? '' : `<button class="fit on ${i === sel ? 'sel' : ''} ${w.has(q) ? '' : 'no'}" data-i="${i}">${q.name}<em>${w.on(q) ? (kind === 'fit' ? 'Worn' : 'Carried') : w.has(q) ? '' : `${COIN}${q.price}`}</em></button>`)).join('')}</div>`;
+    root.innerHTML = `<h2>Wardrobe<span class="cash">${COIN}<b>${(this.cash ?? money).toLocaleString('en')}</b></span></h2><div class="racks">${rack('fit', 'Clothes')}${rack('bag', 'Baskets')}</div><p>${r.text}</p>
+      <dl class="traits">${TRAITS.map(([t, f]) => { const a = f(now, BAGS[w.bag].size), b = f(next, BAGS[bag].size), lo = Math.min(a, b), d = Math.abs(a - b); return `<dt>${t}</dt><dd><div class="bar"><i style="transform:scaleX(${lo})"></i>${d > 0.01 ? `<u class="${b > a ? 'up' : 'down'}" style="left:${lo * 100}%;width:${d * 100}%"></u>` : ''}</div>${t === 'Room' ? `<b>${BAGS[bag].size}</b>` : ''}</dd>`; }).join('')}</dl>
+      ${has ? '' : `<div class="parts">${need.map((q) => `<span class="${q.have >= q.n ? '' : 'short'}"><img src="${this.icons[q.id]}" alt="" style="${known(q.id) ? '' : 'filter:brightness(0) opacity(.5)'}"><b>${Math.min(q.have, 99)} / ${q.n}</b><small>${known(q.id) ? ITEM[q.id].name : 'Not found yet'}</small></span>`).join('')}</div>`}
+      <button class="eat on" ${can && !on ? '' : 'disabled'}>${on ? (r.kind === 'fit' ? 'You are wearing this' : 'You are carrying this') : has ? `${this.key('confirm')} ${r.kind === 'fit' ? 'Put it on' : 'Take it along'}` : !can && poor ? `Not enough money, it costs <span class="sum">${COIN}${r.price}</span>` : !can ? 'You still need the finds above' : `${this.key('confirm')} Have it made <span class="sum">${COIN}${r.price}</span>`}</button>
+      <div class="ft"><span>${this.key('back')} Close</span><span>${this.input.device === 'kb' ? 'Turn round: drag or arrow keys' : `${this.key('look')} Turn round`}</span>${has ? '' : '<span>Counts the warehouse too</span>'}</div>`;
+    root.querySelectorAll('.fit').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); $('.eat', root).onclick = act;
   }
   drawPouch(inv, sel, food, petName, cap, pick, eat) {
     const it = ITEMS[sel], have = it.id in inv, n = inv[it.id] || 0, tot = Object.values(inv).reduce((a, b) => a + b, 0), root = $('#pouch .sheet', this.ui);
@@ -180,7 +248,7 @@ export class Hud {
   drawPause(rows, sel, pick) {
     const root = $('#pause .sheet', this.ui), G = (a) => this.key(a), d = this.input.device, other = (a) => { const s = this.input.device; this.input.device = 'kb'; const k = this.key(a); this.input.device = d === 'kb' ? 'xbox' : d; const p = this.key(a); this.input.device = s; return [k, p]; };
     root.innerHTML = `<h2>Paused</h2><div>${rows.map((r, i) => `<button class="row on ${i === sel ? 'sel' : ''}" data-i="${i}">${r.label}${r.value ? `<b>${r.value()}</b>` : ''}</button>`).join('')}</div>
-      <div class="keys"><span class="hd">Controls</span><span class="hd">Keyboard</span><span class="hd">Controller</span>${[['move', 'Move'], ['look', 'Camera'], ['sprint', 'Dash (hold)'], ['dodge', 'Jump'], ['sneak', 'Sneak'], ['crawl', 'Crawl (hold on controller)'], ['gather', 'Gather, lift, set down'], ['recenter', 'Camera behind'], ['zoom', 'Zoom'], ['walk', 'Toggle walk'], ['ride', 'Call / ride pet'], ['order', 'Pet orders, then pick one'], ['pet', 'Companion'], ['craft', 'Craft'], ['aim', 'Aim bait, let go to throw'], ['pouch', 'Pouch'], ['map', 'Map']].map(([a, t]) => { const [k, p] = other(a); return `<div>${t}</div><span>${k}</span><span class="pad">${p}</span>`; }).join('')}</div>
+      <div class="keys"><span class="hd">Controls</span><span class="hd">Keyboard</span><span class="hd">Controller</span>${[['move', 'Move'], ['look', 'Camera'], ['sprint', 'Dash (hold)'], ['dodge', 'Jump'], ['sneak', 'Sneak, dive while swimming'], ['crawl', 'Crawl (hold on controller)'], ['gather', 'Gather, lift, set down'], ['recenter', 'Camera behind'], ['zoom', 'Zoom'], ['walk', 'Toggle walk'], ['ride', 'Call / ride pet'], ['order', 'Pet orders, then pick one'], ['pet', 'Companion'], ['craft', 'Craft'], ['aim', 'Aim bait, let go to throw'], ['pouch', 'Pouch'], ['map', 'Map and markers']].map(([a, t]) => { const [k, p] = other(a); return `<div>${t}</div><span>${k}</span><span class="pad">${p}</span>`; }).join('')}</div>
       <div class="ft"><span>${G('confirm')} Select</span><span>${G('back')} Resume</span></div>`;
     root.querySelectorAll('.row').forEach((e) => { e.onclick = () => pick(+e.dataset.i, true); });
   }

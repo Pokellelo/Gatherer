@@ -20,7 +20,7 @@ export class WorldData {
     const key = worldKey(), hit = await cacheGet(key);
     if (hit) { this.H = hit.H; this.normal = hit.normal; this.biome = hit.biome; onProgress?.(1); }
     else { await this.compute(onProgress); await cachePut(key, { H: this.H, normal: this.normal, biome: this.biome }); }
-    this.nests = findNests(this); clearNests(this, this.nests); // after caching, so the stored world stays as generated
+    this.gen = new WorldGen(); this.nests = findNests(this, this.gen.karsts); clearNests(this, this.nests); // after caching, so the stored world stays as generated
     this.upload();
   }
   /** Is there a giant nest within r metres? */
@@ -65,8 +65,6 @@ export class WorldData {
   }
 
   upload() {
-    this.gen = new WorldGen(); // kept for trail / karst metadata
-
     this.heightTex = new THREE.DataTexture(this.H, RES, RES, THREE.RedFormat, THREE.FloatType);
     this.heightTex.internalFormat = 'R32F';
     this.heightTex.needsUpdate = true;

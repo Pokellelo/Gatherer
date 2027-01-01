@@ -104,13 +104,22 @@ function puffball(b, r, c, rad, n, tile, crown, tint, squash = 0.7) {
 
 const bend = (a, b, k, side, n = 5) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return a.clone().lerp(b, t).addScaledVector(side, Math.sin(t * Math.PI) * k); });
 
+/** Trunk axis and radius of the species that can be climbed, root to fork. Shared by the models and by whoever climbs them. */
+const ringed = (pts, r) => pts.map((p, i) => ({ p, r: r(i / (pts.length - 1)) }));
+export const TRUNK = {
+  yang: (lod) => ringed(bend(V(0, -0.8, 0), V(0.8, 24, 0.4), 0.5, V(0, 0, 1), lod ? 4 : 8), (t) => lerp(0.62, 0.24, t)),
+  rain: (lod) => ringed(bend(V(0, -0.8, 0), V(0.5, 7.2, -0.3), 0.6, V(1, 0, 0), lod ? 3 : 6), (t) => lerp(0.66, 0.4, t)),
+  palm: (lod) => ringed(new THREE.CatmullRomCurve3([V(0, -0.4, 0), V(0.5, 3, 0.1), V(1.5, 6.6, 0.3), V(2.1, 10, 0.4)]).getPoints(lod ? 5 : 12), (t) => lerp(0.27, 0.15, t ** 0.6)),
+  copse: (lod) => ringed(bend(V(0, -0.5, 0), V(0.2, 3, 0.1), 0.2, V(1, 0, 0), lod ? 2 : 4), (t) => lerp(0.33, 0.22, t)),
+};
+const pathOf = (t) => [t.map((q) => q.p), t.map((q) => q.r)];
+
 /** lod: 0 full, 1 reduced */
 export const SPECIES = {
   // Emergent dipterocarp: pale column, small high crown.
   yang: { h: 30, trunk: 0.55, build(lod) {
     const r = rng(11), b = new Builder(), seg = lod ? 5 : 9;
-    const top = V(0.8, 24, 0.4), pts = bend(V(0, -0.8, 0), top, 0.5, V(0, 0, 1), lod ? 4 : 8);
-    b.tube(pts, pts.map((_, i) => lerp(0.62, 0.24, i / (pts.length - 1))), { seg, tile: T.PALE, flare: 0.9, tint: [0.92, 0.88, 0.8], wind: [0, 0.35], vScale: 0.16 });
+    b.tube(...pathOf(TRUNK.yang(lod)), { seg, tile: T.PALE, flare: 0.9, tint: [0.92, 0.88, 0.8], wind: [0, 0.35], vScale: 0.16 });
     const crown = { x: 0.8, y: 25, z: 0.4, r: 6 };
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4 + r() * 0.4, t = i / 9, y0 = 17.5 + t * 6.5, R = lerp(5.4, 2.6, t) * (0.8 + r() * 0.4);
@@ -124,8 +133,8 @@ export const SPECIES = {
   // Broad rainforest canopy tree.
   rain: { h: 18, trunk: 0.5, build(lod) {
     const r = rng(23), b = new Builder();
-    const fork = V(0.5, 7.2, -0.3), pts = bend(V(0, -0.8, 0), fork, 0.6, V(1, 0, 0), lod ? 3 : 6);
-    b.tube(pts, pts.map((_, i) => lerp(0.66, 0.4, i / (pts.length - 1))), { seg: lod ? 5 : 9, flare: 1.1, tint: [0.95, 0.95, 0.9], wind: [0, 0.2], vScale: 0.2 });
+    const fork = V(0.5, 7.2, -0.3);
+    b.tube(...pathOf(TRUNK.rain(lod)), { seg: lod ? 5 : 9, flare: 1.1, tint: [0.95, 0.95, 0.9], wind: [0, 0.2], vScale: 0.2 });
     const crown = { x: 0.3, y: 12.5, z: 0, r: 6.5 };
     for (let i = 0; i < 12; i++) {
       const a = i * 2.4 + r() * 0.5, t = i / 12, R = lerp(6.0, 2.0, t) * (0.85 + r() * 0.3), e = V(Math.cos(a) * R, lerp(10.3, 15.6, t) + r(), Math.sin(a) * R);
@@ -152,8 +161,8 @@ export const SPECIES = {
     return b.build();
   } },
   palm: { h: 13, trunk: 0.24, build(lod) {
-    const r = rng(41), b = new Builder(), pts = new THREE.CatmullRomCurve3([V(0, -0.4, 0), V(0.5, 3, 0.1), V(1.5, 6.6, 0.3), V(2.1, 10, 0.4)]).getPoints(lod ? 5 : 12);
-    b.tube(pts, pts.map((_, i) => lerp(0.27, 0.15, (i / (pts.length - 1)) ** 0.6)), { seg: lod ? 4 : 8, tile: T.PALE, tint: [0.72, 0.64, 0.54], wind: [0, 0.5], vScale: 0.5, flare: 0.5 });
+    const r = rng(41), b = new Builder(), [pts, radii] = pathOf(TRUNK.palm(lod));
+    b.tube(pts, radii, { seg: lod ? 4 : 8, tile: T.PALE, tint: [0.72, 0.64, 0.54], wind: [0, 0.5], vScale: 0.5, flare: 0.5 });
     const top = pts[pts.length - 1], n = lod ? 11 : 19;
     for (let i = 0; i < n; i++) { const a = i * 2.4, e = 1.15 - (i / n) * 1.75; b.strip(top, V(Math.cos(a), e, Math.sin(a)), 4.3 + r() * 0.6, 1.9, T.PALM, { segs: lod ? 3 : 6, droop: 1.25, wind: 1.3, tint: i > n * 0.82 ? [1.05, 0.86, 0.5] : [0.95, 1, 0.75], base: 0.6 }); }
     return b.build();
@@ -171,8 +180,8 @@ export const SPECIES = {
   } },
   // Round valley tree.
   copse: { h: 9, trunk: 0.3, build(lod) {
-    const r = rng(61), b = new Builder(), fork = V(0.2, 3, 0.1), pts = bend(V(0, -0.5, 0), fork, 0.2, V(1, 0, 0), lod ? 2 : 4);
-    b.tube(pts, pts.map((_, i) => lerp(0.33, 0.22, i / (pts.length - 1))), { seg: lod ? 4 : 8, flare: 0.6, wind: [0, 0.15] });
+    const r = rng(61), b = new Builder(), fork = V(0.2, 3, 0.1);
+    b.tube(...pathOf(TRUNK.copse(lod)), { seg: lod ? 4 : 8, flare: 0.6, wind: [0, 0.15] });
     const crown = { x: 0, y: 5.8, z: 0, r: 3.4 };
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4, t = i / 9, R = lerp(2.7, 0.7, t), e = V(Math.cos(a) * R, lerp(4.4, 7.5, t), Math.sin(a) * R);

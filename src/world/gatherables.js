@@ -5,13 +5,15 @@ import { ITEMS } from './items.js';
 import { Builder } from './flora.js';
 import { T } from './atlas.js';
 import { foliageMaterial, foliageDepth, V as VU } from './vegetation.js';
-import { HALF, CAMP, TOWN, PLAY, LAKES } from './layout.js';
+import { HALF, CAMP, TOWN, HOME, PLAY, LAKES } from './layout.js';
 import { regionAt } from './worldgen.js';
+import { sized } from '../town/garden.js';
+import { treeFind, onTrees } from './hanging.js';
 import { patch, U } from '../render/shared.js';
 import { hash2, rng, lerp, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const REGROW = 240, RANGE = 120, MAX = 90;
+const REGROW = 240, RANGE = 120, MAX = 160;
 
 export function tint(g, fn) {
   if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv');
@@ -81,12 +83,13 @@ function model(id) {
       const P = [at0(0.07, y, 0.04), at0(0.07 + w * 0.5, y - 0.03, 0.05), at0(0.07 + w * 0.8, y - 0.24, 0.02), at0(0.07 + w * 0.45, y - 0.42, -0.03), at0(0.07, y - 0.3, -0.05)]; solid.push(vine(P, 0.012, '#7c9638', '#c8d472', 26, 5)); for (const i of [1, 2, 3]) solid.push(heart(P[i], Math.PI / 2 - a + i, 0.14, 0.5));
     }
   }
+  if (!solid.length) { const t = treeFind(id); return { solid: mergeGeometries(t.solid), leaf: t.leaf ? t.leaf.build() : null }; }
   return { solid: mergeGeometries(solid), leaf: leaf ? b.build() : null };
 }
 
 export class Gatherables {
   constructor(world) {
-    this.world = world; this.group = new THREE.Group(); this.nodes = []; this.cells = new Map(); this.last = V(1e9); this.dirty = true;
+    this.world = world; this.group = new THREE.Group(); this.nodes = []; this.cells = new Map(); this.last = V(1e9); this.dirty = true; this.growing = [];
     const solidM = itemMaterial(false), glowM = itemMaterial(true), leafM = foliageMaterial(world.veg.atlas, [0, 0, RANGE - 22, RANGE - 4]), leafD = foliageDepth(world.veg.atlas);
     this.kinds = ITEMS.map((it) => {
       const g = model(it.id), m = new THREE.InstancedMesh(g.solid, it.id === 'dao' ? glowM : solidM, MAX); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.group.add(m);
@@ -98,7 +101,7 @@ export class Gatherables {
 
   place() {
     const { data, landmarks } = this.world, idx = Object.fromEntries(ITEMS.map((t, i) => [t.id, i]));
-    const add = (k, x, z, y) => { const it = ITEMS[k], r = hash2(x * 10, z * 10, 77), n = { id: this.nodes.length, k, x, z, y, yaw: r * 6.28, s: 0.9 + hash2(x * 10, z * 10, 78) * 0.3, left: 0, max: it.n[0] + Math.floor(hash2(x * 10, z * 10, 79) * (it.n[1] - it.n[0] + 1)), t: 0 }; n.left = n.max; this.nodes.push(n); const c = Math.floor(x / 32) + Math.floor(z / 32) * 1000; if (!this.cells.has(c)) this.cells.set(c, []); this.cells.get(c).push(n); };
+    const add = (this.add = (k, x, z, y, more) => { const it = ITEMS[k], r = hash2(x * 10, z * 10, 77), n = { id: this.nodes.length, k, x, z, y, yaw: r * 6.28, s: 0.9 + hash2(x * 10, z * 10, 78) * 0.3, left: 0, max: it.n[0] + Math.floor(hash2(x * 10, z * 10, 79) * (it.n[1] - it.n[0] + 1)), t: 0, ...more }; n.left = n.max; this.nodes.push(n); const c = Math.floor(x / 32) + Math.floor(z / 32) * 1000; if (!this.cells.has(c)) this.cells.set(c, []); this.cells.get(c).push(n); return n; });
     const pick = (r, table) => { let t = 0; for (const [, w] of table) t += w; r *= t; for (const [id, w] of table) { if ((r -= w) <= 0) return idx[id]; } return idx[table[0][0]]; };
     const TBL = {
       town: [['kaphrao', 4], ['takhrai', 3], ['mao', 4], ['thao', 5]], camp: [['kaphrao', 5], ['khon', 3], ['raspberry', 4], ['thao', 4]], doi: [['raspberry', 5], ['thao', 1.5], ['rangok', 3], ['kaphrao', 2], ['khon', 1], ['thong', 0.45]], cloud: [['dao', 2.2], ['thao', 2], ['rangok', 4], ['raspberry', 2], ['lin', 2]], tarn: [['raspberry', 3], ['thao', 1.5], ['rangok', 2], ['dao', 0.7], ['kaphrao', 2]],
@@ -113,10 +116,14 @@ export class Gatherables {
         if (up < 0.7 || data.slope(x, z) > 0.62 || landmarks.walkHeight(x, z) !== null || data.bio(x, z, 3) > 0.45) continue;
         const near = data.bio(x, z, 3) > 0.02; if (hash2(i, j, 52 + a * 9) > (near ? 0.72 : a ? 0.08 : 0.34)) continue;
         if (data.bio(x, z, 2) > 0.5 && up < 2) continue;
-        if (Math.hypot(x - CAMP.x, z - CAMP.z) < 13 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r || !free(x, z)) continue;
-        add(pick(hash2(i, j, 53 + a * 9), TBL[regionAt(x, z)]), x, z, h); break;
+        if (Math.hypot(x - CAMP.x, z - CAMP.z) < 13 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r || Math.hypot(x - HOME.x, z - HOME.z) < HOME.r || !free(x, z)) continue;
+        add(pick(hash2(i, j, 53 + a * 9), TBL[regionAt(x, z)] || TBL.town), x, z, h); break;
       }
     }
+    onTrees(this.world, (id, x, z, y, more) => add(idx[id], x, z, y, { hang: true, ...more }));
+    this.world.depths?.finds((id, x, z, y) => add(idx[id], x, z, y, { deep: true }));
+    // Something for whoever makes it to the top of a tower.
+    data.gen.karsts.forEach((t, i) => { const c = t.climb; if (!c?.top) return; for (let j = 0; j < (t.nest ? 1 : 3); j++) { const a = hash2(i, j, 91) * 6.283, d = (t.nest ? 5.5 : 2.6) + hash2(i, j, 92) * 2, x = c.top[0] + Math.sin(a) * d, z = c.top[2] + Math.cos(a) * d; if (data.slope(x, z) < 0.5 && free(x, z)) add(idx[j ? ['rangok', 'raspberry', 'dao', 'thong'][Math.floor(hash2(i, j, 93) * 4)] : hash2(i, j, 94) < 0.5 ? 'thong' : 'dao'], x, z, data.height(x, z)); } });
     // A few guaranteed finds right by the camp so the first minutes teach the loop.
     for (const [id, x, z] of [['khon', 5.5, 10.5], ['kaphrao', -5, 9.5], ['raspberry', 11, 11], ['rangok', -13, 6.5], ['khon', 1, 15.5], ['thao', 12.5, 6.5], ['thao', -8, 13]]) { const X = CAMP.x + x, Z = CAMP.z + z; if (free(X, Z)) add(idx[id], X, Z, data.height(X, Z)); }
     // Bait makings within sight of the village gate.
@@ -137,6 +144,7 @@ export class Gatherables {
     this.glint = new THREE.Mesh(g, m); this.glint.frustumCulled = false; this.glint.renderOrder = 72; this.group.add(this.glint);
   }
 
+  remove(n) { const c = this.cells.get(Math.floor(n.x / 32) + Math.floor(n.z / 32) * 1000); c.splice(c.indexOf(n), 1); this.nodes.splice(this.nodes.indexOf(n), 1); this.dirty = true; }
   near(x, z, R, fn) {
     for (let j = Math.floor((z - R) / 32); j <= Math.floor((z + R) / 32); j++) for (let i = Math.floor((x - R) / 32); i <= Math.floor((x + R) / 32); i++) for (const n of this.cells.get(i + j * 1000) || []) { const d = Math.hypot(n.x - x, n.z - z); if (d < R) fn(n, d); }
   }
@@ -144,19 +152,25 @@ export class Gatherables {
   /** Best node to interact with from a position and facing. */
   target(p, yaw) {
     let best = null, bs = 1e9;
-    this.near(p.x, p.z, 2.1, (n, d) => { if (!n.left || Math.abs(n.y - p.y) > 1.5) return; const a = Math.cos(Math.atan2(n.x - p.x, n.z - p.z) - yaw), s = d - a * 0.5; if ((a > -0.25 || d < 1) && s < bs) { bs = s; best = n; } });
+    this.near(p.x, p.z, 2.1, (n, d) => { if (!n.left || n.hang || n.deep || Math.abs(n.y - p.y) > 1.5) return; const a = Math.cos(Math.atan2(n.x - p.x, n.z - p.z) - yaw), s = d - a * 0.5; if ((a > -0.25 || d < 1) && s < bs) { bs = s; best = n; } });
     return best;
   }
-  take(n) { n.left--; if (!n.left) { n.t = REGROW; this.dirty = true; this.regrow = true; } }
+  /** Nearest find on the bed below a swimmer whose middle is at s. */
+  below(s, yaw) { let best = null, bs = 1e9; this.near(s.x, s.z, 2.9, (n, d) => { if (!n.left || !n.deep) return; const dy = n.y + 0.15 - s.y, a = Math.cos(Math.atan2(n.x - s.x, n.z - s.z) - yaw), ok = Math.hypot(d, dy) < 1.65; if (dy > 1.4 || dy < -14) return; const q = (ok ? 0 : 20) + Math.abs(dy) + d - a * 0.3; if (q < bs) { bs = q; best = { n, ok }; } }); return best; }
+  /** Nearest find on a tree. s: shoulder position, span: how far the hand gets from it. Returns { n, ok } with ok false when it hangs out of reach. */
+  above(s, span, yaw) {
+    let best = null, bs = 1e9; this.near(s.x, s.z, 2.6, (n, d) => { if (!n.left || !n.hang) return; const dy = n.y - s.y, a = Math.cos(Math.atan2(n.x - s.x, n.z - s.z) - yaw); if (dy < -1.3 || dy > 16) return; const ok = span.flat ? dy < span.up && d < span.flat : Math.hypot(d, dy) < span.all; const q = (ok ? 0 : 20) + Math.max(0, dy) + d - a * 0.3; if (q < bs) { bs = q; best = { n, ok }; } }); return best;
+  }
+  take(n) { n.left--; if (!n.left && n.plot) this.garden.picked(n); else if (!n.left) { n.t = REGROW; this.dirty = true; this.growing.push(n); } }
 
   update(dt, focus) {
-    if (this.regrow) { let any = false; for (const n of this.nodes) if (n.t > 0) { n.t -= dt; if (n.t <= 0 && Math.hypot(n.x - focus.x, n.z - focus.z) > 25) { n.left = n.max; n.t = 0; this.dirty = true; } else { n.t = Math.max(n.t, 0.01); any = true; } } this.regrow = any; }
+    if (this.growing.length) this.growing = this.growing.filter((n) => { n.t -= dt; if (n.t > 0 || Math.hypot(n.x - focus.x, n.z - focus.z) < 25) return true; n.left = n.max; n.t = 0; this.dirty = true; return false; });
     if (!this.dirty && this.last.distanceToSquared(focus) < 25) return;
     this.dirty = false; this.last.copy(focus);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V(), S = V(), Y = V(0, 1, 0), c = this.kinds.map(() => [0, 0]), gl = [];
     this.near(focus.x, focus.z, RANGE, (n, d) => {
-      const k = this.kinds[n.k]; M.compose(P.set(n.x, n.y, n.z), Q.setFromAxisAngle(Y, n.yaw), S.setScalar(n.s));
-      if (n.left && c[n.k][0] < MAX) k.solid.setMatrixAt(c[n.k][0]++, M);
+      const k = this.kinds[n.k]; const t = n.tree; if (t) M.compose(P.set(t[0], t[1], t[2]), Q.setFromAxisAngle(Y, t[4]), S.setScalar(t[3])); else M.compose(P.set(n.x, n.y, n.z), Q.setFromAxisAngle(Y, n.yaw), S.setScalar(n.plot ? n.s * sized(n.grow) : n.s));
+      if ((n.left || (n.plot && k.it.kind !== 'Berry')) && c[n.k][0] < MAX) k.solid.setMatrixAt(c[n.k][0]++, M);
       if (k.leaf && c[n.k][1] < MAX) k.leaf.setMatrixAt(c[n.k][1]++, M);
       if (n.left && d < 40) gl.push([d, n.x, n.y + ITEMS[n.k].h + 0.22, n.z, n.id, ITEMS[n.k].color]);
     });
@@ -173,8 +187,8 @@ export class Gatherables {
     const sun = new THREE.DirectionalLight(0xfff0d8, 3.4); sun.position.set(1.5, 3, 2.5); scene.add(sun, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 2.2));
     const sm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), lm = new THREE.MeshLambertMaterial({ vertexColors: true, map: this.world.veg.atlas, alphaTest: 0.45, side: THREE.DoubleSide });
     for (const k of this.kinds) {
-      const g = new THREE.Group(); g.add(new THREE.Mesh(alt[k.it.id] || k.geo.solid, sm)); if (k.geo.leaf && !alt[k.it.id]) g.add(new THREE.Mesh(k.geo.leaf, lm)); scene.add(g);
-      const box = new THREE.Box3().setFromObject(g); if (k.it.id === 'bua') box.min.y = -0.05; const c = box.getCenter(V()), R = box.getSize(V()).length() * 0.5 * (k.it.kind === 'Berry' ? 0.42 : k.it.id === 'lin' ? 0.62 : k.it.kind === 'Vine' ? 0.74 : k.it.kind === 'Herb' ? 0.66 : 0.86);
+      const g = new THREE.Group(); g.add(new THREE.Mesh(alt[k.it.id] || k.geo.solid, sm)); if (k.geo.leaf && !alt[k.it.id] && k.it.id !== 'nampueng') g.add(new THREE.Mesh(k.geo.leaf, lm)); scene.add(g);
+      const box = new THREE.Box3().setFromObject(['Fruit', 'Flower', 'Honey', 'Shell'].includes(k.it.kind) ? g.children[0] : g); if (k.it.id === 'bua') box.min.y = -0.05; const c = box.getCenter(V()), R = box.getSize(V()).length() * 0.5 * (k.it.kind === 'Berry' ? 0.42 : k.it.id === 'lin' ? 0.62 : k.it.kind === 'Vine' ? 0.74 : k.it.kind === 'Herb' ? 0.66 : 0.86);
       const d = R / Math.sin(THREE.MathUtils.degToRad(13)); cam.position.set(c.x + d * 0.25, c.y + d * (k.it.kind === 'Mushroom' ? 0.42 : alt[k.it.id] ? 0.95 : 0.3), c.z + d * 0.9); cam.lookAt(c);
       const old = renderer.getClearColor(new THREE.Color()).clone(), oa = renderer.getClearAlpha(); renderer.setClearColor(0, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); renderer.setRenderTarget(null); renderer.setClearColor(old, oa); scene.remove(g);
       const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), im = x.createImageData(S, S); for (let y = 0; y < S; y++) for (let i = 0; i < S * 4; i++) im.data[y * S * 4 + i] = px[(S - 1 - y) * S * 4 + i]; x.putImageData(im, 0, 0); out[k.it.id] = cv.toDataURL();

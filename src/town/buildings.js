@@ -8,11 +8,11 @@ const S = (v) => Math.sin(v), C = (v) => Math.cos(v), PI = Math.PI;
 
 /** Height of a sweeping gable above its eaves; v: 0 ridge .. 1 eave. */
 const sweep = (H, v) => H * (0.42 * (1 - v) + 0.58 * (1 - v) ** 2);
-const curve = (pts, n = 9) => { const out = []; for (let i = 0; i <= n; i++) { const t = (i / n) * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(t)), f = t - k, p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)], q = V(); for (const a of ['x', 'y', 'z']) q[a] = 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * f + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * f * f + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * f ** 3); out.push(q); } return out; };
+export const curve = (pts, n = 9) => { const out = []; for (let i = 0; i <= n; i++) { const t = (i / n) * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(t)), f = t - k, p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)], q = V(); for (const a of ['x', 'y', 'z']) q[a] = 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * f + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * f * f + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * f ** 3); out.push(q); } return out; };
 const taper = (n, a, b) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, (i / n) ** 1.3));
 
 /** Curved gable roof. W, L: half width and half length with overhang, y: eave height, H: rise. */
-function gable(k, o) { if (o.turn) k.at(0, 0, 0, PI / 2, () => ridge(k, o)); else ridge(k, o); } // turn: ridge runs across instead
+export function gable(k, o) { if (o.turn) k.at(0, 0, 0, PI / 2, () => ridge(k, o)); else ridge(k, o); } // turn: ridge runs across instead
 function ridge(k, { W, L, y, H, z = 0, lift = 0.25, hex, kind = TILE, band = null, trim = DARK, trimKind = WOOD, finial = null, wall = null, inset = 0.7 }) {
   for (const s of [1, -1]) {
     const P = (o) => (u, v) => V(s * W * v, y + o + sweep(H, v) + lift * Math.abs(2 * u - 1) ** 3 * (1 - v * 0.6), z + (u * 2 - 1) * L), len = Math.hypot(W, H);
@@ -37,21 +37,21 @@ function gableGold(k, W, y, H, z) {
   for (let i = 0; i < 9; i++) for (const s of i ? [1, -1] : [1]) { const x = s * i * W * 0.095, top = sweep(H, Math.abs(x) / W) - 0.3; for (let h = 0.12; h < top; h += 0.42) k.ball(x, y + h, z, 0.15, LEAF, GOLD, 6, 1.1); }
   k.lathe(0, y + 0.55, z, [[0.42, 0], [0.5, 0.25], [0.3, 0.65], [0.08, 1.1], [0, 1.5]], 0xf0c050, GOLD, 8);
 }
-function window(k, x, y, z, rot, { w = 0.8, h = 1, hex = DARK, shut = PALE, kind = WOOD, open = true } = {}) {
+export function window(k, x, y, z, rot, { w = 0.8, h = 1, hex = DARK, shut = PALE, kind = WOOD, open = true } = {}) {
   k.at(x, y, z, rot, () => {
     k.box(0, 0, 0, w, h, 0.03, 0x120c08, PLASTER); for (const s of [1, -1]) { k.box(s * (w / 2 + 0.04), -0.06, 0.02, 0.09, h + 0.14, 0.09, hex, kind); if (open) k.box(s * (w * 0.72), 0, 0.12, w * 0.5, h, 0.035, shut, WOOD, s * 0.5); else k.box(s * w * 0.25, 0.01, 0.03, w * 0.48, h - 0.02, 0.03, shut, kind === GOLD ? PLASTER : WOOD); }
     k.box(0, h, 0.02, w + 0.24, 0.1, 0.11, hex, kind); k.box(0, -0.1, 0.04, w + 0.24, 0.1, 0.15, hex, kind);
   });
 }
 function stairs(k, x, z, top, w, n, hex = TEAK) { const run = 0.27; for (let i = 0; i < n; i++) k.box(x, (top * (i + 1)) / (n + 1) - 0.06, z + (n - i) * run, w, 0.06, 0.3, hex); for (const s of [1, -1]) { k.beam(V(x + s * w / 2, 0, z + (n + 0.7) * run), V(x + s * w / 2, top, z), 0.07, 0.2, DARK); k.beam(V(x + s * w / 2, 0.85, z + (n + 0.4) * run), V(x + s * w / 2, top + 0.85, z), 0.06, 0.07, DARK); k.pole(V(x + s * w / 2, -0.2, z + (n + 0.4) * run), V(x + s * w / 2, 0.95, z + (n + 0.4) * run), 0.05, 0.05, DARK); } }
-function rail(k, a, b, y, hex = TEAK) { const n = Math.max(1, Math.round(a.distanceTo(b) / 0.3)); k.beam(a.clone().setY(y + 0.85), b.clone().setY(y + 0.85), 0.09, 0.07, hex); k.beam(a.clone().setY(y + 0.15), b.clone().setY(y + 0.15), 0.06, 0.06, hex); for (let i = 0; i <= n; i++) { const p = a.clone().lerp(b, i / n); k.box(p.x, y, p.z, i % n ? 0.045 : 0.1, 0.87, i % n ? 0.045 : 0.1, hex); } }
+export function rail(k, a, b, y, hex = TEAK) { const n = Math.max(1, Math.round(a.distanceTo(b) / 0.3)); k.beam(a.clone().setY(y + 0.85), b.clone().setY(y + 0.85), 0.09, 0.07, hex); k.beam(a.clone().setY(y + 0.15), b.clone().setY(y + 0.15), 0.06, 0.06, hex); for (let i = 0; i <= n; i++) { const p = a.clone().lerp(b, i / n); k.box(p.x, y, p.z, i % n ? 0.045 : 0.1, 0.87, i % n ? 0.045 : 0.1, hex); } }
 export const jar = (k, x, y, z, r, hex = 0x6a3f2a) => k.lathe(x, y, z, [[r * 0.55, 0], [r * 0.95, r * 0.55], [r, r * 0.95], [r * 0.7, r * 1.45], [r * 0.55, r * 1.55], [r * 0.68, r * 1.68], [r * 0.5, r * 1.66], [0, r * 1.45]], hex, STONE, 11);
 export function basketOf(k, x, y, z, r, fill, n = 9) { k.lathe(x, y, z, [[r * 0.7, 0], [r * 0.95, r * 0.5], [r, r * 0.85], [r * 0.9, r * 0.85], [0, r * 0.66]], 0xa9824c, THATCH, 10); if (fill) for (let i = 0; i < n; i++) { const a = i * 2.4, d = r * 0.66 * Math.sqrt(i / n), s = r * 0.3 * k.shade(0.3); k.ball(x + S(a) * d, y + r * 0.8 + (1 - d / r) * r * 0.16, z + C(a) * d, s, Array.isArray(fill) ? fill[i % fill.length] : fill, PLASTER, 6); } }
 export function lantern(k, x, y, z, hex, s = 1) { k.lathe(x, y, z, [[0.05 * s, 0], [0.17 * s, 0.1 * s], [0.2 * s, 0.22 * s], [0.15 * s, 0.36 * s], [0.06 * s, 0.42 * s]], hex, LAMP, 10); k.lathe(x, y + 0.42 * s, z, [[0.075 * s, 0], [0.05 * s, 0.05 * s], [0, 0.05 * s]], LEAF, GOLD, 8); k.box(x, y - 0.2 * s, z, 0.07 * s, 0.2 * s, 0.012, hex, CLOTH); }
 /** Rope with lanterns between two points. */
 export const LAMPS = [0xff8a2a, 0xf2482c, 0xffc24a, 0xfff0c8, 0xe9557e, 0x6fc0a4];
 export function garland(k, a, b, n, sag = 0.6, o = 0) { const P = (t) => a.clone().lerp(b, t).add(V(0, -4 * sag * t * (1 - t), 0)), m = 8; k.tube(Array.from({ length: m + 1 }, (_, i) => P(i / m)), 0.012, 0x3a2b1c, WOOD, 3, false); for (let i = 1; i <= n; i++) { const p = P(i / (n + 1)); lantern(k, p.x, p.y - 0.47, p.z, LAMPS[(i * 2 + o) % LAMPS.length]); } }
-function pot(k, x, y, z, hex) { k.lathe(x, y, z, [[0.1, 0], [0.16, 0.2], [0.17, 0.24], [0, 0.22]], 0x9a4b2a, PLASTER, 9); for (let i = 0; i < 7; i++) { const a = i * 2.4, h = 0.2 + 0.18 * k.r(); k.sheet((u, v) => V(x + S(a) * v * 0.22 + C(a) * (u - 0.5) * 0.1 * S(v * PI), y + 0.22 + h * S(v * 2), z + C(a) * v * 0.22 - S(a) * (u - 0.5) * 0.1 * S(v * PI)), 1, 3, 0x4f7a2c, CLOTH); } for (let i = 0; i < 4; i++) { const a = i * 1.9 + x; k.ball(x + S(a) * 0.1, y + 0.45 + 0.05 * i, z + C(a) * 0.1, 0.05, hex, CLOTH, 5); } }
+export function pot(k, x, y, z, hex) { k.lathe(x, y, z, [[0.1, 0], [0.16, 0.2], [0.17, 0.24], [0, 0.22]], 0x9a4b2a, PLASTER, 9); for (let i = 0; i < 7; i++) { const a = i * 2.4, h = 0.2 + 0.18 * k.r(); k.sheet((u, v) => V(x + S(a) * v * 0.22 + C(a) * (u - 0.5) * 0.1 * S(v * PI), y + 0.22 + h * S(v * 2), z + C(a) * v * 0.22 - S(a) * (u - 0.5) * 0.1 * S(v * PI)), 1, 3, 0x4f7a2c, CLOTH); } for (let i = 0; i < 4; i++) { const a = i * 1.9 + x; k.ball(x + S(a) * 0.1, y + 0.45 + 0.05 * i, z + C(a) * 0.1, 0.05, hex, CLOTH, 5); } }
 
 // --- houses ------------------------------------------------------------------------------------------
 const LOOK = [{ wall: 0x8a5530, roof: 0x8f4426, kind: TILE, shut: 0x4f6f6a, fl: 0xe0486a }, { wall: 0x9c6b3c, roof: 0x8a7446, kind: THATCH, shut: 0x7a3c22, fl: 0xf0b030 }, { wall: 0x6f4327, roof: 0x5d5148, kind: TILE, shut: 0xa8823f, fl: 0xf2e6e0 }];

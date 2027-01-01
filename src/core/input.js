@@ -79,6 +79,7 @@ export class Input {
         if (dir !== r.dir) { r.dir = dir; r.t = 0.38; if (dir) this.pressed.add(dir); } else if (dir && !this.single && (r.t -= dt) < 0) { r.t = 0.13; this.pressed.add(dir); }
       }
     } else this.padPrev = [];
+    this.low = !this.menu && !!(low || k('KeyZ')); this.rise = !this.menu && !!(k('Space') || (this.pad && this.padPrev[0])); // held: down and up in the water
     // one button: a tap sneaks, holding it lies down
     if (this.menu) { this.lowT = low ? -1 : 0; this.lowTap = false; } else if (low) { if (this.lowT >= 0 && (this.lowT += dt) > 0.32) { this.pressed.add('crawl'); this.lowT = -1; } } else { if (this.lowT > 0 || this.lowTap) this.pressed.add('sneak'); this.lowT = 0; } if (low || !this.menu) this.lowTap = false;
     if (this.invert) this.look.y *= -1;

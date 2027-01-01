@@ -34,7 +34,7 @@ export class FollowCamera {
     const fov = 54 + 6 * smooth(5, 7.4, player.speed) * (player.swimming ? 0 : 1) + 6 * smooth(8, 12.5, player.speed);
     this.fov += (fov - this.fov) * damp(4, dt);
     if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
-    this.shake = Math.max(0, this.shake - dt * 2.6); this.place(dt);
+    this.deep = player.under > 0.5; this.shake = Math.max(0, this.shake - dt * 2.6); this.place(dt);
     player.model.visible = this.cur > 0.8; // backed against a wall: look past the hunter, not through them
   }
 
@@ -52,9 +52,11 @@ export class FollowCamera {
         free = Math.max(0.35, a - 0.02); break;
       }
     }
+    if (this.deep && w.depths) free = Math.min(free, w.depths.free(f, { x: dx, y: dy, z: dz }, free));
     this.cur = free < this.cur ? lerp(this.cur, free, damp(22, dt)) : lerp(this.cur, free, damp(4, dt));
     const c = this.camera.position; c.set(f.x + dx * this.cur, f.y + dy * this.cur, f.z + dz * this.cur);
-    c.y = Math.max(c.y, w.data.height(c.x, c.z) + 0.3, w.data.waterLevel(c.x, c.z) + 0.22);
+    const lv = w.data.waterLevel(c.x, c.z), bed = w.data.height(c.x, c.z) + 0.3; c.y = Math.max(c.y, bed); // above or below the surface, never half in it
+    if (this.deep && lv - bed > 0.3) c.y = Math.min(c.y, lv - 0.24); else c.y = Math.max(c.y, lv + 0.22);
     this.camera.lookAt(f.x, f.y, f.z);
     if (this.shake > 0) { const s = this.shake * this.shake * 0.05, t = performance.now() * 0.05; this.camera.rotateX(Math.sin(t * 1.7) * s); this.camera.rotateZ(Math.sin(t * 2.3 + 1) * s); }
     this.camera.updateMatrixWorld();

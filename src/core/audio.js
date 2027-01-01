@@ -5,7 +5,7 @@ export class Sound {
   start() {
     if (this.ctx) { this.ctx.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    const c = (this.ctx = new AC()); this.master = c.createGain(); this.master.gain.value = this.vol; const comp = c.createDynamicsCompressor(); this.master.connect(comp).connect(c.destination);
+    const c = (this.ctx = new AC()); this.master = c.createGain(); this.master.gain.value = this.vol; const comp = c.createDynamicsCompressor(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; this.lp.Q.value = 0.4; this.master.connect(this.lp).connect(comp).connect(c.destination);
     const n = c.sampleRate * 3, b = (this.noise = c.createBuffer(1, n, c.sampleRate)), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     for (let i = 0; i < 4000; i++) d[i] = lerp(d[n - 4000 + i], d[i], i / 4000);
     // small outdoor reverb
@@ -64,6 +64,19 @@ export class Sound {
   /** Cloth and leather brushing over the ground. */
   crawl() { this.burst({ f: 900, to: 1900, a: 0.09, d: 0.2, g: 0.07, q: 0.5 }); this.burst({ f: 170, type: 'lowpass', a: 0.02, d: 0.1, g: 0.14 }); }
   heave() { this.burst({ f: 420, to: 900, a: 0.05, d: 0.18, g: 0.2, q: 0.8 }); this.tone({ f: 210, to: 320, type: 'triangle', a: 0.03, d: 0.18, g: 0.06, wet: 0.3 }); }
+  // --- the great beast. k: loudness by distance
+  stomp(k) { if (k < 0.03) return; this.burst({ f: 62 + Math.random() * 14, type: 'lowpass', d: 0.26, g: 1.5 * k }); this.tone({ f: 52, to: 30, d: 0.24, g: 0.5 * k, wet: 0.3 }); this.burst({ f: 900, d: 0.07, g: 0.07 * k, delay: 0.03 }); }
+  growl(k) { if (k < 0.03) return; for (const [f, g] of [[58, 0.2], [87, 0.12], [61, 0.16]]) this.tone({ f: f * 1.25, to: f * 0.8, type: 'sawtooth', a: 0.18, d: 0.9, g: g * k, wet: 0.7 }); this.burst({ f: 240, to: 130, a: 0.2, d: 0.9, g: 0.5 * k, q: 1.2 }); }
+  roar(k) { if (k < 0.03) return; for (const [f, to, d, g] of [[150, 62, 1.5, 0.2], [226, 88, 1.3, 0.13], [101, 48, 1.7, 0.22], [455, 190, 1.0, 0.04]]) this.tone({ f, to, type: 'sawtooth', a: 0.12, d, g: g * k, wet: 1 }); this.burst({ f: 620, to: 210, a: 0.12, d: 1.5, g: 0.75 * k, q: 0.8 }); this.burst({ f: 1900, to: 700, a: 0.1, d: 0.9, g: 0.16 * k, q: 0.9 }); }
+  snore(k, out) { if (k < 0.03) return; this.burst({ f: out ? 210 : 320, to: out ? 120 : 420, a: out ? 0.25 : 0.5, d: out ? 1.3 : 0.8, g: 0.34 * k, q: 1.6 }); if (!out) this.tone({ f: 66, to: 74, type: 'sawtooth', a: 0.4, d: 0.7, g: 0.07 * k, wet: 0.4 }); }
+  /** Everything sounds far away under water. */
+  under(on) { if (!this.ctx || this.sub === on) return; this.sub = on; this.lp.frequency.setTargetAtTime(on ? 620 : 20000, this.ctx.currentTime, on ? 0.06 : 0.03); }
+  plunge() { this.burst({ f: 700, to: 180, d: 0.5, g: 0.55, q: 0.5 }); this.burst({ f: 260, to: 90, type: 'lowpass', a: 0.05, d: 0.8, g: 0.6 }); for (let i = 0; i < 5; i++) this.tone({ f: 260 + Math.random() * 300, to: 620 + Math.random() * 300, d: 0.07, g: 0.05, delay: 0.15 + i * 0.07, wet: 0.2 }); }
+  bubbles() { for (let i = 0, d = 0; i < 6; i++, d += 0.04 + Math.random() * 0.08) { const f = 190 + Math.random() * 260; this.tone({ f, to: f * 1.9, d: 0.06, g: 0.11, delay: d, wet: 0.3 }); } }
+  surface(gasp) { this.burst({ f: 1200, to: 500, d: 0.3, g: 0.34, q: 0.5 }); if (gasp) this.burst({ f: 900, to: 2100, a: 0.22, d: 0.3, g: 0.24, q: 1.4, delay: 0.12 }); }
+  heart() { for (const d of [0, 0.19]) this.burst({ f: 70, type: 'lowpass', d: 0.13, g: 1.1, delay: d }); }
+  /** A pick timed just right; n in a row climbs the scale. */
+  snap(n) { const f = [659.25, 783.99, 880, 1046.5, 1174.66, 1318.5][Math.min(5, n - 1)]; this.burst({ f: 2600, d: 0.03, g: 0.22 }); this.tone({ f, type: 'triangle', d: 0.18, g: 0.12, wet: 0.5 }); this.tone({ f: f * 1.5, type: 'triangle', d: 0.26, g: 0.09, delay: 0.045, wet: 0.7 }); }
   thud() { this.burst({ f: 120, type: 'lowpass', d: 0.16, g: 0.6 }); this.burst({ f: 1500, d: 0.07, g: 0.08, delay: 0.02 }); }
   crack() { for (let i = 0; i < 5; i++) this.burst({ f: 2600 + Math.random() * 2600, q: 4, d: 0.04, g: 0.3, delay: i * 0.03 * Math.random() }); this.burst({ f: 700, to: 220, a: 0.01, d: 0.3, g: 0.35, q: 1, delay: 0.06 }); }
   land() { this.burst({ f: 130, type: 'lowpass', d: 0.2, g: 0.7 }); this.burst({ f: 3800, q: 5, d: 0.1, g: 0.08 }); }
