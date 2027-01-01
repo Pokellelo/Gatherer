@@ -1,0 +1,136 @@
+// Uniforms and GLSL shared by every material in the world, so lighting, haze and wind always agree.
+import * as THREE from 'three';
+import { SIZE, HALF, RES, SUN } from '../world/layout.js';
+import { Noise } from '../core/math.js';
+
+export const sunDir = new THREE.Vector3(...SUN).normalize();
+
+export const U = {
+  uTime: { value: 0 },
+  uHeightTex: { value: null },
+  uNormalTex: { value: null },
+  uBiomeTex: { value: null },
+  uNoiseTex: { value: null },
+  uSunDir: { value: sunDir },
+  uSunCol: { value: new THREE.Color(1.0, 0.86, 0.66).multiplyScalar(4.3) },
+  uSkyAmb: { value: new THREE.Color(0.62, 0.72, 0.86).multiplyScalar(2.0) },
+  uGndAmb: { value: new THREE.Color(0.50, 0.47, 0.28).multiplyScalar(1.35) },
+  uPlayer: { value: new THREE.Vector3() },
+  uShadowFade: { value: 60 },
+  uCamRight: { value: new THREE.Vector3() },
+};
+
+/** Tileable 4-channel noise: R soft fbm, G blotches, B cracks, A fine grain. */
+export function makeNoiseTexture(size = 512) {
+  const n = [new Noise(3), new Noise(5), new Noise(8), new Noise(21)];
+  const data = new Uint8Array(size * size * 4);
+  const per = (N, x, y, f) => {
+    // Wrap the lattice by blending is costly; instead use integer-period gradient noise.
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+    const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+    const g = (ix, iy, dx, dy) => { const h = N.p[N.p[((ix % f) + f) % f] + (((iy % f) + f) % f)]; return N.gx[h] * dx + N.gy[h] * dy; };
+    const a = g(xi, yi, fx, fy), b = g(xi + 1, yi, fx - 1, fy), c = g(xi, yi + 1, fx, fy - 1), d = g(xi + 1, yi + 1, fx - 1, fy - 1);
+    return (a + u * (b - a) + v * (c - a + u * (a - b - c + d))) * 1.5;
+  };
+  const fbm = (N, x, y, f, o) => { let a = 1, s = 0, t = 0; for (let i = 0; i < o; i++) { s += a * per(N, x * f, y * f, f); t += a; a *= 0.55; f *= 2; } return s / t; };
+  const put = (v) => Math.max(0, Math.min(255, v * 255));
+  for (let j = 0, o = 0; j < size; j++) for (let i = 0; i < size; i++, o += 4) {
+    const x = i / size, y = j / size;
+    data[o] = put(0.5 + 0.95 * fbm(n[0], x, y, 4, 6));
+    data[o + 1] = put(0.5 + 0.95 * fbm(n[1], x, y, 7, 4));
+    data[o + 2] = put(1 - Math.abs(fbm(n[2], x, y, 6, 5)) * 3.2);
+    data[o + 3] = put(0.5 + 0.9 * fbm(n[3], x, y, 48, 3));
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
+
+export const GLSL_COMMON = /* glsl */ `
+#ifndef WORLD_COMMON
+#define WORLD_COMMON
+uniform float uTime;
+uniform highp sampler2D uHeightTex;
+uniform sampler2D uNormalTex;
+uniform sampler2D uBiomeTex;
+uniform sampler2D uNoiseTex;
+uniform vec3 uSunDir;
+uniform vec3 uSunCol;
+uniform vec3 uSkyAmb;
+uniform vec3 uGndAmb;
+uniform vec3 uPlayer;
+// The map mirrors past its borders, so the horizon never ends.
+vec2 mapCoord(vec2 xz) { return abs(mod((xz + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)} + 1.0, 2.0) - 1.0); }
+vec2 mapUv(vec2 xz) { return (mapCoord(xz) * ${(RES - 1).toFixed(1)} + 0.5) / ${RES.toFixed(1)}; }
+vec2 mapFlip(vec2 xz) { return sign(mod((xz + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)} + 1.0, 2.0) - 1.0); }
+float groundHeight(vec2 xz) {
+  vec2 p = mapCoord(xz) * ${(RES - 1).toFixed(1)};
+  ivec2 i = ivec2(min(floor(p), vec2(${(RES - 2).toFixed(1)})));
+  vec2 f = p - vec2(i);
+  float a = texelFetch(uHeightTex, i, 0).r, d = texelFetch(uHeightTex, i + ivec2(1, 1), 0).r;
+  if (f.x > f.y) { float b = texelFetch(uHeightTex, i + ivec2(1, 0), 0).r; return a + (b - a) * f.x + (d - b) * f.y; }
+  float c = texelFetch(uHeightTex, i + ivec2(0, 1), 0).r;
+  return a + (c - a) * f.y + (d - c) * f.x;
+}
+vec3 groundNormal(vec4 nm, vec2 xz) {
+  vec2 n = (nm.xy * 2.0 - 1.0) * mapFlip(xz);
+  return normalize(vec3(n.x, sqrt(max(0.02, 1.0 - dot(n, n))), n.y));
+}
+float bakedSun(vec3 wp) { return texture2D(uNormalTex, mapUv(wp.xz)).a; }
+
+vec3 hazeColor(vec3 rd) {
+  float s = max(dot(rd, uSunDir), 0.0);
+  vec3 c = mix(vec3(0.56, 0.72, 0.90), vec3(0.42, 0.63, 0.92), clamp(rd.y * 3.0, 0.0, 1.0));
+  return c + vec3(0.55, 0.36, 0.16) * (0.35 * pow(s, 3.0) + 0.5 * pow(s, 14.0));
+}
+// Thin blue air everywhere plus mist that pools in the lowlands.
+vec3 aerial(vec3 col, vec3 wp) {
+  vec3 d = wp - cameraPosition;
+  float dist = length(d);
+  vec3 rd = d / max(dist, 0.001);
+  const float b = 0.021;
+  float ry = abs(rd.y) < 0.0005 ? 0.0005 : rd.y;
+  float mist = 0.00085 * exp(-max(cameraPosition.y, 0.0) * b) * (1.0 - exp(-clamp(dist * ry * b, -30.0, 30.0))) / (ry * b);
+  float amt = 1.0 - exp(-(mist * smoothstep(20.0, 420.0, dist) + dist * 0.000235));
+  return mix(col, hazeColor(rd), clamp(amt, 0.0, 1.0));
+}
+// Ground tint shared by terrain and grass blades so they blend seamlessly.
+vec3 grassTint(vec2 xz, vec4 bio) {
+  float a = texture2D(uNoiseTex, xz * 0.0045).r;
+  float b = texture2D(uNoiseTex, xz * 0.021).g;
+  vec3 c = mix(vec3(0.105, 0.185, 0.030), vec3(0.205, 0.285, 0.050), smoothstep(0.3, 0.72, a * 0.65 + b * 0.35));
+  c = mix(c, vec3(0.43, 0.345, 0.085), bio.g * (0.62 + 0.38 * b));
+  return mix(c, vec3(0.062, 0.105, 0.026), bio.r * 0.72);
+}
+#endif
+`;
+
+/** Gives a built-in material the world's baked sun shadow and aerial haze. */
+export function patch(mat, { vertexPars = '', vertex = '', fragPars = '', diffuse = '', normal = '', lights = null, extra = null, final = '', depth = false, hook = null } = {}) {
+  mat.fog = false;
+  const key = (mat.customKey = (patch.n = (patch.n || 0) + 1));
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U, extra || {});
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${GLSL_COMMON}\nvarying vec3 vWPos;\n${vertexPars}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\nvWPos = (mvPosition.xyz - viewMatrix[3].xyz) * mat3(viewMatrix);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL_COMMON}\nvarying vec3 vWPos;\n${fragPars}`);
+    hook?.(sh);
+    if (depth) {
+      if (diffuse) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `${diffuse}\n#include <alphatest_fragment>`);
+      return;
+    }
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <alphatest_fragment>', `${diffuse}\n#include <alphatest_fragment>`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin
+        .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= bakedSun(vWPos);'))
+      .replace('#include <opaque_fragment>', `${final}\n outgoingLight = aerial(outgoingLight, vWPos);\n#include <opaque_fragment>`);
+    if (lights) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', lights));
+  };
+  mat.customProgramCacheKey = () => 'w' + key;
+  return mat;
+}

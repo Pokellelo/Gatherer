@@ -1,0 +1,53 @@
+// Hunter-style follow camera: orbits behind the shoulder line, hugs terrain, recentres on demand.
+import * as THREE from 'three';
+import { clamp, damp, lerp, smooth, wrapAngle } from '../core/math.js';
+
+const DIST = [3.3, 4.9, 7.2];
+export class FollowCamera {
+  constructor(camera, world) {
+    this.camera = camera; this.world = world; this.yaw = 0; this.pitch = 0.16; this.zoom = 1; this.dist = DIST[1]; this.cur = DIST[1];
+    this.focus = new THREE.Vector3(); this.recenter = null; this.follow = true; this.fov = 54; this.shake = 0;
+  }
+  snap(player) { this.focus.copy(player.pos).y += 1.42; this.yaw = player.yaw + Math.PI; this.pitch = 0.16; this.cur = this.dist; this.place(); }
+
+  update(dt, input, player) {
+    if (input.look.x || input.look.y) this.recenter = null;
+    this.yaw -= input.look.x; this.pitch = clamp(this.pitch + input.look.y, -0.62, 1.15);
+    if (input.hit('recenter')) this.recenter = { yaw: player.yaw + Math.PI, t: 0 };
+    if (input.hit('zoom')) this.zoom = (this.zoom + 1) % 3;
+    if (input.wheel) this.zoom = clamp(this.zoom + Math.sign(input.wheel), 0, 2);
+    if (this.recenter) {
+      const r = this.recenter; r.t += dt; const k = damp(13, dt);
+      this.yaw += wrapAngle(r.yaw - this.yaw) * k; this.pitch += (0.16 - this.pitch) * k;
+      if (r.t > 0.5) this.recenter = null;
+    } else if (this.follow && input.device !== 'kb' && !input.padLook && player.speed > 1) {
+      // On a pad the view drifts round to the direction of travel.
+      const d = wrapAngle(player.yaw + Math.PI - this.yaw);
+      this.yaw += Math.sin(d) * 0.75 * dt * smooth(1, 5, player.speed) * (Math.abs(d) < 2.5 ? 1 : 0);
+    }
+    this.dist += (DIST[this.zoom] - this.dist) * damp(7, dt);
+    const sink = player.swimming ? 0.95 : player.state === 'gather' ? 1.12 : player.state === 'roll' ? 1.15 : 1.42;
+    const kx = damp(16, dt), ky = damp(player.grounded ? 9 : 14, dt);
+    this.focus.x += (player.pos.x - this.focus.x) * kx; this.focus.z += (player.pos.z - this.focus.z) * kx;
+    this.focus.y += (player.pos.y + sink - this.focus.y) * ky;
+    const fov = 54 + 6 * smooth(5, 7.4, player.speed) * (player.swimming ? 0 : 1);
+    this.fov += (fov - this.fov) * damp(4, dt);
+    if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
+    this.place(dt);
+  }
+
+  place(dt = 1) {
+    const cp = Math.cos(this.pitch), dx = Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = Math.cos(this.yaw) * cp, f = this.focus, w = this.world;
+    // March outwards until terrain would block the view.
+    let free = this.dist;
+    for (let i = 1; i <= 16; i++) {
+      const d = (i / 16) * this.dist, x = f.x + dx * d, z = f.z + dz * d, y = f.y + dy * d;
+      if (w.data.height(x, z) + 0.32 > y) { free = Math.max(0.9, ((i - 1) / 16) * this.dist); break; }
+    }
+    this.cur = free < this.cur ? lerp(this.cur, free, damp(22, dt)) : lerp(this.cur, free, damp(4, dt));
+    const c = this.camera.position; c.set(f.x + dx * this.cur, f.y + dy * this.cur, f.z + dz * this.cur);
+    c.y = Math.max(c.y, w.data.height(c.x, c.z) + 0.3, w.data.waterLevel(c.x, c.z) + 0.22);
+    this.camera.lookAt(f.x, f.y, f.z);
+    this.camera.updateMatrixWorld();
+  }
+}

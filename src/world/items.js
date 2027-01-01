@@ -1,0 +1,16 @@
+// Everything that can be gathered. h = picking height, time = seconds per pick, reach = standing distance.
+export const ITEMS = [
+  { id: 'khon', kind: 'Mushroom', name: 'Termite Mushroom', thai: 'Het Khon', rare: 1, color: '#d9c7a4', h: 0.12, reach: 0.56, time: 1.15, n: [2, 4], where: 'Open valley grass', desc: 'Pushes up through old termite mounds after rain. Meaty, and prized at every market.' },
+  { id: 'rangok', kind: 'Mushroom', name: 'Golden Egg Mushroom', thai: 'Het Ra-Ngok', rare: 1, color: '#f0a024', h: 0.13, reach: 0.56, time: 1.15, n: [2, 4], where: 'Mountain and bay forests', desc: 'Breaks out of a white shell like a yolk. Only the yellow-gilled ones are safe to eat.' },
+  { id: 'lin', kind: 'Mushroom', name: 'Red Reishi', thai: 'Het Lin Chue', rare: 2, color: '#a8321c', h: 0.2, reach: 0.58, time: 1.45, n: [1, 3], where: 'Dark jungle floor', desc: 'Lacquered shelves that grow on dying wood. Brewed for strength before a long hunt.' },
+  { id: 'dao', kind: 'Mushroom', name: 'Starlight Cap', thai: 'Het Dao', rare: 3, color: '#63e0ff', h: 0.14, reach: 0.56, time: 1.7, n: [1, 2], where: 'Root ravine, cloud forest', desc: 'Glows where sunlight never lands. Elders say each one marks a fallen star.' },
+  { id: 'kaphrao', kind: 'Herb', name: 'Holy Basil', thai: 'Kaphrao', rare: 1, color: '#6b9a3c', h: 0.3, reach: 0.58, time: 0.95, n: [2, 4], where: 'Valley and camp ridge', desc: 'Peppery leaves with purple stems. Crush one and the whole camp gets hungry.' },
+  { id: 'takhrai', kind: 'Herb', name: 'Lemongrass', thai: 'Takhrai', rare: 1, color: '#b6c65c', h: 0.28, reach: 0.64, time: 0.95, n: [2, 4], where: 'Golden fields', desc: 'Sharp citrus stalks. Keeps insects away and soups interesting.' },
+  { id: 'dala', kind: 'Herb', name: 'Torch Ginger', thai: 'Dala', rare: 2, color: '#e0405a', h: 0.55, reach: 0.66, time: 1.2, n: [1, 3], where: 'Jungle clearings', desc: 'A waxy crimson torch on a bare stem. The buds are sliced into salads.' },
+  { id: 'bua', kind: 'Herb', name: 'Blue Lotus', thai: 'Bua Phan', rare: 2, color: '#7f8fe6', h: 0.5, reach: 0.72, time: 1.3, n: [1, 2], where: 'Lake shallows', desc: 'Opens with the morning sun. Wade out gently, the stems snap.' },
+  { id: 'mao', kind: 'Berry', name: 'Mao Berry', thai: 'Mak Mao', rare: 1, color: '#7c1f3d', h: 0.95, reach: 0.8, time: 0.9, n: [3, 5], where: 'Valley thickets', desc: 'Strings of tiny fruit from green to black. Stains everything it touches.' },
+  { id: 'raspberry', kind: 'Berry', name: 'Doi Raspberry', thai: 'Khai Kung', rare: 1, color: '#d8283a', h: 0.85, reach: 0.8, time: 0.9, n: [3, 5], where: 'Mountain slopes', desc: 'Grows wild on high, cool ridges. Sweet, if you forgive the thorns.' },
+  { id: 'pom', kind: 'Berry', name: 'Star Gooseberry', thai: 'Mayom', rare: 1, color: '#c9dc5a', h: 1.0, reach: 0.8, time: 0.95, n: [3, 5], where: 'Jungle and bay', desc: 'Pale ribbed fruit, sour enough to wake a sleeping hunter.' },
+  { id: 'thong', kind: 'Berry', name: 'Golden Lantern', thai: 'Thong Theng', rare: 3, color: '#ffb52e', h: 0.8, reach: 0.78, time: 1.4, n: [1, 3], where: 'Hidden all over', desc: 'A honey-sweet berry inside a paper lantern. Finding one is good luck.' },
+];
+export const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));

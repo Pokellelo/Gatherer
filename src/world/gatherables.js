@@ -1,0 +1,155 @@
+// Gathering nodes: placement by habitat, instanced models, glints, depletion and regrowth.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ITEMS } from './items.js';
+import { Builder } from './flora.js';
+import { T } from './atlas.js';
+import { foliageMaterial, foliageDepth, V as VU } from './vegetation.js';
+import { HALF, CAMP, PLAY, LAKES } from './layout.js';
+import { regionAt } from './worldgen.js';
+import { patch, U } from '../render/shared.js';
+import { hash2, rng, lerp, smooth } from '../core/math.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const REGROW = 240, RANGE = 120, MAX = 90;
+
+function tint(g, fn) {
+  if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv');
+  const p = g.attributes.position, c = new Float32Array(p.count * 3), q = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const k = fn(p.getX(i), p.getY(i), p.getZ(i)); q.set(k); c.set([q.r, q.g, q.b], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+}
+const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
+const lathe = (pts, seg = 16) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+const at = (g, x, y, z, s = 1, rx = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), V(s, s, s)));
+const ring = (n, r, f) => Array.from({ length: n }, (_, i) => { const a = i * 2.4 + 0.6, d = i ? r * (0.55 + 0.45 * ((i * 0.37) % 1)) : 0; return f(Math.cos(a) * d, Math.sin(a) * d, i); }).flat();
+
+/** Returns { solid, leaf, glow? } geometries for an item. */
+function model(id) {
+  const r = rng(id.length * 31 + id.charCodeAt(0)), b = new Builder(); let solid = [], leaf = false;
+  const shroom = (h, R, cap, prof, stem = '#e8dcc2', gill = '#d8c6a0') => [
+    tint(lathe([[R * 0.2, 0], [R * 0.16, h * 0.5], [R * 0.15, h * 0.92]], 10), (x, y) => mix('#9c8a68', stem, y / h + 0.3)),
+    tint(lathe([[R * 0.14, h * 0.86], [R * 0.96, h * 0.9], ...prof.map(([x, y]) => [x * R, h + y * R])], 20), (x, y, z) => (y < h * 0.93 && Math.hypot(x, z) < R * 0.97 ? mix(gill, '#8d7650', 0.5 + 0.5 * Math.sin(Math.atan2(z, x) * 26)) : cap(Math.hypot(x, z) / R, y, x, z)))];
+  const round = [[1, 0.06], [0.93, 0.27], [0.72, 0.46], [0.4, 0.58], [0, 0.62]], cone = [[1, 0.0], [0.8, 0.24], [0.5, 0.42], [0.2, 0.6], [0, 0.72]], flat = [[1, 0.1], [0.8, 0.24], [0.4, 0.3], [0, 0.28]];
+  if (id === 'khon') solid = ring(5, 0.17, (x, z, i) => { const s = 0.75 + r() * 0.6; return shroom(0.17, 0.075, (d) => mix('#7d5f3c', '#d8c49c', d * 1.1), cone).map((g) => at(g, x, -0.01, z, s, (r() - 0.5) * 0.4, (r() - 0.5) * 0.4)); });
+  if (id === 'rangok') solid = ring(5, 0.17, (x, z, i) => { const s = 0.75 + r() * 0.6; return [...shroom(0.15, 0.078, (d) => mix('#e8760e', '#ffc940', d ** 2), round, '#f6dc8a', '#ffe08a'), tint(new THREE.SphereGeometry(0.03, 10, 8), () => '#f4efe2')].map((g) => at(g, x, 0, z, s, (r() - 0.5) * 0.3, (r() - 0.5) * 0.3)); });
+  if (id === 'dao') solid = ring(6, 0.16, (x, z, i) => { const s = 0.6 + r() * 0.7; return shroom(0.19, 0.06, (d) => mix('#e6ffff', '#2aa6d8', d), cone, '#bfefff', '#7fe6ff').map((g) => at(g, x, 0, z, s, (r() - 0.5) * 0.5, (r() - 0.5) * 0.5)); });
+  if (id === 'lin') {
+    solid = [at(tint(new THREE.CylinderGeometry(0.13, 0.15, 0.95, 10, 4), (x, y, z) => mix('#3a2a1c', '#5d6b2c', (z + 0.1) * 4)), 0, 0.09, 0, 1, 0, Math.PI / 2 - 0.08)];
+    for (let i = 0; i < 6; i++) { const g = new THREE.SphereGeometry(0.1, 16, 8, 0, Math.PI, 0, Math.PI / 2); g.scale(1, 0.34, 1); solid.push(at(tint(g, (x, y, z) => { const d = Math.hypot(x, z) / 0.1; return d > 0.86 ? '#f2dfb4' : d > 0.68 ? '#e58a2a' : mix('#5f120b', '#c23a1a', d + 0.3 * Math.sin(d * 24)); }), lerp(-0.34, 0.34, i / 5), 0.14 + 0.05 * (i % 2), 0.08, 0.85 + r() * 0.6, -0.1)); }
+  }
+  if (id === 'kaphrao') { leaf = true; for (let i = 0; i < 7; i++) { const a = i * 2.4, o = 0.05 + 0.02 * i, top = V(Math.cos(a) * o * 2, 0.38 + r() * 0.14, Math.sin(a) * o * 2); b.tube([V(Math.cos(a) * 0.02, 0, Math.sin(a) * 0.02), top], [0.008, 0.005], { seg: 4, tile: T.PALE, tint: [0.55, 0.2, 0.4], wind: [0, 0.4] }); for (let k = 0; k < 4; k++) { const p = top.clone().multiplyScalar(0.45 + k * 0.18), q = a + k * 1.7; b.strip(p, V(Math.cos(q), 0.35, Math.sin(q)), 0.13, 0.085, T.TARO, { segs: 2, droop: 0.8, base: 0.8, tint: [0.85, 1.1, 0.7], wind: 0.5 }); } solid.push(...[0, 1, 2].map((k) => at(tint(new THREE.SphereGeometry(0.012 - k * 0.002, 6, 5), () => '#a06bb0'), top.x, top.y + 0.02 + k * 0.022, top.z))); } }
+  if (id === 'takhrai') { leaf = true; for (let i = 0; i < 26; i++) { const a = i * 2.4, e = 1.9 - (i / 26) * 1.0; b.strip(V(Math.cos(a) * 0.05, 0.02, Math.sin(a) * 0.05), V(Math.cos(a) * 0.55, e, Math.sin(a) * 0.55), 0.85 + r() * 0.35, 0.03, T.BANANA, { segs: 4, droop: 1.35, base: 0.75, tint: [1.15, 1.2, 0.75], wind: 0.9 }); } solid = ring(9, 0.08, (x, z) => at(tint(new THREE.CylinderGeometry(0.009, 0.019, 0.2, 7), (X, y) => mix('#e9dcc0', '#a9bb58', y * 5 + 0.5)), x, 0.09, z, 1, z * 2, -x * 2)); }
+  if (id === 'dala') {
+    leaf = true; for (let i = 0; i < 6; i++) { const a = i * 2.4; b.strip(V(Math.cos(a) * 0.1, 0.0, Math.sin(a) * 0.1), V(Math.cos(a) * 0.5, 1.6, Math.sin(a) * 0.5), 1.15 + r() * 0.35, 0.24, T.BANANA, { segs: 5, droop: 1.2, base: 0.6, tint: [0.8, 1, 0.7], wind: 0.8 }); }
+    solid = ring(3, 0.24, (x, z, i) => { const H = 0.55 + i * 0.1, out = [at(tint(new THREE.CylinderGeometry(0.012, 0.016, H, 7), () => '#7f9a48'), x, H / 2, z)]; for (let k = 0; k < 3; k++) for (let j = 0; j < 7; j++) { let g = new THREE.SphereGeometry(0.05, 7, 6); g.scale(0.52, 1.25 - k * 0.2, 0.2); g = tint(g, (X, y) => mix('#9c1030', k === 0 ? '#ff5a72' : '#ff93a0', y * 9 + 0.5)); const a = j * 0.898 + k * 0.45; g.applyMatrix4(new THREE.Matrix4().makeRotationX(0.45 + k * 0.5).setPosition(0, 0.045, 0.02 + k * 0.016)); g.applyMatrix4(new THREE.Matrix4().makeRotationY(a).setPosition(x, H + 0.05 - k * 0.03, z)); out.push(g); } return out; });
+  }
+  if (id === 'bua') { // origin sits at the water surface
+    solid = ring(4, 0.5, (x, z, i) => { const g = new THREE.CircleGeometry(0.2 + r() * 0.07, 20, 0.15, 5.98); g.rotateX(-Math.PI / 2); return at(tint(g, (X, y, Z) => mix('#3f7a35', '#7ba04a', Math.hypot(X, Z) * 4)), x * 1.15, 0.012 + i * 0.004, z * 1.15); });
+    for (const [x, z, H] of [[0, 0, 0.26], [0.27, -0.2, 0.18]]) { solid.push(at(tint(new THREE.CylinderGeometry(0.009, 0.009, H + 0.6, 6), () => '#7a8a4a'), x, H / 2 - 0.3, z), at(tint(new THREE.SphereGeometry(0.028, 10, 8), () => '#ffd34a'), x, H + 0.03, z)); for (let k = 0; k < 3; k++) for (let j = 0; j < 8; j++) { let g = new THREE.SphereGeometry(0.062, 7, 6); g.scale(0.34, 1.15, 0.13); g = tint(g, (X, y) => mix('#e9ebff', '#5f72dd', y * 8 + 0.5)); g.translate(0, 0.055, 0); g.applyMatrix4(new THREE.Matrix4().makeRotationX(0.25 + k * 0.42)); g.applyMatrix4(new THREE.Matrix4().makeRotationY(j * 0.785 + k * 0.39).setPosition(x, H, z)); solid.push(g); } }
+  }
+  const bush = (tile, tn, R = 0.55, H = 0.75) => { leaf = true; for (let i = 0; i < 30; i++) { const a = i * 2.4, y = lerp(0.25, H + 0.35, (i * 0.618) % 1), k = R * Math.sqrt(1 - ((y - 0.6) / 0.85) ** 2) * (0.5 + 0.5 * r()), s = 0.24 + r() * 0.1, q = new THREE.Quaternion().setFromEuler(new THREE.Euler((r() - 0.5) * 2, r() * 6, (r() - 0.5) * 1.5)), v = lerp(0.6, 1.1, y); b.card(V(Math.cos(a) * k, y, Math.sin(a) * k), V(s, 0, 0).applyQuaternion(q), V(0, s, 0).applyQuaternion(q), tile, { center: V(0, 0.25, 0), tint: tn.map((c) => c * v), wind: 0.6, puff: 0.85 }); } for (let i = 0; i < 5; i++) { const a = i * 1.3; b.tube([V(0, -0.1, 0), V(Math.cos(a) * 0.18, 0.5, Math.sin(a) * 0.18), V(Math.cos(a) * 0.4, 0.95, Math.sin(a) * 0.4)], [0.022, 0.014, 0.006], { seg: 4, wind: [0, 0.6] }); } };
+  const sphere = (n, fn) => { for (let i = 0; i < n; i++) { const a = i * 2.4, y = lerp(0.42, 1.08, (i * 0.618) % 1), k = 0.66 * Math.sqrt(1 - ((y - 0.6) / 0.9) ** 2); fn(Math.cos(a) * k, y, Math.sin(a) * k, i); } };
+  if (id === 'mao') { bush(T.LEAF_A, [0.7, 0.9, 0.62]); sphere(13, (x, y, z) => { for (let j = 0; j < 9; j++) solid.push(at(tint(new THREE.SphereGeometry(0.0155, 7, 6), () => mix(['#3a0c22', '#a01f3c', '#5c1030', '#c8503c'][j % 4], '#000', 0)), x + (r() - 0.5) * 0.035, y - j * 0.017, z + (r() - 0.5) * 0.035)); }); }
+  if (id === 'raspberry') { bush(T.LEAF_B, [0.85, 1, 0.75]); sphere(20, (x, y, z) => { for (let j = 0; j < 8; j++) { const a = j * 2.4, h = (j / 8 - 0.5) * 0.045; solid.push(at(tint(new THREE.IcosahedronGeometry(0.0145, 1), () => mix('#b3122a', '#f0445a', r())), x + Math.cos(a) * 0.018 * Math.cos(h * 24), y + h, z + Math.sin(a) * 0.018 * Math.cos(h * 24))); } }); }
+  if (id === 'pom') { bush(T.LEAF_C, [0.85, 1, 0.7]); sphere(24, (x, y, z) => { const g = new THREE.SphereGeometry(0.03, 14, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - 0.1 * Math.abs(Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 3)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * 0.8, p.getZ(i) * k); } g.computeVertexNormals(); solid.push(at(tint(g, (X, Y) => mix('#9dbb3c', '#e8eb92', Y * 20 + 0.5)), x, y, z)); }); }
+  if (id === 'thong') { bush(T.SHRUB, [0.9, 1, 0.66], 0.48, 0.62); sphere(13, (x, y, z) => { const g = new THREE.SphereGeometry(0.046, 12, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const Y = p.getY(i) / 0.046, k = 1 + 0.12 * Math.cos(Math.atan2(p.getZ(i), p.getX(i)) * 5) - (Y < -0.3 ? 0.55 * (-Y - 0.3) : 0); p.setXYZ(i, p.getX(i) * k, p.getY(i) * (Y < 0 ? 1.5 : 1), p.getZ(i) * k); } g.computeVertexNormals(); solid.push(at(tint(g, (X, Y) => mix('#ff8a12', '#ffd778', Y * 14 + 0.5)), x * 1.05, y * 0.9, z * 1.05)); }); }
+  return { solid: mergeGeometries(solid), leaf: leaf ? b.build() : null };
+}
+
+export class Gatherables {
+  constructor(world) {
+    this.world = world; this.group = new THREE.Group(); this.nodes = []; this.cells = new Map(); this.last = V(1e9); this.dirty = true;
+    const mk = (emi) => patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { diffuse: 'diffuseColor.rgb *= 0.86 + 0.28 * texture2D(uNoiseTex, vWPos.xz * 3.0 + vWPos.y * 2.0).r;', final: emi ? 'outgoingLight += diffuseColor.rgb * (1.5 + 0.5 * sin(uTime * 1.6 + vWPos.x * 2.0));' : 'outgoingLight += diffuseColor.rgb * 0.05;' });
+    const solidM = mk(false), glowM = mk(true), leafM = foliageMaterial(world.veg.atlas, [0, 0, RANGE - 22, RANGE - 4]), leafD = foliageDepth(world.veg.atlas);
+    this.kinds = ITEMS.map((it) => {
+      const g = model(it.id), m = new THREE.InstancedMesh(g.solid, it.id === 'dao' ? glowM : solidM, MAX); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.group.add(m);
+      let l = null; if (g.leaf) { l = new THREE.InstancedMesh(g.leaf, leafM, MAX); l.customDepthMaterial = leafD; l.castShadow = l.receiveShadow = true; l.frustumCulled = false; l.count = 0; this.group.add(l); }
+      return { it, geo: g, solid: m, leaf: l };
+    });
+    this.place(); this.glints();
+  }
+
+  place() {
+    const { data, landmarks } = this.world, idx = Object.fromEntries(ITEMS.map((t, i) => [t.id, i]));
+    const add = (k, x, z, y) => { const it = ITEMS[k], r = hash2(x * 10, z * 10, 77), n = { id: this.nodes.length, k, x, z, y, yaw: r * 6.28, s: 0.9 + hash2(x * 10, z * 10, 78) * 0.3, left: 0, max: it.n[0] + Math.floor(hash2(x * 10, z * 10, 79) * (it.n[1] - it.n[0] + 1)), t: 0 }; n.left = n.max; this.nodes.push(n); const c = Math.floor(x / 32) + Math.floor(z / 32) * 1000; if (!this.cells.has(c)) this.cells.set(c, []); this.cells.get(c).push(n); };
+    const pick = (r, table) => { let t = 0; for (const [, w] of table) t += w; r *= t; for (const [id, w] of table) { if ((r -= w) <= 0) return idx[id]; } return idx[table[0][0]]; };
+    const TBL = {
+      camp: [['kaphrao', 5], ['khon', 3], ['raspberry', 3]], doi: [['raspberry', 5], ['rangok', 3], ['kaphrao', 2], ['khon', 1], ['thong', 0.45]], cloud: [['dao', 2.2], ['rangok', 4], ['raspberry', 2], ['lin', 2]], tarn: [['raspberry', 3], ['rangok', 2], ['dao', 0.7], ['kaphrao', 2]],
+      valley: [['khon', 4], ['takhrai', 5], ['mao', 4], ['kaphrao', 3], ['thong', 0.5]], lake: [['mao', 3], ['takhrai', 3], ['kaphrao', 2], ['khon', 2]], jungle: [['lin', 4], ['dala', 5], ['pom', 3], ['rangok', 1.5], ['dao', 0.4], ['thong', 0.4]], darklake: [['lin', 3], ['dala', 5], ['pom', 2]],
+      ravine: [['dao', 6], ['lin', 3], ['dala', 2]], bay: [['pom', 5], ['rangok', 2], ['takhrai', 2], ['thong', 0.8], ['mao', 1]], west: [['raspberry', 4], ['rangok', 3], ['mao', 2], ['thong', 0.6]],
+    };
+    const S = 27, N = Math.floor(PLAY / S);
+    const free = (x, z) => { const p = { x, y: data.height(x, z) + 0.2, z }; this.world.veg.collide(p, 0.75); landmarks.collide(p, 0.9); return Math.hypot(p.x - x, p.z - z) < 0.01; };
+    for (let j = -N; j < N; j++) for (let i = -N; i < N; i++) {
+      for (let a = 0; a < 2; a++) {
+        const x = (i + 0.1 + 0.8 * hash2(i, j, 50 + a * 9)) * S, z = (j + 0.1 + 0.8 * hash2(i, j, 51 + a * 9)) * S, h = data.height(x, z), up = h - data.waterLevel(x, z);
+        if (up < 0.7 || data.slope(x, z) > 0.62 || landmarks.walkHeight(x, z) !== null || data.bio(x, z, 3) > 0.45) continue;
+        const near = data.bio(x, z, 3) > 0.02; if (hash2(i, j, 52 + a * 9) > (near ? 0.72 : a ? 0.08 : 0.34)) continue;
+        if (data.bio(x, z, 2) > 0.5 && up < 2) continue;
+        if (Math.hypot(x - CAMP.x, z - CAMP.z) < 13 || !free(x, z)) continue;
+        add(pick(hash2(i, j, 53 + a * 9), TBL[regionAt(x, z)]), x, z, h); break;
+      }
+    }
+    // A few guaranteed finds right by the camp so the first minutes teach the loop.
+    for (const [id, x, z] of [['khon', 5.5, 10.5], ['kaphrao', -5, 9.5], ['raspberry', 11, 11], ['rangok', -13, 6.5], ['khon', 1, 15.5]]) { const X = CAMP.x + x, Z = CAMP.z + z; if (free(X, Z)) add(idx[id], X, Z, data.height(X, Z)); }
+    // Lotus in the shallows of the still lakes.
+    for (const L of LAKES) for (let i = 0; i < (L.id === 'crystal' ? 90 : 34); i++) {
+      const a = hash2(i, L.x, 61) * 6.283; let d = 1.5;
+      for (; d > 0.3; d -= 0.006) { const x = L.x + Math.cos(a) * L.rx * d, z = L.z + Math.sin(a) * L.rz * d, q = L.level - data.height(x, z); if (q > 0.34) { if (q < 0.85 && data.bio(x, z, 3) < 0.05) add(idx.bua, x, z, L.level); break; } }
+    }
+  }
+
+  glints() {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.gA = new THREE.InstancedBufferAttribute(new Float32Array(64 * 4), 4); this.gC = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3); g.setAttribute('aP', this.gA); g.setAttribute('aC', this.gC); g.instanceCount = 0;
+    const m = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute vec4 aP; attribute vec3 aC; uniform float uTime; varying vec2 q; varying vec3 c; varying float a; void main(){ q = position.xy; float ph = fract(uTime * 0.42 + aP.w); a = pow(max(0.0, sin(ph * 3.14159)), 6.0); c = aC; vec4 v = viewMatrix * vec4(aP.xyz, 1.0); a *= smoothstep(34.0, 14.0, -v.z); float an = ph * 1.5; mat2 R = mat2(cos(an), sin(an), -sin(an), cos(an)); v.xy += R * position.xy * (0.16 + 0.006 * -v.z) * (0.6 + 0.5 * a); v.z += 0.25; gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'varying vec2 q; varying vec3 c; varying float a; void main(){ vec2 p = abs(q); float s = max(0.0, 1.0 - p.x * 9.0 * (0.25 + p.y * 2.0)) * (1.0 - p.y) + max(0.0, 1.0 - p.y * 9.0 * (0.25 + p.x * 2.0)) * (1.0 - p.x) + 0.5 * exp(-dot(q, q) * 22.0); gl_FragColor = vec4((c * 1.1 + 0.9) * s * a * 2.0, 1.0); }' });
+    this.glint = new THREE.Mesh(g, m); this.glint.frustumCulled = false; this.glint.renderOrder = 72; this.group.add(this.glint);
+  }
+
+  near(x, z, R, fn) {
+    for (let j = Math.floor((z - R) / 32); j <= Math.floor((z + R) / 32); j++) for (let i = Math.floor((x - R) / 32); i <= Math.floor((x + R) / 32); i++) for (const n of this.cells.get(i + j * 1000) || []) { const d = Math.hypot(n.x - x, n.z - z); if (d < R) fn(n, d); }
+  }
+
+  /** Best node to interact with from a position and facing. */
+  target(p, yaw) {
+    let best = null, bs = 1e9;
+    this.near(p.x, p.z, 2.1, (n, d) => { if (!n.left || Math.abs(n.y - p.y) > 1.5) return; const a = Math.cos(Math.atan2(n.x - p.x, n.z - p.z) - yaw), s = d - a * 0.5; if ((a > -0.25 || d < 1) && s < bs) { bs = s; best = n; } });
+    return best;
+  }
+  take(n) { n.left--; if (!n.left) { n.t = REGROW; this.dirty = true; this.regrow = true; } }
+
+  update(dt, focus) {
+    if (this.regrow) { let any = false; for (const n of this.nodes) if (n.t > 0) { n.t -= dt; if (n.t <= 0 && Math.hypot(n.x - focus.x, n.z - focus.z) > 25) { n.left = n.max; n.t = 0; this.dirty = true; } else { n.t = Math.max(n.t, 0.01); any = true; } } this.regrow = any; }
+    if (!this.dirty && this.last.distanceToSquared(focus) < 25) return;
+    this.dirty = false; this.last.copy(focus);
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V(), S = V(), Y = V(0, 1, 0), c = this.kinds.map(() => [0, 0]), gl = [];
+    this.near(focus.x, focus.z, RANGE, (n, d) => {
+      const k = this.kinds[n.k]; M.compose(P.set(n.x, n.y, n.z), Q.setFromAxisAngle(Y, n.yaw), S.setScalar(n.s));
+      if (n.left && c[n.k][0] < MAX) k.solid.setMatrixAt(c[n.k][0]++, M);
+      if (k.leaf && c[n.k][1] < MAX) k.leaf.setMatrixAt(c[n.k][1]++, M);
+      if (n.left && d < 40) gl.push([d, n]);
+    });
+    this.kinds.forEach((k, i) => { k.solid.count = c[i][0]; k.solid.visible = c[i][0] > 0; k.solid.instanceMatrix.needsUpdate = true; if (k.leaf) { k.leaf.count = c[i][1]; k.leaf.visible = c[i][1] > 0; k.leaf.instanceMatrix.needsUpdate = true; } });
+    gl.sort((a, b) => a[0] - b[0]); const col = new THREE.Color(); gl.length = Math.min(64, gl.length);
+    gl.forEach(([, n], i) => { this.gA.setXYZW(i, n.x, n.y + ITEMS[n.k].h + 0.22, n.z, (n.id * 0.37) % 1); col.set(ITEMS[n.k].color); this.gC.setXYZ(i, col.r, col.g, col.b); });
+    this.gA.needsUpdate = this.gC.needsUpdate = true; this.glint.geometry.instanceCount = gl.length;
+  }
+
+  /** Renders every item once into small canvases for the UI. */
+  icons(renderer, env) {
+    const S = 160, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4, colorSpace: THREE.SRGBColorSpace }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.05, 20), out = {}, px = new Uint8Array(S * S * 4);
+    const sun = new THREE.DirectionalLight(0xfff0d8, 3.4); sun.position.set(1.5, 3, 2.5); scene.add(sun, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 2.2));
+    const sm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), lm = new THREE.MeshLambertMaterial({ vertexColors: true, map: this.world.veg.atlas, alphaTest: 0.45, side: THREE.DoubleSide });
+    for (const k of this.kinds) {
+      const g = new THREE.Group(); g.add(new THREE.Mesh(k.geo.solid, sm)); if (k.geo.leaf) g.add(new THREE.Mesh(k.geo.leaf, lm)); scene.add(g);
+      const box = new THREE.Box3().setFromObject(g); if (k.it.id === 'bua') box.min.y = -0.05; const c = box.getCenter(V()), R = box.getSize(V()).length() * 0.5 * (k.it.kind === 'Berry' ? 0.42 : k.it.id === 'lin' ? 0.62 : k.it.kind === 'Herb' ? 0.66 : 0.86);
+      const d = R / Math.sin(THREE.MathUtils.degToRad(13)); cam.position.set(c.x + d * 0.25, c.y + d * (k.it.kind === 'Mushroom' ? 0.42 : 0.3), c.z + d * 0.9); cam.lookAt(c);
+      const old = renderer.getClearColor(new THREE.Color()).clone(), oa = renderer.getClearAlpha(); renderer.setClearColor(0, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); renderer.setRenderTarget(null); renderer.setClearColor(old, oa); scene.remove(g);
+      const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), im = x.createImageData(S, S); for (let y = 0; y < S; y++) for (let i = 0; i < S * 4; i++) im.data[y * S * 4 + i] = px[(S - 1 - y) * S * 4 + i]; x.putImageData(im, 0, 0); out[k.it.id] = cv.toDataURL();
+    }
+    rt.dispose(); void env; void VU; void HALF; void smooth; return out;
+  }
+}
