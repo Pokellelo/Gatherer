@@ -37,6 +37,7 @@ export class Sound {
   }
   rustle() { for (let i = 0; i < 3; i++) this.burst({ f: 2400 + Math.random() * 2400, a: 0.03, d: 0.1, g: 0.07, q: 0.8, delay: i * 0.07 + Math.random() * 0.03 }); }
   pick(rare) { const s = [523.25, 659.25, 783.99, 1046.5, 1318.5]; this.burst({ f: 900, d: 0.04, g: 0.2 }); for (let i = 0; i <= rare + 1; i++) { this.tone({ f: s[i], type: 'triangle', d: 0.4, g: 0.09, delay: 0.04 + i * 0.07, wet: 0.8 }); this.tone({ f: s[i] * 2.01, d: 0.25, g: 0.025, delay: 0.04 + i * 0.07, wet: 0.8 }); } }
+  eat() { for (let i = 0; i < 3; i++) this.burst({ f: 1500 - i * 250, a: 0.005, d: 0.07, g: 0.22, q: 1.2, delay: i * 0.13 }); this.tone({ f: 440, to: 587, type: 'triangle', d: 0.25, g: 0.06, delay: 0.4, wet: 0.4 }); }
   roll() { this.burst({ f: 500, to: 1500, a: 0.07, d: 0.22, g: 0.18, q: 0.7 }); this.burst({ f: 160, type: 'lowpass', d: 0.16, g: 0.5, delay: 0.24 }); this.burst({ f: 4200, q: 6, d: 0.1, g: 0.06, delay: 0.26 }); }
   land() { this.burst({ f: 130, type: 'lowpass', d: 0.2, g: 0.7 }); this.burst({ f: 3800, q: 5, d: 0.1, g: 0.08 }); }
   splash() { this.burst({ f: 1500, to: 350, a: 0.02, d: 0.6, g: 0.45, q: 0.5 }); }

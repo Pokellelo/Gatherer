@@ -27,7 +27,7 @@ export class Animator {
     this.q = { hips: new THREE.Quaternion() };
     this.rest = {}; for (const n in BONES) this.rest[n] = this.bones[n].position.clone();
     this.len = { th: V(...BONES.thighL.slice(1)).distanceTo(V(...BONES.shinL.slice(1))), sh: V(...BONES.shinL.slice(1)).distanceTo(V(...BONES.footL.slice(1))) };
-    this.springs = [['pony1', 'pony2', 0.5, 0.20], ['pony2', 'pony3', 0.62, 0.11], ['pony3', 'ponyE', 0.7, 0.075], ['scarf1', 'scarf2', 0.6, 0.11], ['scarf2', 'scarfE', 0.7, 0.055], ['flapF1', 'flapF2', 0.55, 0.16], ['flapF2', 'flapFE', 0.6, 0.10], ['flapB1', 'flapB2', 0.55, 0.14], ['flapB2', 'flapBE', 0.6, 0.085], ['tass', null, 0.5, 0.3]]
+    this.springs = [['pony1', 'pony2', 0.5, 0.20], ['pony2', 'pony3', 0.62, 0.11], ['pony3', 'ponyE', 0.7, 0.075], ['scarf1', 'scarf2', 0.6, 0.2], ['scarf2', 'scarfE', 0.7, 0.1], ['flapF1', 'flapF2', 0.55, 0.16], ['flapF2', 'flapFE', 0.6, 0.10], ['flapB1', 'flapB2', 0.55, 0.14], ['flapB2', 'flapBE', 0.6, 0.085], ['tass', null, 0.5, 0.3]]
       .map(([a, b, drag, stiff]) => { const r = b ? this.rest[b].clone() : V(0.05, -0.2, 0); return { a, drag, stiff, dir: r.clone().normalize(), L: r.length(), tip: null, prev: V() }; });
   }
 
@@ -67,7 +67,7 @@ export class Animator {
   roll(p, k) {
     const tuck = smooth(0.0, 0.2, k) * smooth(0.98, 0.68, k), a = TAU * smooth(0.03, 0.80, k);
     p.fill(0); set(p, BASE);
-    return set(p, { hrx: a, hy: lerp(-0.05, -0.58, tuck) + 0.14 * Math.sin(k * PI) * (1 - tuck), sx: 0.75 * tuck, cx: 0.55 * tuck, nx: 0.6 * tuck, aLx: 1.1 * tuck + 0.5 * (1 - tuck), aRx: 1.1 * tuck + 0.3 * (1 - tuck), aLz: 0.35, aRz: 0.35, eL: 1.6 * tuck + 0.3, eR: 1.6 * tuck + 0.3, fL: 0.9, fR: 0.9,
+    return set(p, { hrx: a, hy: lerp(-0.05, -0.34, tuck) + 0.14 * Math.sin(k * PI) * (1 - tuck), sx: 0.75 * tuck, cx: 0.55 * tuck, nx: 0.6 * tuck, aLx: 1.1 * tuck + 0.5 * (1 - tuck), aRx: 1.1 * tuck + 0.3 * (1 - tuck), aLz: 0.35, aRz: 0.35, eL: 1.6 * tuck + 0.3, eR: 1.6 * tuck + 0.3, fL: 0.9, fR: 0.9,
       body: smooth(0.04, 0.16, k) * smooth(0.96, 0.78, k), Lx: 0.1, Ly: lerp(ANKLE, 0.47, tuck), Lz: lerp(0.22, 0.3, tuck), Rx: -0.1, Ry: lerp(ANKLE, 0.42, tuck), Rz: lerp(-0.25, 0.26, tuck), Lp: 0.5 * tuck, Rp: 0.5 * tuck });
   }
 
@@ -249,6 +249,13 @@ export class Animator {
         const inv = pq.clone().invert(), l = s.tip.clone().sub(wp).applyQuaternion(inv), fwd = s.a[4] === 'F' ? 1 : -1;
         let push = 0; for (const n of ['L', 'R']) { const k = V(); this.bones[`shin${n}`].getWorldPosition(k); k.sub(wp).applyQuaternion(inv); push = Math.max(push, k.z * fwd * 0.4); }
         const m = s.a[5] === '1' ? push * 0.62 : push * 0.35; if (l.z * fwd < m) { l.z = m * fwd; s.tip.copy(l.applyQuaternion(pq).add(wp)); }
+      }
+      const kind = s.a[0] === 'p' ? 1 : s.a[0] === 's' ? 2 : 0;
+      if (kind) for (let i = 0; i < 2; i++) { // hair rests on the basket's load, the scarf on the chest
+        const ch = this.bones.chest, l = ch.worldToLocal(s.tip.clone());
+        if (kind === 1 && l.z < -0.08) { const f = Math.max(0.19, (this.basket?.level ?? 0) + 0.03) + 0.005; if (l.y < f) l.y = f; }
+        if (kind === 2) l.z = Math.max(l.z, 0.165);
+        s.tip.copy(ch.localToWorld(l)).sub(wp).setLength(s.L).add(wp);
       }
       s.tip.sub(wp).setLength(s.L).add(wp);
       const loc = s.tip.clone().sub(wp).applyQuaternion(pq.invert()).normalize();

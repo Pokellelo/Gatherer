@@ -1,25 +1,31 @@
 import * as THREE from 'three';
 import { createHunter } from './hunter.js';
 import { Animator } from './animator.js';
+import { Basket } from './basket.js';
 import { CAMP, PLAY } from '../world/layout.js';
 import { U } from '../render/shared.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/math.js';
 
 const WALK = 1.75, RUN = 4.7, SPRINT = 7.3, SWIM = 2.3, ROLL_T = 0.74, FLOAT = 1.28;
+const HUNGER = 100 / (14 * 60); // food lost per second at an easy pace: a full bar lasts about 14 minutes
 const STEEP = 1.12; // rise/run the hunter can no longer climb
 
 export class Player {
   constructor(world) {
     this.world = world;
     const h = createHunter(world.env);
-    this.model = h.root; this.anim = new Animator(h);
+    this.model = h.root; this.anim = new Animator(h); this.basket = this.anim.basket = new Basket(h.bones.back);
     this.pos = new THREE.Vector3(CAMP.x + 1.5, 0, CAMP.z + 7); this.yaw = 0.35; this.speed = 0; this.vy = 0; this.grounded = true; this.swimming = false;
-    this.state = 'move'; this.t = 0; this.stamina = 100; this.tired = false; this.walkMode = false; this.slide = new THREE.Vector2(); this.g = new THREE.Vector2(); this.events = [];
+    this.state = 'move'; this.t = 0; this.stamina = 100; this.food = 100; this.tired = false; this.walkMode = false; this.slide = new THREE.Vector2(); this.g = new THREE.Vector2(); this.events = [];
     this.turn = 0; this.accelF = 0; this.look = { yaw: 0, pitch: 0 }; this.depth = 0; this.warp(this.pos.x, this.pos.z, this.yaw);
   }
   warp(x, z, yaw = this.yaw) {
     this.pos.set(x, 0, z); this.pos.y = this.world.ground(x, z); this.yaw = yaw; this.speed = 0; this.vy = 0; this.grounded = true; this.swimming = false; this.state = 'move'; this.node = null; this.slide.set(0, 0); this.sync();
   }
+  /** Below half food the stamina bar itself shrinks, down to half length when starving. */
+  get maxStamina() { return 50 + Math.min(50, this.food); }
+  hunger(dt) { this.food = Math.max(0, this.food - dt * HUNGER * (this.sprinting ? 2.5 : this.swimming ? 1.6 : 1)); }
+  eat(item) { this.food = Math.min(100, this.food + item.food); }
   sync() { this.model.position.copy(this.pos); this.model.rotation.y = this.yaw; U.uPlayer.value.copy(this.pos); }
 
   startGather(node, item) {
@@ -113,7 +119,7 @@ export class Player {
 
     // Stamina
     if (sprinting && this.speed > 3 || (this.swimming && sprinting)) this.stamina -= dt * (this.swimming ? 9 : 8); else if (this.state !== 'roll') this.stamina += dt * (this.speed < 0.3 ? 30 : 19);
-    this.stamina = clamp(this.stamina, 0, 100);
+    this.stamina = clamp(this.stamina, 0, this.maxStamina);
     if (this.stamina <= 0) this.tired = true; else if (this.stamina > 32) this.tired = false;
     this.sprinting = sprinting;
 

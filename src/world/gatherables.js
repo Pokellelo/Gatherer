@@ -13,24 +13,29 @@ import { hash2, rng, lerp, smooth } from '../core/math.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const REGROW = 240, RANGE = 120, MAX = 90;
 
-function tint(g, fn) {
+export function tint(g, fn) {
   if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv');
   const p = g.attributes.position, c = new Float32Array(p.count * 3), q = new THREE.Color();
   for (let i = 0; i < p.count; i++) { const k = fn(p.getX(i), p.getY(i), p.getZ(i)); q.set(k); c.set([q.r, q.g, q.b], i * 3); }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
 }
-const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
+export const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
 const lathe = (pts, seg = 16) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
-const at = (g, x, y, z, s = 1, rx = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), V(s, s, s)));
+export const at = (g, x, y, z, s = 1, rx = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), V(s, s, s)));
 const ring = (n, r, f) => Array.from({ length: n }, (_, i) => { const a = i * 2.4 + 0.6, d = i ? r * (0.55 + 0.45 * ((i * 0.37) % 1)) : 0; return f(Math.cos(a) * d, Math.sin(a) * d, i); }).flat();
+
+/** Stem and cap of one mushroom. cap(d, y, x, z) colours the top, prof is the cap outline in radii. */
+export const shroom = (h, R, cap, prof, stem = '#e8dcc2', gill = '#d8c6a0') => [
+  tint(lathe([[R * 0.2, 0], [R * 0.16, h * 0.5], [R * 0.15, h * 0.92]], 10), (x, y) => mix('#9c8a68', stem, y / h + 0.3)),
+  tint(lathe([[R * 0.14, h * 0.86], [R * 0.96, h * 0.9], ...prof.map(([x, y]) => [x * R, h + y * R])], 20), (x, y, z) => (y < h * 0.93 && Math.hypot(x, z) < R * 0.97 ? mix(gill, '#8d7650', 0.5 + 0.5 * Math.sin(Math.atan2(z, x) * 26)) : cap(Math.hypot(x, z) / R, y, x, z)))];
+export const CAPS = { round: [[1, 0.06], [0.93, 0.27], [0.72, 0.46], [0.4, 0.58], [0, 0.62]], cone: [[1, 0.0], [0.8, 0.24], [0.5, 0.42], [0.2, 0.6], [0, 0.72]] };
+/** World-lit vertex colour material for picked things; glowing ones pulse. */
+export const itemMaterial = (glow) => patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { diffuse: 'diffuseColor.rgb *= 0.86 + 0.28 * texture2D(uNoiseTex, vWPos.xz * 3.0 + vWPos.y * 2.0).r;', final: glow ? 'outgoingLight += diffuseColor.rgb * (1.5 + 0.5 * sin(uTime * 1.6 + vWPos.x * 2.0));' : 'outgoingLight += diffuseColor.rgb * 0.05;' });
 
 /** Returns { solid, leaf, glow? } geometries for an item. */
 function model(id) {
   const r = rng(id.length * 31 + id.charCodeAt(0)), b = new Builder(); let solid = [], leaf = false;
-  const shroom = (h, R, cap, prof, stem = '#e8dcc2', gill = '#d8c6a0') => [
-    tint(lathe([[R * 0.2, 0], [R * 0.16, h * 0.5], [R * 0.15, h * 0.92]], 10), (x, y) => mix('#9c8a68', stem, y / h + 0.3)),
-    tint(lathe([[R * 0.14, h * 0.86], [R * 0.96, h * 0.9], ...prof.map(([x, y]) => [x * R, h + y * R])], 20), (x, y, z) => (y < h * 0.93 && Math.hypot(x, z) < R * 0.97 ? mix(gill, '#8d7650', 0.5 + 0.5 * Math.sin(Math.atan2(z, x) * 26)) : cap(Math.hypot(x, z) / R, y, x, z)))];
-  const round = [[1, 0.06], [0.93, 0.27], [0.72, 0.46], [0.4, 0.58], [0, 0.62]], cone = [[1, 0.0], [0.8, 0.24], [0.5, 0.42], [0.2, 0.6], [0, 0.72]], flat = [[1, 0.1], [0.8, 0.24], [0.4, 0.3], [0, 0.28]];
+  const { round, cone } = CAPS;
   if (id === 'khon') solid = ring(5, 0.17, (x, z, i) => { const s = 0.75 + r() * 0.6; return shroom(0.17, 0.075, (d) => mix('#7d5f3c', '#d8c49c', d * 1.1), cone).map((g) => at(g, x, -0.01, z, s, (r() - 0.5) * 0.4, (r() - 0.5) * 0.4)); });
   if (id === 'rangok') solid = ring(5, 0.17, (x, z, i) => { const s = 0.75 + r() * 0.6; return [...shroom(0.15, 0.078, (d) => mix('#e8760e', '#ffc940', d ** 2), round, '#f6dc8a', '#ffe08a'), tint(new THREE.SphereGeometry(0.03, 10, 8), () => '#f4efe2')].map((g) => at(g, x, 0, z, s, (r() - 0.5) * 0.3, (r() - 0.5) * 0.3)); });
   if (id === 'dao') solid = ring(6, 0.16, (x, z, i) => { const s = 0.6 + r() * 0.7; return shroom(0.19, 0.06, (d) => mix('#e6ffff', '#2aa6d8', d), cone, '#bfefff', '#7fe6ff').map((g) => at(g, x, 0, z, s, (r() - 0.5) * 0.5, (r() - 0.5) * 0.5)); });
@@ -60,8 +65,7 @@ function model(id) {
 export class Gatherables {
   constructor(world) {
     this.world = world; this.group = new THREE.Group(); this.nodes = []; this.cells = new Map(); this.last = V(1e9); this.dirty = true;
-    const mk = (emi) => patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { diffuse: 'diffuseColor.rgb *= 0.86 + 0.28 * texture2D(uNoiseTex, vWPos.xz * 3.0 + vWPos.y * 2.0).r;', final: emi ? 'outgoingLight += diffuseColor.rgb * (1.5 + 0.5 * sin(uTime * 1.6 + vWPos.x * 2.0));' : 'outgoingLight += diffuseColor.rgb * 0.05;' });
-    const solidM = mk(false), glowM = mk(true), leafM = foliageMaterial(world.veg.atlas, [0, 0, RANGE - 22, RANGE - 4]), leafD = foliageDepth(world.veg.atlas);
+    const solidM = itemMaterial(false), glowM = itemMaterial(true), leafM = foliageMaterial(world.veg.atlas, [0, 0, RANGE - 22, RANGE - 4]), leafD = foliageDepth(world.veg.atlas);
     this.kinds = ITEMS.map((it) => {
       const g = model(it.id), m = new THREE.InstancedMesh(g.solid, it.id === 'dao' ? glowM : solidM, MAX); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.group.add(m);
       let l = null; if (g.leaf) { l = new THREE.InstancedMesh(g.leaf, leafM, MAX); l.customDepthMaterial = leafD; l.castShadow = l.receiveShadow = true; l.frustumCulled = false; l.count = 0; this.group.add(l); }

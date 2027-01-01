@@ -42,13 +42,13 @@ async function boot() {
   const world = new World();
   await world.load(renderer, scene, q, (p, t) => { bar.style.transform = `scaleX(${p})`; msg.textContent = t; });
   const gather = new Gatherables(world); scene.add(gather.group); world.noReflect = [gather.group];
-  const player = new Player(world); scene.add(player.model);
+  const player = new Player(world); scene.add(player.model); player.basket.fill(inv); player.food = clamp(save.food ?? 100, 0, 100);
   const input = new Input(canvas), hud = new Hud(input), sound = new Sound(), cam = new FollowCamera(camera, world), post = new Post(renderer, scene, camera, q.msaa);
   hud.icons = gather.icons(renderer); hud.buildMap(world.data, world.data.gen.trailPts); input.onDevice = () => hud.device();
   const apply = () => { input.sens = opt.sens; input.invert = opt.invert; cam.follow = opt.follow; sound.setVolume(opt.volume); hud.show('hints', opt.hints); };
   apply();
   if (save.pos && Math.abs(save.pos[0]) < PLAY && Math.abs(save.pos[1]) < PLAY) player.warp(...save.pos);
-  const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify({ opt, inv, seen: [...seen], pos: mode === 'title' && !save.pos ? undefined : [player.pos.x, player.pos.z, player.yaw] })); } catch { /* storage blocked */ } };
+  const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify({ opt, inv, food: player.food, seen: [...seen], pos: mode === 'title' && !save.pos ? undefined : [player.pos.x, player.pos.z, player.yaw] })); } catch { /* storage blocked */ } };
 
   // --- resolution: start at the preset and ease down only if the GPU struggles
   let pr = Math.min(devicePixelRatio, q.pr), scale = 1, slow = 0, fast = 0;
@@ -56,7 +56,7 @@ async function boot() {
   addEventListener('resize', resize); resize();
 
   // --- menus
-  let mode = 'title', menu = null, sel = 0, region = null, edgeT = 0, auto = 0, expo = 1;
+  let mode = 'title', menu = null, sel = 0, region = null, edgeT = 0, auto = 0, expo = 1, warned = 0;
   const steps = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length];
   const rows = [
     { label: 'Resume', go: () => close() },
@@ -70,7 +70,12 @@ async function boot() {
     { label: 'Fullscreen', value: () => (document.fullscreenElement ? 'On' : 'Off'), adj: () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.then?.(draw, () => {}); } },
   ];
   const act = (i, click) => { sel = i; const r = rows[i]; if (r.go) r.go(); else { r.adj(1); apply(); draw(); } sound.ui(true); void click; };
-  const draw = () => { if (menu === 'pause') hud.drawPause(rows, sel, act); if (menu === 'pouch') hud.drawPouch(inv, sel, (i) => { sel = i; draw(); }); if (menu === 'map') hud.drawMap(player.pos, player.yaw, seen); };
+  const eat = () => {
+    const it = ITEMS[sel]; if (!inv[it.id]) return;
+    if (player.food > 99) { hud.toast('You are full.'); sound.ui(false); return; }
+    inv[it.id]--; player.eat(it); player.basket.remove(it.id, inv[it.id]); sound.eat(); draw(); persist();
+  };
+  const draw = () => { if (menu === 'pause') hud.drawPause(rows, sel, act); if (menu === 'pouch') hud.drawPouch(inv, sel, player.food, (i) => { sel = i; draw(); }, eat); if (menu === 'map') hud.drawMap(player.pos, player.yaw, seen); };
   const open = (m) => { if (menu) hud.show(menu, false); menu = m; sel = 0; input.menu = true; hud.show(m, true); draw(); if (document.pointerLockElement) document.exitPointerLock(); sound.ui(true); persist(); };
   const close = () => { if (!menu) return; hud.show(menu, false); menu = null; input.menu = false; sound.ui(false); if (input.device === 'kb') input.lock(); persist(); };
   hud.onDevice = () => draw();
@@ -92,7 +97,7 @@ async function boot() {
       const n = player.node, it = ITEMS[n.k], k = player.t / it.time, whole = Math.floor(k);
       if (whole > picked) {
         picked = whole;
-        if (whole > 0) { const qty = Math.random() < 0.18 ? 2 : 1, first = !inv[it.id]; inv[it.id] = (inv[it.id] || 0) + qty; hud.got(it, qty, inv[it.id], first); sound.pick(it.rare); input.rumble(0.25, 0.5, 90); gather.take(n); }
+        if (whole > 0) { const qty = Math.random() < 0.18 ? 2 : 1, first = !(it.id in inv); inv[it.id] = (inv[it.id] || 0) + qty; for (let i = 0; i < qty; i++) player.basket.add(it.id); hud.got(it, qty, inv[it.id], first); sound.pick(it.rare); input.rumble(0.25, 0.5, 90); gather.take(n); }
         if (!n.left) { player.cancelGather(); hud.setRing(null); return; }
         sound.rustle();
       }
@@ -117,25 +122,26 @@ async function boot() {
         else {
           const grid = menu === 'pouch', n = grid ? ITEMS.length : rows.length, dx = (input.hit('right') ? 1 : 0) - (input.hit('left') ? 1 : 0), dy = (input.hit('down') ? 1 : 0) - (input.hit('up') ? 1 : 0);
           if (menu !== 'map' && (dx || dy)) { if (grid) sel = (sel + dx + dy * 4 + n) % n; else if (dy) sel = (sel + dy + n) % n; else if (rows[sel].adj) { rows[sel].adj(dx); apply(); } draw(); sound.ui(false); }
-          if (input.hit('confirm') && menu === 'pause') act(sel);
+          if (input.hit('confirm')) { if (menu === 'pause') act(sel); else if (grid) eat(); }
         }
       } else {
         for (const m of ['pause', 'pouch', 'map']) if (input.hit(m)) { open(m); break; }
         if (input.hit('hints')) { opt.hints = !opt.hints; apply(); }
       }
       if (!menu) {
-        player.update(dt, input, cam.yaw); cam.update(dt, input, player); gathering();
+        player.update(dt, input, cam.yaw); player.hunger(dt); cam.update(dt, input, player); gathering();
         const p = player.pos, hard = smooth(2, 7, player.speed);
         for (const e of player.events) { if (e === 'step') sound.step(surface(), hard); else if (e === 'roll') sound.roll(); else if (e === 'land') { sound.land(); input.rumble(0.6, 0.3, 130); } else if (e === 'splash') sound.splash(); else if (e === 'edge' && auto > edgeT) { edgeT = auto + 5; hud.toast('The map ends here. Turn back.'); } }
         player.events.length = 0;
         const r = regionAt(p.x, p.z); if (r !== region) { region = r; const first = !seen.has(r); seen.add(r); hud.region(r, first || auto > (hud.rt || 0)); if (first) sound.region(); hud.rt = auto + 25; }
-        hud.stamina(player.stamina, player.tired);
+        hud.vitals(player);
+        const hungry = player.food < 5 ? 2 : player.food < 30 ? 1 : 0; if (hungry > warned) hud.toast(hungry > 1 ? 'You are starving. Eat something from your pouch.' : 'Getting hungry. Open your pouch to eat.'); warned = hungry;
         const nodes = []; gather.near(p.x, p.z, 92, (n) => n.left && nodes.push(n)); hud.minimap(p, player.yaw, cam.yaw, nodes);
         const near = world.data.waterLevel(p.x, p.z) + 7 - p.y, f = world.data.bio(p.x, p.z, 0);
         sound.ambient(dt, { high: (p.y - 20) / 180, forest: f, jungle: r === 'jungle' || r === 'darklake' || r === 'ravine' ? 1 : 0, water: clamp(near / 7, 0, 1) * (p.z > 850 || r.includes('lake') || r === 'tarn' ? 1 : 0.15) });
       }
     }
-    gather.update(dt, player.pos);
+    gather.update(dt, player.pos); player.basket.update(dt);
     input.flush();
   };
 

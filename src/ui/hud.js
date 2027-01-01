@@ -11,7 +11,7 @@ export class Hud {
     const ui = (this.ui = document.createElement('div')); ui.id = 'ui';
     ui.innerHTML = `
       <div id="hud" class="hide">
-        <div id="vitals"><div class="nm">Stamina</div><div class="bar"><i></i></div></div>
+        <div id="vitals"><div class="nm">Stamina</div><div class="bar"><i></i><s></s></div><div class="nm">Food</div><div class="bar food"><i></i></div></div>
         <div id="mini"><canvas width="380" height="380"></canvas><div class="rg"></div></div>
         <div id="prompt" class="hide"></div>
         <div id="ring" class="hide"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="30"/><circle cx="37" cy="37" r="30"/></svg><img alt=""></div>
@@ -22,7 +22,7 @@ export class Hud {
       <div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><canvas width="1400" height="1400"></canvas><div class="ft"></div></div></div>`;
     document.body.append(ui);
     this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map'].map((k) => [k, $('#' + k, ui)]));
-    this.bar = $('#vitals .bar', ui); this.fill = $('i', this.bar); this.arc = $('#ring circle + circle', ui); this.mctx = $('#mini canvas', ui).getContext('2d'); this.rg = $('.rg', ui);
+    this.bar = $('#vitals .bar', ui); this.fill = $('i', this.bar); this.cap = $('s', this.bar); this.foodBar = $('#vitals .food', ui); this.foodFill = $('i', this.foodBar); this.arc = $('#ring circle + circle', ui); this.mctx = $('#mini canvas', ui).getContext('2d'); this.rg = $('.rg', ui);
     this.show = (k, on) => this.el[k].classList.toggle('hide', !on);
     this.device();
   }
@@ -76,7 +76,10 @@ export class Hud {
     $('#map .ft', this.ui).innerHTML = `<span>${this.key('back')} Close</span><span>${seen.size} of ${Object.keys(REGIONS).length} places discovered</span>`;
   }
 
-  stamina(v, tired) { this.fill.style.transform = `scaleX(${v / 100})`; this.bar.classList.toggle('low', tired); }
+  vitals({ stamina, maxStamina, tired, food }) {
+    this.fill.style.transform = `scaleX(${stamina / 100})`; this.bar.classList.toggle('low', tired); this.cap.style.width = `${100 - maxStamina}%`;
+    this.foodFill.style.transform = `scaleX(${food / 100})`; this.foodBar.classList.toggle('low', food < 15);
+  }
   setPrompt(node, item, pos) {
     this.show('prompt', !!node); if (!node) { this.promptKey = null; return; }
     const k = node.id + '|' + this.input.device + '|' + node.left; if (k !== this.promptKey) { this.promptKey = k; this.el.prompt.innerHTML = `${this.key('gather')}<span>${item.name}</span><small>${item.kind}</small>`; }
@@ -90,12 +93,12 @@ export class Hud {
   region(k, first) { this.rg.textContent = REGIONS[k][0]; if (!first) return; $('h2', this.el.place).textContent = REGIONS[k][0]; $('p', this.el.place).textContent = REGIONS[k][1]; this.show('place', true); clearTimeout(this.pt); this.pt = setTimeout(() => this.show('place', false), 3600); }
   toast(t) { this.el.toast.textContent = t; this.show('toast', true); clearTimeout(this.tt); this.tt = setTimeout(() => this.show('toast', false), 2300); }
 
-  drawPouch(inv, sel, pick) {
-    const it = ITEMS[sel], have = inv[it.id], tot = Object.values(inv).reduce((a, b) => a + b, 0), root = $('#pouch .sheet', this.ui);
-    root.innerHTML = `<h2>Pouch</h2><div id="grid">${ITEMS.map((i, k) => `<div class="slot on ${inv[i.id] ? '' : 'no'} ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt="">${inv[i.id] ? `<i>${inv[i.id]}</i>` : ''}</div>`).join('')}</div>
-      <div id="info"><img src="${this.icons[it.id]}" alt="" style="${have ? '' : 'filter:brightness(0) opacity(.45)'}"><h3>${have ? it.name : 'Not found yet'}</h3>${have ? `<div class="th">${it.thai}</div><p>${it.desc}</p>` : '<p>Keep exploring. Something is growing out there that you have not picked.</p>'}<dl><dt>Kind</dt><dd>${it.kind}</dd><dt>Found</dt><dd>${it.where}</dd><dt>Rarity</dt><dd>${['', 'Common', 'Uncommon', 'Rare'][it.rare]}</dd><dt>Carried</dt><dd>${have || 0}</dd></dl></div>
+  drawPouch(inv, sel, food, pick, eat) {
+    const it = ITEMS[sel], have = it.id in inv, n = inv[it.id] || 0, tot = Object.values(inv).reduce((a, b) => a + b, 0), root = $('#pouch .sheet', this.ui);
+    root.innerHTML = `<h2>Pouch</h2><div id="meal"><span>Food</span><div class="bar food ${food < 15 ? 'low' : ''}"><i style="transform:scaleX(${food / 100})"></i>${n && food <= 99 ? `<u style="left:${food}%;width:${Math.min(100 - food, it.food)}%"></u>` : ''}</div></div><div id="grid">${ITEMS.map((i, k) => `<div class="slot on ${i.id in inv ? (inv[i.id] ? '' : 'out') : 'no'} ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt="">${inv[i.id] ? `<i>${inv[i.id]}</i>` : ''}</div>`).join('')}</div>
+      <div id="info"><img src="${this.icons[it.id]}" alt="" style="${have ? '' : 'filter:brightness(0) opacity(.45)'}"><h3>${have ? it.name : 'Not found yet'}</h3>${have ? `<div class="th">${it.thai}</div><p>${it.desc}</p>` : '<p>Keep exploring. Something is growing out there that you have not picked.</p>'}<dl><dt>Kind</dt><dd>${it.kind}</dd><dt>Found</dt><dd>${it.where}</dd><dt>Rarity</dt><dd>${['', 'Common', 'Uncommon', 'Rare'][it.rare]}</dd><dt>Carried</dt><dd>${n}</dd>${have ? `<dt>Food</dt><dd>+${it.food}</dd>` : ''}</dl>${n ? `<button class="eat on" ${food > 99 ? 'disabled' : ''}>${food > 99 ? 'You are full' : `${this.key('confirm')} Eat one`}</button>` : ''}</div>
       <div class="ft"><span>${this.key('back')} Close</span><span>${Object.keys(inv).filter((k) => ITEM[k]).length} of ${ITEMS.length} species, ${tot} carried</span></div>`;
-    root.querySelectorAll('.slot').forEach((e) => (e.onclick = () => pick(+e.dataset.i)));
+    root.querySelectorAll('.slot').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); const btn = $('.eat', root); if (btn) btn.onclick = eat;
   }
   drawPause(rows, sel, pick) {
     const root = $('#pause .sheet', this.ui), G = (a) => this.key(a), d = this.input.device, other = (a) => { const s = this.input.device; this.input.device = 'kb'; const k = this.key(a); this.input.device = d === 'kb' ? 'xbox' : d; const p = this.key(a); this.input.device = s; return [k, p]; };
