@@ -5,7 +5,7 @@ import { hash2 } from '../core/math.js';
 /** Keys match the town's spots; the number is the stall's `goods` in the village plan. deals: its own trade, paid better and kept in stock. */
 export const STALLS = {
   stall0: { name: 'Mushroom stall', deals: (i) => i.kind === 'Mushroom' && i.rare < 3, trade: 'mushrooms' },
-  stall1: { name: 'Potter', deals: (i) => i.rare === 3 || i.kind === 'Shell', trade: 'shells and rare curiosities' },
+  stall1: { name: 'Potter', deals: (i) => i.rare === 3 || i.kind === 'Shell' || i.kind === 'Insect', trade: 'shells and rare curiosities' },
   stall2: { name: 'Herb stall', deals: (i) => i.kind === 'Herb' || i.kind === 'Flower', trade: 'herbs and flowers' },
   stall3: { name: 'Weaver', deals: (i) => i.kind === 'Vine', trade: 'vines' },
   stall4: { name: 'Fruit stall', deals: (i) => (i.kind === 'Berry' || i.kind === 'Fruit') && i.rare < 3, trade: 'berries and fruit' },
@@ -22,9 +22,11 @@ export class Market {
   demand() { const pick = (l, k) => l[Math.floor(hash2(this.round, k, 91) * l.length)].id; this.wanted = [pick(ITEMS.filter((i) => i.rare === 1), 1), pick(ITEMS.filter((i) => i.rare > 1), 2)]; }
   /** Returns true when fresh goods have come in. */
   update(dt) { this.t += dt; if (this.t < ROUND) return false; this.t = 0; this.round++; this.bought = {}; this.demand(); return true; }
+  /** night: set while the lanterns of the night market are lit; every stall then pays the better price for anything. */
+  night = false;
   get minutes() { return Math.max(1, Math.ceil((ROUND - this.t) / 60)); }
 
-  pays(stall, item) { return Math.round(item.price * (STALLS[stall].deals(item) ? OWN : 1) * (this.wanted.includes(item.id) ? WANTED : 1)); }
+  pays(stall, item) { return Math.round(item.price * (this.night || STALLS[stall].deals(item) ? OWN : 1) * (this.wanted.includes(item.id) ? WANTED : 1)); }
   charges(item) { return item.price * CHARGE; }
   stock(stall, item) {
     if (!STALLS[stall].deals(item)) return 0; const [lo, hi] = [[], [6, 10], [2, 4], [0, 1]][item.rare];

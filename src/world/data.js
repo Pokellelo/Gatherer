@@ -99,6 +99,8 @@ export class WorldData {
     const i = clamp(Math.round((x + HALF) / CELL), 0, RES - 1), j = clamp(Math.round((z + HALF) / CELL), 0, RES - 1);
     return this.biome[(j * RES + i) * 4 + channel] / 255;
   }
+  /** 1 if light from direction d reaches (x, y, z) past the mountains, else 0. */
+  lit(x, y, z, d) { const l = Math.hypot(d.x, d.z), sx = d.x / l, sz = d.z / l, m = d.y / l; for (let t = 6, st = 5; t < 2600 && y + t * m < 430; t += st, st *= 1.1) if (this.height(x + sx * t, z + sz * t) > y + t * m) return 0; return 1; }
   waterLevel(x, z) {
     for (const L of LAKES) {
       if (L.level > 0 && ((x - L.x) / L.rx) ** 2 + ((z - L.z) / L.rz) ** 2 < 1.69) return L.level;

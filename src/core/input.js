@@ -2,18 +2,18 @@
 import { clamp } from './math.js';
 
 const KEYS = {
-  KeyE: 'gather', KeyF: 'gather', Space: 'dodge', KeyQ: 'recenter', KeyR: 'recenter', KeyX: 'walk', KeyZ: 'crawl', Tab: 'pouch', KeyI: 'pouch', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'hints', KeyG: 'ride', KeyV: 'pet', KeyB: 'craft', KeyN: 'order', Digit1: 'order1', Digit2: 'order2', Digit3: 'order3', Digit4: 'order4',
+  KeyE: 'gather', KeyF: 'gather', Space: 'dodge', KeyQ: 'recenter', KeyR: 'recenter', KeyX: 'walk', KeyZ: 'crawl', Tab: 'pouch', KeyI: 'pouch', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'hints', KeyG: 'ride', KeyV: 'pet', KeyB: 'craft', KeyN: 'order', KeyL: 'lamp', Digit1: 'order1', Digit2: 'order2', Digit3: 'order3', Digit4: 'order4',
   Enter: 'confirm', Backspace: 'back', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
 };
 const MENU_KEYS = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'confirm', KeyE: 'confirm', KeyC: 'take', KeyF: 'feed', KeyQ: 'prev', KeyR: 'next' };
 // Standard mapping indices. 0 A/Cross, 1 B/Circle, 2 X/Square, 3 Y/Triangle
-const PAD = { 0: ['dodge', 'confirm'], 1: ['gather', 'back'], 2: ['take'], 3: ['pouch', 'feed'], 4: ['recenter', 'prev'], 5: ['next'], 8: ['map'], 9: ['pause'], 11: ['zoom'], 12: ['up'], 13: ['down'], 14: ['left'], 15: ['right'] };
+const PAD = { 0: ['dodge', 'confirm'], 1: ['gather', 'back'], 2: ['take'], 3: ['pouch', 'feed'], 4: ['recenter', 'prev'], 5: ['next'], 8: ['map'], 9: ['pause'], 10: ['lamp'], 11: ['zoom'], 12: ['up'], 13: ['down'], 14: ['left'], 15: ['right'] };
 const PAD_PLAY = { 12: 'ride', 13: 'order', 14: 'craft', 15: 'pet' }; // the d-pad steers menus, so these only count outside them
 
 const GLYPH = {
-  kb: { gather: 'E', dodge: 'Space', sprint: 'Shift', recenter: 'Q', pouch: 'Tab', map: 'M', pause: 'Esc', move: 'WASD', look: 'Mouse', zoom: 'Wheel', walk: 'X', sneak: 'C', crawl: 'Z', confirm: 'Enter', back: 'Esc', hints: 'H', ride: 'G', pet: 'V', order: 'N', order1: '1', order2: '2', order3: '3', order4: '4', craft: 'B', aim: 'T', take: 'C', feed: 'F', prev: 'Q', next: 'R' },
-  xbox: { gather: 'B', dodge: 'A', sprint: 'RB', recenter: 'LB', pouch: 'Y', map: 'View', pause: 'Menu', move: 'L', look: 'R', zoom: 'R3', walk: '', sneak: 'X', crawl: 'X', confirm: 'A', back: 'B', hints: '', ride: '▲', order: '▼', order1: '▲', order2: '▼', order3: '▶', order4: '◀', pet: '▶', craft: '◀', aim: 'LT', take: 'X', feed: 'Y', prev: 'LB', next: 'RB' },
-  ps: { gather: '○', dodge: '✕', sprint: 'R1', recenter: 'L1', pouch: '△', map: 'Create', pause: 'Options', move: 'L', look: 'R', zoom: 'R3', walk: '', sneak: '□', crawl: '□', confirm: '✕', back: '○', hints: '', ride: '▲', order: '▼', order1: '▲', order2: '▼', order3: '▶', order4: '◀', pet: '▶', craft: '◀', aim: 'L2', take: '□', feed: '△', prev: 'L1', next: 'R1' },
+  kb: { gather: 'E', dodge: 'Space', sprint: 'Shift', recenter: 'Q', pouch: 'Tab', map: 'M', pause: 'Esc', move: 'WASD', look: 'Mouse', zoom: 'Wheel', walk: 'X', sneak: 'C', crawl: 'Z', confirm: 'Enter', back: 'Esc', hints: 'H', ride: 'G', pet: 'V', order: 'N', order1: '1', order2: '2', order3: '3', order4: '4', craft: 'B', aim: 'T', lamp: 'L', take: 'C', feed: 'F', prev: 'Q', next: 'R' },
+  xbox: { gather: 'B', dodge: 'A', sprint: 'RB', recenter: 'LB', pouch: 'Y', map: 'View', pause: 'Menu', move: 'L', look: 'R', zoom: 'R3', walk: '', sneak: 'X', crawl: 'X', confirm: 'A', back: 'B', hints: '', ride: '▲', order: '▼', order1: '▲', order2: '▼', order3: '▶', order4: '◀', pet: '▶', craft: '◀', aim: 'LT', lamp: 'L3', take: 'X', feed: 'Y', prev: 'LB', next: 'RB' },
+  ps: { gather: '○', dodge: '✕', sprint: 'R1', recenter: 'L1', pouch: '△', map: 'Create', pause: 'Options', move: 'L', look: 'R', zoom: 'R3', walk: '', sneak: '□', crawl: '□', confirm: '✕', back: '○', hints: '', ride: '▲', order: '▼', order1: '▲', order2: '▼', order3: '▶', order4: '◀', pet: '▶', craft: '◀', aim: 'L2', lamp: 'L3', take: '□', feed: '△', prev: 'L1', next: 'R1' },
 };
 
 export class Input {
@@ -70,7 +70,7 @@ export class Input {
       if (lx || ly) { mx = lx; my = -ly; }
       if (rx || ry) { const c = (v) => Math.sign(v) * Math.abs(v) ** 1.6; this.look.x += c(rx) * 3.0 * dt * this.sens; this.look.y += c(ry) * 1.9 * dt * this.sens; this.padLook = true; }
       if (!this.menu && btn[6]) this.aim = true; if (btn[2]) low = 1;
-      this.sprint ||= btn[5] || btn[7] || btn[10];
+      this.sprint ||= btn[5] || btn[7];
       btn.forEach((b, i) => { if (b && !this.padPrev[i]) { this.any = true; for (const a of PAD[i] || []) this.pressed.add(a); if (!this.menu && PAD_PLAY[i]) this.pressed.add(PAD_PLAY[i]); } });
       this.padPrev = btn;
       // Left stick drives menus too, with auto-repeat.

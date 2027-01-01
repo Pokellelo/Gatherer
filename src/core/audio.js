@@ -43,6 +43,8 @@ export class Sound {
   paw(hard) { this.burst({ f: 95 + Math.random() * 30, type: 'lowpass', d: 0.1, g: 0.3 + 0.35 * hard }); this.burst({ f: 1500 + Math.random() * 500, d: 0.05, g: 0.05 + 0.05 * hard, delay: 0.01 }); }
   tack() { this.burst({ f: 700, to: 1300, a: 0.03, d: 0.16, g: 0.16, q: 1.4 }); this.burst({ f: 3600, q: 7, d: 0.09, g: 0.06, delay: 0.16 }); }
   snort() { for (let i = 0; i < 2; i++) this.burst({ f: 520 - i * 120, to: 260, a: 0.02, d: 0.13, g: 0.26, q: 2.2, delay: i * 0.17 }); }
+  /** A frightened squeal. k: loudness by distance. */
+  yelp(k = 1) { if (k < 0.03) return; for (const [f, to, delay, d, g] of [[560, 980, 0, 0.1, 0.07], [980, 430, 0.1, 0.32, 0.08]]) { this.tone({ f, to, type: 'sawtooth', a: 0.015, d, g: g * k, delay, wet: 0.7 }); this.tone({ f: f * 1.5, to: to * 1.5, type: 'triangle', a: 0.015, d, g: g * 1.2 * k, delay, wet: 0.7 }); } }
   hurt(hard) { this.burst({ f: 190, type: 'lowpass', d: 0.16, g: 0.5 + 0.3 * hard }); this.burst({ f: 900, to: 300, a: 0.01, d: 0.14, g: 0.2 }); this.tone({ f: 190, to: 110, type: 'sawtooth', a: 0.01, d: 0.16, g: 0.05, wet: 0.2 }); }
   eat() { for (let i = 0; i < 3; i++) this.burst({ f: 1500 - i * 250, a: 0.005, d: 0.07, g: 0.22, q: 1.2, delay: i * 0.13 }); this.tone({ f: 440, to: 587, type: 'triangle', d: 0.25, g: 0.06, delay: 0.4, wet: 0.4 }); }
   // --- crafting: every right key climbs the scale
@@ -91,13 +93,23 @@ export class Sound {
   }
   /** A temple wind bell, now and then. */
   chime() { const f = [1046.5, 1174.7, 1396.9, 1568, 1760], g = 0.008 + Math.random() * 0.008, pan = Math.random() * 1.4 - 0.7; for (let i = 0, d = 0; i < 2 + Math.random() * 4; i++, d += 0.12 + Math.random() * 0.4) { const h = f[Math.floor(Math.random() * 5)]; this.tone({ f: h, d: 1.9, g, delay: d, wet: 1, pan }); this.tone({ f: h * 2.76, d: 0.7, g: g * 0.35, delay: d, wet: 1, pan }); } }
-  /** e: { town, high, forest, jungle, water } each 0..1 */
+  /** Flint and wick, or a breath that puts it out. */
+  lamp(on) { if (!on) { this.burst({ f: 1600, to: 400, a: 0.05, d: 0.2, g: 0.12, q: 0.6 }); return; } for (let i = 0; i < 2; i++) this.burst({ f: 3800, q: 3, d: 0.04, g: 0.16, delay: i * 0.13 }); this.burst({ f: 700, to: 1700, a: 0.05, d: 0.25, g: 0.14, q: 0.8, delay: 0.27 }); }
+  /** The temple gong at sunrise and sunset. k: loudness by distance. */
+  gong(k) { if (k < 0.03) return; for (const [f, g, d] of [[98, 0.24, 5], [147.3, 0.11, 4], [196.8, 0.09, 3.4], [262, 0.05, 2.6], [331, 0.035, 2], [523, 0.015, 1.2]]) this.tone({ f, a: 0.012, d, g: g * k, wet: 1 }); this.burst({ f: 320, to: 160, d: 0.3, g: 0.25 * k }); }
+  rooster(k) { if (k < 0.03) return; for (const [t, f, to, d] of [[0, 520, 640, 0.16], [0.24, 640, 820, 0.2], [0.5, 900, 980, 0.4], [0.95, 860, 520, 0.7]]) { this.tone({ f, to, type: 'sawtooth', a: 0.03, d, g: 0.03 * k, delay: t, wet: 1 }); this.tone({ f: f * 2, to: to * 2, type: 'triangle', a: 0.03, d, g: 0.02 * k, delay: t, wet: 1 }); } }
+  cricket() { const f = 4100 + Math.random() * 900, pan = Math.random() * 1.8 - 0.9, g = 0.004 + Math.random() * 0.007; for (let i = 0; i < 3 + Math.random() * 3; i++) this.tone({ f, a: 0.006, d: 0.028, g, delay: i * 0.055, pan, wet: 0.3 }); }
+  frog() { const f = 150 + Math.random() * 130, pan = Math.random() * 1.6 - 0.8, n = 4 + Math.random() * 6, g = 0.012 + Math.random() * 0.02; for (let i = 0; i < n; i++) this.tone({ f: f * (1 + i * 0.012), to: f * 1.25, type: 'sawtooth', a: 0.008, d: 0.032, g, delay: i * 0.05, pan, wet: 0.5 }); }
+  owl() { const pan = Math.random() * 1.6 - 0.8, g = 0.03 + Math.random() * 0.03; for (const [t, f, d] of [[0, 330, 0.35], [0.62, 330, 0.14], [0.84, 318, 0.6]]) this.tone({ f, to: f * 0.93, a: 0.06, d, g, delay: t, pan, wet: 1 }); }
+  /** e: { town, high, forest, jungle, water, dark } each 0..1, chorus: the birds are greeting the sun */
   ambient(dt, e) {
     if (!this.ctx) return; const t = this.ctx.currentTime, gust = 0.6 + 0.4 * Math.sin(t * 0.37) * Math.sin(t * 0.11 + 1);
     this.wind.g.gain.setTargetAtTime((0.03 + 0.10 * clamp01(e.high)) * gust, t, 0.5); this.wind.f.frequency.setTargetAtTime(260 + 380 * gust * (0.5 + e.high), t, 0.6);
     this.water.g.gain.setTargetAtTime(0.085 * e.water * (0.7 + 0.3 * Math.sin(t * 0.9)), t, 0.4);
-    const c = 0.02 * e.forest + 0.035 * e.jungle; this.cic.g.gain.setTargetAtTime(c, t, 1.5); this.cicL.gain.setTargetAtTime(c * 0.8, t, 1.5);
+    const dark = e.dark || 0, c = (0.02 * e.forest + 0.035 * e.jungle) * lerp(1, 0.3, dark); this.cic.g.gain.setTargetAtTime(c, t, 1.5); this.cicL.gain.setTargetAtTime(c * 0.8, t, 1.5);
     if (e.town && (this.bell = (this.bell ?? 2) - dt) < 0) { this.chime(); this.bell = 4 + Math.random() * 9; }
-    if ((this.next -= dt) < 0) { this.bird(); this.next = lerp(5, 1.2, clamp01(e.forest + e.jungle * 0.5)) * (0.4 + Math.random() * 1.4); }
+    if ((this.next -= dt) < 0) { if (Math.random() > dark * 1.4) this.bird(); this.next = lerp(5, 1.2, clamp01(e.forest + e.jungle * 0.5)) * (0.4 + Math.random() * 1.4) * (e.chorus ? 0.35 : 1); }
+    if (dark < 0.3) return; if ((this.cri = (this.cri ?? 1) - dt) < 0) { this.cricket(); this.cri = (0.14 + Math.random() * 0.4) / dark; }
+    if ((this.croak = (this.croak ?? 2) - dt) < 0) { if (e.water > 0.08) this.frog(); this.croak = (0.5 + Math.random() * 2.8) / Math.max(0.25, e.water); } if ((this.hoot = (this.hoot ?? 9) - dt) < 0) { if (e.forest > 0.2) this.owl(); this.hoot = 15 + Math.random() * 34; }
   }
 }

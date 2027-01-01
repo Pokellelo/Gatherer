@@ -22,13 +22,15 @@ import { Baits } from './craft/throwing.js';
 import { baitGeometry } from './craft/bait.js';
 import { Villagers } from './town/villagers.js';
 import { Market, STALLS } from './town/market.js';
+import { Clock } from './world/clock.js';
+import { Torch } from './world/lamps.js';
 import { Garden, SEEDS } from './town/garden.js';
 import { FollowCamera } from './player/camera.js';
 import { Input } from './core/input.js';
 import { Sound } from './core/audio.js';
 import { Hud } from './ui/hud.js';
 import { Post } from './render/post.js';
-import { U } from './render/shared.js';
+import { U, studio } from './render/shared.js';
 import { clamp, damp, lerp, smooth } from './core/math.js';
 
 const QUALITY = {
@@ -59,10 +61,10 @@ async function boot() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.12, 9000);
   const world = new World();
   await world.load(renderer, scene, q, (p, t) => { bar.style.transform = `scaleX(${p})`; msg.textContent = t; });
-  const nests = new Nests(world); nests.restore(save.nests);
+  const clock = (world.clock = new Clock(save.time)), nests = new Nests(world); nests.restore(save.nests);
   const beast = new Beast(world, nests); beast.known = !!save.drake;
   const depths = new Depths(world); scene.add(depths.group); const gather = new Gatherables(world), garden = new Garden(gather, save.garden); scene.add(gather.group, garden.group); world.noReflect = [gather.group, garden.group, nests.group, depths.group];
-  const player = new Player(world, wardrobe.fit); scene.add(player.model); player.basket.fill(inv); player.food = clamp(save.food ?? 100, 0, 100); player.health = clamp(save.health ?? 100, 30, 100);
+  const player = new Player(world, wardrobe.fit); scene.add(player.model); player.torch = new Torch(player.anim.bones.back, world.landmarks.town.mat); player.torch.on = !!save.lamp; player.basket.fill(inv); player.food = clamp(save.food ?? 100, 0, 100); player.health = clamp(save.health ?? 100, 30, 100);
   /** Put on what the wardrobe says, or try something else on. Only what is really worn has an effect. */
   const outfit = (fit = wardrobe.fit, bag = wardrobe.bag) => { if (player.anim.outfit !== fit) player.anim.wear(fit); if (player.basket.size !== BAGS[bag].size) player.basket.resize(BAGS[bag].size, inv); player.kit = effect(wardrobe.fit, wardrobe.bag); }; outfit();
   // Every pet owned; the active one travels with the hunter.
@@ -70,14 +72,14 @@ async function boot() {
   const pets = (save.pets?.length ? save.pets.map((s) => (save.v ? s : { ...s, growth: Math.min(s.growth ?? 1, 0.8) })) : [{ species: 'armadillo', growth: 0.8 }]).map((s) => new Pet(world, s)); let pet = pets[clamp(save.pet || 0, 0, pets.length - 1)]; for (const p of pets) { if (p !== pet && !p.home) p.lodge(); scene.add(p.model); }
   const town = world.landmarks.town, house = world.landmarks.home, folk = new Villagers(world); scene.add(folk.group);
   const input = new Input(canvas), hud = new Hud(input), sound = new Sound(), cam = new FollowCamera(camera, world), post = new Post(renderer, scene, camera, q.msaa);
-  hud.icons = gather.icons(renderer, { thao: mergeGeometries(piece('thao')) }); hud.icons.water = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M24 5C15 18 10 24 10 31a14 14 0 0 0 28 0C38 24 33 18 24 5z" fill="#5fc6e8" stroke="#1d4f66" stroke-width="2"/><path d="M17 31a7 7 0 0 0 6 7" fill="none" stroke="#eaf9ff" stroke-width="3" stroke-linecap="round"/></svg>')}`; hud.bigIcons = nests.icons(renderer); hud.buildMap(world.data, world.data.gen.trailPts); input.onDevice = () => hud.device();
+  hud.icons = gather.icons(renderer, { thao: mergeGeometries(piece('thao')), hinghoi: mergeGeometries(piece('hinghoi')) }); hud.icons.water = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M24 5C15 18 10 24 10 31a14 14 0 0 0 28 0C38 24 33 18 24 5z" fill="#5fc6e8" stroke="#1d4f66" stroke-width="2"/><path d="M17 31a7 7 0 0 0 6 7" fill="none" stroke="#eaf9ff" stroke-width="3" stroke-linecap="round"/></svg>')}`; hud.bigIcons = studio(() => nests.icons(renderer)); hud.buildMap(world.data, world.data.gen.trailPts); input.onDevice = () => hud.device();
   const apply = () => { input.sens = opt.sens; input.invert = opt.invert; cam.follow = opt.follow; sound.setVolume(opt.volume); hud.show('hints', opt.hints); };
   apply();
   if (save.pos && Math.abs(save.pos[0]) < PLAY && Math.abs(save.pos[1]) < PLAY) player.warp(...save.pos);
   for (const p of pets) if (p.post) p.place(p.post[0], p.post[1]); if (!pet.post) pet.near(player, player.yaw - 2.2, 3.4);
   const trip = new Expedition(save.trip), baits = new Baits(world, scene), held = new THREE.Mesh(baitGeometry('mao'), baits.mat); held.position.set(0, -0.11, 0.035); held.castShadow = true; held.visible = false; player.anim.bones.handR.add(held);
-  let dived = false, airT = 0; const dry = player.pos.clone(); // last safe ground, where a find is left if the hunter has to swim
-  const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify({ v: 2, opt, inv, store, tools, money, market: market.data(), trip: trip.data(), nests: nests.data(player.cargo?.held ? player.cargo : null, dry), drake: beast.known, quick, food: player.food, health: player.health, pets: pets.map((p) => p.data()), pet: pets.indexOf(pet), garden: garden.data(), marks, gear: wardrobe.data(), seen: [...seen], pos: mode === 'title' && !save.pos ? undefined : [player.pos.x, player.pos.z, player.yaw] })); } catch { /* storage blocked */ } };
+  let dived = false, airT = 0, lampKnown = !!save.lit; const dry = player.pos.clone(); // last safe ground, where a find is left if the hunter has to swim
+  const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify({ v: 2, opt, inv, store, tools, money, market: market.data(), trip: trip.data(), nests: nests.data(player.cargo?.held ? player.cargo : null, dry), drake: beast.known, quick, food: player.food, health: player.health, pets: pets.map((p) => p.data()), pet: pets.indexOf(pet), garden: garden.data(), time: clock.data(), lamp: player.torch.on, lit: lampKnown, marks, gear: wardrobe.data(), seen: [...seen], pos: mode === 'title' && !save.pos ? undefined : [player.pos.x, player.pos.z, player.yaw] })); } catch { /* storage blocked */ } };
 
   // --- resolution: start at the preset and ease down only if the GPU struggles
   let pr = Math.min(devicePixelRatio, q.pr), scale = 1, slow = 0, fast = 0;
@@ -89,7 +91,7 @@ async function boot() {
   const steps = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length];
   /** Travel home, to the village or to the ridge camp. A pet left at home stays there. */
   const PLACES = { home: [HOME.x + HOME.arrive[0], HOME.z + HOME.arrive[1], HOME.arrive[2]], town: [TOWN.x + TOWN.home[0], TOWN.z + TOWN.home[1], TOWN.home[2]], camp: [CAMP.x + 1.5, CAMP.z + 7, 0.35] };
-  const travel = (to = 'home') => { leave('You left the {} behind.'); player.warp(...PLACES[to]); if (!pet.home) { pet.command('follow'); pet.near(player, player.yaw - 2.2, 3.4); } cam.snap(player); };
+  const travel = (to = 'home') => { leave('You left the {} behind.'); player.warp(...PLACES[to]); if (!pet.home) { if (pet.down && to === 'home') pet.lodge(); else { pet.command('follow'); pet.near(player, player.yaw - 2.2, 3.4); } } cam.snap(player); };
   /** Arms empty in a hurry: the find stays where the hunter last stood. */
   const leave = (why) => { const o = player.cargo; if (!o) return; if (o.held) { nests.put(o, dry, player.yaw); gather.dirty = true; if (why) hud.toast(why.replace('{}', o.def.name)); } player.release(); };
   const total = (o) => Object.values(o).reduce((a, b) => a + b, 0), room = () => player.basket.size - total(inv);
@@ -168,7 +170,7 @@ async function boot() {
   const marketAct = (a) => {
     const it = ITEMS[sel], was = money;
     if (a === 'take') {
-      const cost = market.charges(it), pan = room() <= 0; if (!market.stock(stall, it) || money < cost || (pan && !(petHere() && pet.rideable && pet.room > 0))) { sound.ui(false); return; }
+      const cost = market.charges(it), pan = room() <= 0; if (!market.stock(stall, it) || money < cost || (pan && !(petHere() && pet.tacked && pet.room > 0))) { sound.ui(false); return; }
       money -= cost; market.buy(it); if (pan) { inv[it.id] ||= 0; pet.put(it.id); } else { inv[it.id] = (inv[it.id] || 0) + 1; player.basket.add(it.id); }
     } else { const n = a === 'feed' ? carried(it.id) : Math.min(1, carried(it.id)); if (!n) { sound.ui(false); return; } for (let i = 0; i < n; i++) spend(it.id); money += n * market.pays(stall, it); }
     sound.coins(a === 'take' ? 2 : 2 + Math.round(Math.abs(money - was) / 12)); input.rumble(0.1, 0.35, 60); draw(); persist();
@@ -178,7 +180,7 @@ async function boot() {
     held: (r) => tools[r.id].length, full: (r) => tools[r.id].length >= r.max, tabs: () => hud.tabs('craft', pet.name),
     give: (r, n, berry) => { const k = Math.min(n, r.max - tools[r.id].length); for (let i = 0; i < k; i++) tools[r.id].push(berry); persist(); return k; },
   });
-  const draw = () => { if (menu === 'craft') craft.draw(); if (menu === 'gear') { const r = wardrobe.rows[sel]; outfit(r.kind === 'fit' ? r.id : undefined, r.kind === 'bag' ? r.id : undefined); hud.drawGear(wardrobe, sel, parts(r), money, (id) => id in inv || store[id] > 0, (i) => { sel = i; draw(); }, gearAct); } if (menu === 'sow') hud.drawSow(SEEDS, sel, reach, (id) => id in inv || store[id] > 0, (i) => { sel = i; draw(); }, sowAct); if (menu === 'pens') { for (const p of pets) p.icon ||= p.portrait(renderer); hud.drawPens(pets, pet, sel, meal(pets[sel]), (i) => { sel = i; draw(); }, pensAct); } if (menu === 'market') hud.drawMarket(stall, market, inv, petHere() ? pet : null, player.basket.size, money, sel, (i) => { sel = i; draw(); }, marketAct); if (menu === 'store') hud.drawStore(inv, store, petHere() ? pet : null, player.basket.size, sel, (i) => { sel = i; draw(); }, storeAct); if (menu === 'pause') hud.drawPause(rows, sel, act); if (menu === 'pet') hud.drawPet(pet, inv, player.basket.size, sel, petHere(), (i) => { sel = i; draw(); }, petAct); if (menu === 'pouch') hud.drawPouch(inv, sel, player.food, pet.name, player.basket.size, (i) => { sel = i; draw(); }, eat); if (menu === 'map') hud.drawMap(player.pos, player.yaw, seen, nests, marks, cursor); };
+  const draw = () => { if (menu === 'craft') craft.draw(); if (menu === 'gear') { const r = wardrobe.rows[sel]; outfit(r.kind === 'fit' ? r.id : undefined, r.kind === 'bag' ? r.id : undefined); hud.drawGear(wardrobe, sel, parts(r), money, (id) => id in inv || store[id] > 0, (i) => { sel = i; draw(); }, gearAct); } if (menu === 'sow') hud.drawSow(SEEDS, sel, reach, (id) => id in inv || store[id] > 0, (i) => { sel = i; draw(); }, sowAct); if (menu === 'pens' || menu === 'pet') for (const p of pets) if (p.iconKey !== p.looks) { p.iconKey = p.looks; p.icon = p.portrait(renderer); } if (menu === 'pens') { hud.drawPens(pets, pet, sel, meal(pets[sel]), (i) => { sel = i; draw(); }, pensAct); } if (menu === 'market') hud.drawMarket(stall, market, inv, petHere() ? pet : null, player.basket.size, money, sel, (i) => { sel = i; draw(); }, marketAct); if (menu === 'store') hud.drawStore(inv, store, petHere() ? pet : null, player.basket.size, sel, (i) => { sel = i; draw(); }, storeAct); if (menu === 'pause') hud.drawPause(rows, sel, act, `Day ${clock.day}, ${clock.name.toLowerCase()}`); if (menu === 'pet') hud.drawPet(pet, inv, player.basket.size, sel, petHere(), (i) => { sel = i; draw(); }, petAct); if (menu === 'pouch') hud.drawPouch(inv, sel, player.food, pet.name, player.basket.size, (i) => { sel = i; draw(); }, eat); if (menu === 'map') hud.drawMap(player.pos, player.yaw, seen, nests, marks, cursor); };
   const open = (m) => { if (menu === 'craft') craft.close(); if (menu) hud.show(menu, false); player.aiming = held.visible = false; orderT = 0; hud.orders(pet.name, null); baits.preview(null); if (m === 'craft') craft.open(); if (m === 'map') cursor = [player.pos.x, player.pos.z]; menu = m; sel = 0; if (m === 'gear') { sel = wardrobe.rows.findIndex((r) => wardrobe.on(r)); turn = turnTo = 0; hud.show('hud', false); } input.menu = true; hud.show(m, true); draw(); if (document.pointerLockElement) document.exitPointerLock(); sound.ui(true); persist(); };
   const close = () => { if (!menu) return; if (menu === 'craft') craft.close(); if (menu === 'gear') { outfit(); hud.show('hud', true); player.yaw = Math.atan2(house.spots.gear.s, house.spots.gear.c) + Math.PI; cam.snap(player); } hud.show(menu, false); menu = null; input.menu = false; input.pressed.clear(); sound.ui(false); if (input.device === 'kb') input.lock(); persist(); };
   hud.onTab = (m) => { if (m !== menu) { const s = sel; open(m); sel = s; draw(); } };
@@ -199,14 +201,21 @@ async function boot() {
 
   let picked = -1, climbed = false;
   /** Finds go in the basket; once that is full, in the panniers if the pet is at hand. */
-  const canCarry = () => room() > 0 || (pet.room > 0 && pet.rideable && pet.pos.distanceTo(player.pos) < 20);
+  const canCarry = () => room() > 0 || (pet.room > 0 && pet.tacked && pet.pos.distanceTo(player.pos) < 20);
   const nearPet = () => pet.rideable && !pet.rider && Math.hypot(pet.pos.x - player.pos.x, pet.pos.z - player.pos.z) < 3.6 && Math.abs(pet.pos.y - player.pos.y) < 2;
+  /** What it takes to dress a wound: two herbs, the cheapest first, and a vine. Null if something is missing. */
+  const salve = () => { const h = []; for (const i of ITEMS.filter((i) => i.kind === 'Herb').sort((a, b) => a.price - b.price)) for (let k = Math.min(2 - h.length, reach(i.id)); k > 0; k--) h.push(i.id); return h.length === 2 && reach('thao') > 0 ? [...h, 'thao'] : null; };
+  const ails = () => pet.wound > 3 && !pet.dressed && !pet.rider && !pet.chased && pet.daze <= 0 && pet.grounded && Math.hypot(pet.pos.x - player.pos.x, pet.pos.z - player.pos.z) < 3.4 && Math.abs(pet.pos.y - player.pos.y) < 2;
+  const nurse = () => {
+    const p = pet.pos, kit = salve(); if (!kit) { sound.ui(false); return; } if (pet.order !== 'stay' && !pet.home) pet.command('follow'); pet.called = false;
+    toil({ x: p.x, y: p.y + 0.35, z: p.z, reach: 0.98 }, { id: kit[0], h: 0.55, time: 2.6 }, () => { const q = salve(); if (!q || !ails()) return; for (const id of q) use(id); pet.tend(); sound.tie(1); sound.snort(); input.rumble(0.2, 0.4, 120); hud.toast(`The wound is dressed. ${pet.name} will be well in about ${Math.max(1, Math.round(pet.heals / 60))} min.`, 3600); persist(); });
+  };
   /** One button: hop off, climb on, or whistle. */
   const rideKey = () => {
     if (player.state === 'faint' || player.hop) return; if (player.cargo && nearPet()) { full(); return; }
-    if (player.mount) player.dismount(); else if (nearPet() && player.state === 'move') player.ride(pet);
+    if (player.mount) player.dismount(); else if (nearPet() && player.state === 'move') player.ride(pet); else if (pet.lame && !pet.down && !pet.chased && pet.pos.distanceTo(player.pos) < 3.6) { hud.toast(`${pet.name} is too badly hurt to carry you.`); sound.ui(false); }
     else if (pet.home && region !== 'home') { hud.toast(`${pet.name} is resting at home.`); sound.ui(false); }
-    else { sound.whistle(); for (const b of baits.list) b.ignored.add(pet); if (pet.down) hud.toast(`${pet.name} is too hurt to come. Feed it or let it rest.`); else { pet.command('follow'); if (pet.pos.distanceTo(player.pos) > 32) pet.near(player, cam.yaw, 13); } }
+    else { sound.whistle(); for (const b of baits.list) b.ignored.add(pet); if (pet.down) hud.toast(`${pet.name} cannot get up. Go to it and dress the wound.`); else { pet.command('follow'); if (pet.pos.distanceTo(player.pos) > 32) pet.near(player, cam.yaw, 13); } }
   };
   /** The order wheel: one button opens it, the next press gives the order. Number keys work at any time. */
   let orderT = 0; const LIST = ['follow', 'stay', 'wander', 'lure'], DIRS = ['up', 'down', 'right', 'left'];
@@ -221,27 +230,43 @@ async function boot() {
     if (orderT <= 0) hud.orders(pet.name, null); hud.doing(pet.home ? `${pet.name} is at home` : pet.order === 'follow' ? '' : `${pet.name} ${ORDERS[pet.order][0]}`);
   };
   const petHere = () => pet.pos.distanceTo(player.pos) < 40, full = () => { hud.toast('Your hands are full. Set it down first.'); sound.ui(false); };
-  let fainted = 0, sleeping = 0;
+  let fainted = 0, sleeping = 0, wake = 6.3;
+  /** Jump ahead to an hour. Everything that takes time has gone on meanwhile; returns what ripened in the garden. */
+  const lapse = (h, hay) => { // hay: the pets stood at a trough meanwhile
+    const s = clock.skip(h), ripe = new Set(); for (let t = s; t > 0; t -= 5) { const d = Math.min(5, t), r = garden.update(d); if (r) ripe.add(r); market.update(d); for (const p of pets) { const at = p.home; p.home ||= hay; p.live(d); p.home = at; } } for (const p of pets) p.events = p.events.filter((e) => e !== 'hurt' && e !== 'down');
+    gather.lapse(s); nests.lapse(s); folk.settle(); clock.events.length = 0; world.shade.all(); return [...ripe];
+  };
+  /** Past mid-afternoon a rest lasts until morning. */
+  const late = () => clock.h >= 16.5 || clock.h < 5.5, closed = () => clock.h >= 23 || clock.h < 5.9;
+  const lampKey = () => { const t = player.torch; if (!t.on && player.swimming) { hud.toast('It would not burn in the water.'); sound.ui(false); return; } t.on = !t.on; lampKnown = true; sound.lamp(t.on); persist(); };
+  let hour = Math.floor(clock.h);
+  /** What the hour brings: opening times, the temple gong, and a word when night falls. */
+  const daily = () => {
+    gather.setNight(clock.dark > 0.5); const nm = clock.h >= 18.5 && clock.h < 23; if (nm !== market.night) { market.night = nm; if (region === 'town' && mode === 'play') hud.toast(nm ? 'The night market opens. Every stall pays its better price for anything.' : 'The stalls close until sunrise.', 3600); }
+    for (const e of clock.events.splice(0)) { if (e === 'night' && !player.torch.on && mode === 'play') hud.toast(lampKnown ? 'Night falls.' : `It is getting dark. ${input.glyph('lamp')} lights your lantern, but it can be seen from far away.`, 5600); if (e === 'day') player.torch.on = false; }
+    const h = Math.floor(clock.h); if (h === hour) return; hour = h; const d = Math.hypot(player.pos.x - TOWN.x - 2, player.pos.z - TOWN.z + 28); if (h === 6 || h === 18) for (let i = 0; i < 3; i++) setTimeout(() => sound.gong(1 - smooth(30, 620, d)), i * 2600); if (h === 6) setTimeout(() => sound.rooster(1 - smooth(40, 300, d)), 5200);
+  };
   const collapse = (dt) => { // fade out, wake up rested at camp
     if (player.state !== 'faint' && !fainted) return; fainted += dt; if (fainted > 1.7) hud.fade(true);
-    if (fainted > 3 && player.state === 'faint') { player.health = 55; player.food = Math.max(player.food, 30); trip.faint(); travel('home'); region = null; persist(); }
-    if (fainted > 3.5) { fainted = 0; hud.fade(false); hud.toast(pet.home ? 'Somebody from the village found you and carried you home.' : `${pet.name} carried you home.`); }
+    if (fainted > 3 && player.state === 'faint') { player.health = 55; player.food = Math.max(player.food, 30); trip.faint(); lapse((clock.h + 5) % 24); player.torch.on = false; travel('home'); region = null; persist(); }
+    if (fainted > 3.5) { fainted = 0; hud.fade(false); hud.toast(`${pet.down ? `Somebody from the village found you and ${pet.name} and brought you home.` : pet.home || pet.lame ? 'Somebody from the village found you and carried you home.' : `${pet.name} carried you home.`} Hours have passed.`, 3600); }
   };
-  /** A rest at home or in the guest house heals the hunter and the pet. */
+  /** A rest at home or in the guest house heals the hunter and the pet, and lasts until evening or morning. */
+  let grown = [];
   const rest = (dt) => {
     if (!sleeping) return; const was = sleeping; sleeping += dt;
-    if (was < 1.3 && sleeping >= 1.3) { player.health = 100; player.stamina = player.maxStamina; pet.health = pet.maxHealth; pet.down = false; if (!petHere() && !pet.home) { pet.command('follow'); pet.near(player, player.yaw, 4); } persist(); }
-    if (sleeping > 2) { sleeping = 0; hud.fade(false); hud.toast(pet.home && !petHere() ? 'You wake up rested.' : `You and ${pet.name} wake up rested.`); }
+    if (was < 1.3 && sleeping >= 1.3) { grown = lapse(wake, true); player.torch.on = false; player.food = Math.max(Math.min(player.food, 12), player.food - 14); player.health = 100; player.stamina = player.maxStamina; pet.mend(); if (!petHere() && !pet.home) { pet.command('follow'); pet.near(player, player.yaw, 4); } persist(); }
+    if (sleeping > 2) { sleeping = 0; hud.fade(false); hud.toast(`${pet.home && !petHere() ? 'You wake up rested.' : `You and ${pet.name} wake up rested.`}${grown.length ? ` ${grown.join(' and ')} ripened in your garden.` : clock.h > 12 ? ' The lanterns are being lit.' : ' The sun is coming up.'}`, 4200); }
   };
-  const SPOTS = { gear: { name: 'Wardrobe', kind: 'Clothes and baskets', go: () => open('gear') }, store: { name: 'Warehouse', kind: 'Put finds away', go: () => open('store') }, pens: { name: 'Shelter', kind: 'Your pets', go: () => open('pens') }, water: { name: 'Water jar', kind: 'Water the garden', go: () => pour() }, rest: { name: 'Rest', kind: 'Guest house', own: 'Your bed', go: () => { sleeping = 0.01; hud.fade(true); sound.ui(true); } }, ...Object.fromEntries(Object.entries(STALLS).map(([k, s]) => [k, { name: s.name, kind: 'Buy and sell', go: () => shop(k) }])) };
+  const SPOTS = { gear: { name: 'Wardrobe', kind: 'Clothes and baskets', go: () => open('gear') }, store: { name: 'Warehouse', kind: 'Put finds away', go: () => open('store') }, pens: { name: 'Shelter', kind: 'Your pets', go: () => open('pens') }, water: { name: 'Water jar', kind: 'Water the garden', go: () => pour() }, rest: { name: 'Rest', kind: 'Guest house', own: 'Your bed', go: () => { wake = late() ? 6.3 : 18; sleeping = 0.01; hud.fade(true); sound.ui(true); } }, ...Object.fromEntries(Object.entries(STALLS).map(([k, s]) => [k, { name: s.name, kind: 'Buy and sell', go: () => shop(k) }])) };
   /** What a stall pays for a big find; the potter collects curiosities. */
-  const worth = (k, def) => Math.round(def.price * (k === 'stall1' ? 1.25 : 1));
-  const spotHere = () => { const p = player.pos; for (const o of [town, house]) for (const k in o.spots) { const s = o.spots[k]; if (SPOTS[k] && Math.hypot(s.x - p.x, s.z - p.z) < s.y1 - o.O.y && Math.abs(p.y - s.y0) < 1.2) return [k, s, o === house && SPOTS[k].own ? { ...SPOTS[k], kind: SPOTS[k].own } : SPOTS[k]]; } return null; };
+  const worth = (k, def) => Math.round(def.price * (k === 'stall1' || market.night ? 1.25 : 1));
+  const spotHere = () => { const p = player.pos; for (const o of [town, house]) for (const k in o.spots) { const s = o.spots[k]; if (SPOTS[k] && Math.hypot(s.x - p.x, s.z - p.z) < s.y1 - o.O.y && Math.abs(p.y - s.y0) < 1.2) return [k, s, k === 'rest' ? { ...SPOTS.rest, name: late() ? 'Sleep until morning' : 'Rest until evening', kind: SPOTS.rest[o === house ? 'own' : 'kind'] } : STALLS[k] && closed() ? { name: SPOTS[k].name, kind: 'Closed until sunrise', shut: true } : SPOTS[k]]; } return null; };
   /** Every planted bed gets its share from the jar. */
   const pour = () => { const s = house.spots.water; if (!garden.plots.some((q) => q.id && q.g < 1)) { hud.toast('Nothing is growing yet. Plant something in a bed first.'); sound.ui(false); return; } toil({ x: s.x, y: s.y0 + 0.5, z: s.z, reach: 0.95 }, { id: 'water', h: 0.5, time: 1.2 }, () => { const n = garden.water(), c = new THREE.Color('#bfe9ff'); for (const q of garden.plots) if (q.id) baits.burst(new THREE.Vector3(q.x, q.y + 0.5, q.z), c, 4, 1.3); sound.splash(); hud.toast(n ? `${n} ${n === 1 ? 'plant' : 'plants'} watered.` : 'The soil is still wet.'); persist(); }); };
   /** A bait in smelling distance beats walking at heel. */
   const lured = (dt) => {
-    if (pet.home || pet.order === 'stay' || pet.order === 'lure') return false; const b = !pet.down && !pet.called && baits.nearest(pet.pos, 38, pet); if (!b || b.p.distanceTo(player.pos) > 60) return false; const r = pet.seek(dt, b); if (!r) return true;
+    if (pet.home || pet.order === 'stay' || pet.order === 'lure' || pet.threat || pet.daze > 0) return false; const b = !pet.down && !pet.called && baits.nearest(pet.pos, 38, pet); if (!b || b.p.distanceTo(player.pos) > 60) return false; const r = pet.seek(dt, b); if (!r) return true;
     if (r === 'ate') { pet.feed({ kind: b.item.kind, food: b.item.food * 2.5 }); baits.eat(b); sound.eat(); hud.toast(`${pet.name} ate the bait.`); persist(); } else { b.ignored.add(pet); if (r === 'full') hud.toast(`${pet.name} is too full and leaves the bait.`); } return true;
   };
   // --- throwing: hold to aim, let go to throw
@@ -262,14 +287,14 @@ async function boot() {
   const companion = (dt) => {
     if (input.hit('ride')) rideKey(); if (!player.mount) { if (!lured(dt)) pet.act(dt, player, cam.yaw); if (player.state === 'move') pet.block(player.pos); }
     for (const p of pets) if (p !== pet) { if (region === 'home' || region === 'town') { p.act(dt, player, cam.yaw); if (player.state === 'move' && !player.mount) p.block(player.pos); } else p.live(dt); p.events.length = 0; }
-    for (const e of pet.events) { if (e === 'step') sound.paw(smooth(3, 10, pet.speed) * (player.mount ? 1 : Math.max(0, 1 - pet.pos.distanceTo(player.pos) / 18))); else if (e === 'splash') sound.splash(); else if (e === 'land') { sound.land(); if (player.mount) { cam.shake = 0.5; input.rumble(0.7, 0.3, 140); } } else if (e === 'hurt') { sound.snort(); } else if (e === 'leap') sound.tack(); else if (e === 'call') { beast.hear(pet.pos, pet.noise, 'call'); sound.call(1 - smooth(5, 95, pet.pos.distanceTo(player.pos))); baits.ripple(pet.pos); } else if (e === 'spent') hud.toast(`${pet.name} is out of breath and comes back.`); else if (e === 'down') { if (player.mount) player.dismount(); hud.toast(`${pet.name} is badly hurt and needs rest.`); } else if (e === 'up') { sound.snort(); hud.toast(`${pet.name} is back on its feet.`); } else if (e === 'stage') { sound.grow(); hud.toast(`${pet.name} has grown: ${pet.stage.toLowerCase()}.`); } else if (e === 'ridable') { sound.grow(); hud.toast(`${pet.name} is big enough to ride.`); } else if (e === 'edge' && player.mount && auto > edgeT) { edgeT = auto + 5; hud.toast('The map ends here. Turn back.'); } }
-    if (player.mount && pet.speed > 1 && auto > stepT) { stepT = auto + 0.3; beast.hear(pet.pos, 9 + pet.speed * 2); } pet.events.length = 0; hud.steed(pet);
+    for (const e of pet.events) { if (e === 'step') sound.paw(smooth(3, 10, pet.speed) * (player.mount ? 1 : Math.max(0, 1 - pet.pos.distanceTo(player.pos) / 18))); else if (e === 'splash') sound.splash(); else if (e === 'land') { sound.land(); if (player.mount) { cam.shake = 0.5; input.rumble(0.7, 0.3, 140); } } else if (e === 'hurt') sound.yelp(1 - smooth(6, 90, pet.pos.distanceTo(player.pos))); else if (e === 'frozen') sound.yelp(1 - smooth(10, 110, pet.pos.distanceTo(player.pos))); else if (e === 'wound') { if (pet.health) hud.toast(salve() ? `${pet.name} is injured and limps. Stand beside it to dress the wound.` : `${pet.name} is injured and limps. Two herbs and a climbing vine make a dressing, and a rest at home heals it too.`, 5200); persist(); } else if (e === 'healed') { sound.snort(); hud.toast(`${pet.name} has recovered from its injury.`); persist(); } else if (e === 'leap') sound.tack(); else if (e === 'call') { beast.hear(pet.pos, pet.noise, 'call'); sound.call(1 - smooth(5, 95, pet.pos.distanceTo(player.pos))); baits.ripple(pet.pos); } else if (e === 'spent') hud.toast(`${pet.name} is out of breath and comes back.`); else if (e === 'down') { if (player.mount) player.dismount(); hud.toast(`${pet.name} is badly hurt and cannot get up. Dress its wound, or give it time.`, 5200); persist(); } else if (e === 'up') { sound.snort(); hud.toast(`${pet.name} is back on its feet.`); } else if (e === 'stage') { sound.grow(); hud.toast(`${pet.name} has grown: ${pet.stage.toLowerCase()}.`); } else if (e === 'ridable') { sound.grow(); hud.toast(`${pet.name} is big enough to ride.`); } else if (e === 'edge' && player.mount && auto > edgeT) { edgeT = auto + 5; hud.toast('The map ends here. Turn back.'); } }
+    if (player.mount && pet.speed > 1 && auto > stepT) { stepT = auto + 0.3; beast.hear(pet.pos, 9 + pet.speed * 2); } pet.events.length = 0; hud.steed(pet); hud.alarm(pet.frozen && beast.t < 1.7 ? project(pet.pos.x, pet.pos.y + 2.1, pet.pos.z) : null);
     const h = pet.food <= 0 ? 2 : pet.food < 20 ? 1 : 0; if (h > petWarned) hud.toast(h > 1 ? `${pet.name} is starving and can barely run.` : `${pet.name} is hungry. Feed it from the companion screen.`); petWarned = h;
   };
   /** Both arms full: sell it at a stall, or set it down. */
   const hauling = () => {
     const o = player.cargo; player.interest = null; if (player.state !== 'move' || !player.grounded || player.swimming) { hud.setPrompt(null); return; }
-    const at = spotHere(), k = at && STALLS[at[0]] ? at[0] : null;
+    const at = spotHere(), k = at && STALLS[at[0]] && !at[2].shut ? at[0] : null;
     if (k) {
       const s = at[1], pay = worth(k, o.def); hud.setPrompt({ id: 'sell' + k + o.kind, left: 0 }, { name: `Sell ${o.def.name}`, kind: `${pay} baht, ${STALLS[k].name.toLowerCase()}` }, project(s.x, s.y0 + 1.9, s.z));
       if (input.hit('gather')) { hud.setPrompt(null); player.release(); nests.drop(o); money += pay; sound.coins(9); input.rumble(0.3, 0.6, 160); hud.toast(`Sold the ${o.def.name} for ${pay} baht.`); persist(); }
@@ -294,11 +319,11 @@ async function boot() {
     const d = beast.pos.distanceTo(player.pos), k = 1 - smooth(8, 120, d), near = 1 - smooth(4, 34, d);
     for (const e of beast.events) {
       if (e === 'step') { const h = smooth(1, 10, beast.speed); sound.stomp(k * k * (0.35 + 0.65 * h)); if (near > 0) { cam.shake = Math.max(cam.shake, near * (0.22 + 0.5 * h)); input.rumble(0.5 * near, 0.1, 70); } }
-      else if (e === 'alert' || e === 'rage' || e === 'bay') sound.growl(k); else if (e === 'roar') { setTimeout(() => sound.roar(k), 260); setTimeout(() => { if (near > 0) cam.shake = 0.9 * near; input.rumble(0.9 * near, 0.5 * near, 700); }, 400); if (player.state === 'gather') player.cancelGather(); } else if (e === 'charge') sound.growl(k * 1.2); else if (e === 'hit') { sound.land(); sound.hurt(1); cam.shake = 1; } else if (e === 'buck') { sound.growl(1); hud.toast('It threw you off.'); } else if (e === 'ate') { sound.eat(); hud.toast(`The ${DRAKE.name.toLowerCase()} ate the bait.`); }
+      else if (e === 'alert' || e === 'rage' || e === 'bay') sound.growl(k); else if (e === 'roar') { setTimeout(() => sound.roar(k), 260); setTimeout(() => { if (near > 0) cam.shake = 0.9 * near; input.rumble(0.9 * near, 0.5 * near, 700); }, 400); if (player.state === 'gather' && !beast.prey) player.cancelGather(); } else if (e === 'prey') hud.toast(`The ${DRAKE.name.toLowerCase()} goes for ${pet.name}. Whistle to call it back.`, 4200); else if (e === 'maul') { const q = 1 - smooth(6, 80, pet.pos.distanceTo(player.pos)); sound.stomp(q); cam.shake = Math.max(cam.shake, 0.6 * q); input.rumble(0.7 * q, 0.4 * q, 200); } else if (e === 'charge') sound.growl(k * 1.2); else if (e === 'hit') { sound.land(); sound.hurt(1); cam.shake = 1; } else if (e === 'buck') { sound.growl(1); hud.toast('It threw you off.'); } else if (e === 'ate') { sound.eat(); hud.toast(`The ${DRAKE.name.toLowerCase()} ate the bait.`); }
     }
     beast.events.length = 0; if (beast.state === 'sleep' && beast.active && Math.sin(beast.breath) * snore < 0) { snore = -snore; sound.snore(1 - smooth(3, 32, d), snore > 0); }
     if (!beast.known && beast.active && d < 50 && beast.clear(player.pos.x, player.pos.y + 1.4, player.pos.z)) { beast.known = true; hud.toast(`A ${DRAKE.name} guards this nest. It sees, it hears, and it cannot be fought.`, 5200); sound.region(); persist(); }
-    const r = beast.rings[2], show = beast.active && beast.known && d < 80; hud.watch(show ? beast.mood : null, beast.aware, show ? project(r.x, r.y + 2.2, r.z) : null, player.stance && beast.hidden > 0.5 && beast.mood !== 'angry');
+    const r = beast.rings[2], show = beast.active && beast.known && d < 80; hud.watch(show ? beast.mood : null, Math.max(beast.aware, beast.irk), show ? project(r.x, r.y + 2.2, r.z) : null, beast.prey ? `After ${pet.name}` : player.stance && beast.hidden > 0.5 && beast.mood !== 'angry' ? 'Hidden' : '');
   };
   let snore = 1, stepT = 0;
   let spot = null, streak = 0, told = false, quick = !!save.quick;
@@ -314,7 +339,7 @@ async function boot() {
       const n = job.node, it = ITEMS[n.k], k = job.t / it.time, whole = Math.floor(k);
       if (whole > picked) {
         picked = whole; player.rush = 0; spot = { a: lerp(0.4, 0.66, Math.random()), w: [0, 0.19, 0.165, 0.14][it.rare], s: '' };
-        if (whole > 0) { const own = room(), qty = Math.min(own > 0 ? own : pet.room, Math.random() < 0.18 ? 2 : 1), first = !(it.id in inv); if (own > 0) { inv[it.id] = (inv[it.id] || 0) + qty; for (let i = 0; i < qty; i++) player.basket.add(it.id); } else { inv[it.id] ||= 0; for (let i = 0; i < qty; i++) pet.put(it.id); } trip.find(qty); hud.got(it, qty, inv[it.id] + (pet.inv[it.id] || 0), first); sound.pick(it.rare); input.rumble(0.25, 0.5, 90); gather.take(n); }
+        if (whole > 0) { const own = room(), qty = Math.min(own > 0 ? own : pet.room, (Math.random() < 0.18 ? 2 : 1) * (it.id === 'hoi' && gather.night ? 2 : 1)), first = !(it.id in inv); if (own > 0) { inv[it.id] = (inv[it.id] || 0) + qty; for (let i = 0; i < qty; i++) player.basket.add(it.id); } else { inv[it.id] ||= 0; for (let i = 0; i < qty; i++) pet.put(it.id); } trip.find(qty); hud.got(it, qty, inv[it.id] + (pet.inv[it.id] || 0), first); sound.pick(it.rare); input.rumble(0.25, 0.5, 90); gather.take(n); }
         if (!n.left || !canCarry()) { player.cancelGather(); hud.setRing(null); return; }
         sound.rustle();
       }
@@ -326,11 +351,13 @@ async function boot() {
     hud.setRing(null); if (player.cargo) { hauling(); return; }
     const can = player.state === 'move' && !player.swimming && player.grounded && !player.aiming && !loose, big = can ? nests.target(player.pos, player.yaw) : null, low = can && !big ? gather.target(player.pos, player.yaw) : null, top = !big && !low && !loose && !player.aiming && !player.hop && (can || player.state === 'climb' || (player.swimming && player.state === 'move') || (player.mount && !player.mount.swimming)) ? overhead() : null, n = low || (top?.ok ? top.n : null); player.interest = big ? big.pos : n; const plot = can && !big && !low && region === 'home' ? garden.at(player.pos, player.yaw) : null;
     if (big) { hud.setPrompt(big, { name: big.def.name, kind: 'Carry' }, project(big.pos.x, big.pos.y + 0.95, big.pos.z)); if (input.hit('gather')) { hud.setPrompt(null); player.startLift(big); } }
+    else if (n && !gather.open(n)) { const it = ITEMS[n.k]; hud.setPrompt(n, { name: it.name, kind: it.when === 'day' ? 'Opens in the morning' : 'Opens after dark' }, project(n.x, n.y + it.h + 0.38, n.z), null); }
     else if (n) { const it = ITEMS[n.k]; hud.setPrompt(n, it, project(n.x, n.y + it.h + 0.38, n.z)); if (input.hit('gather')) { if (canCarry()) { picked = -1; player.startGather(n, it); } else { hud.toast('No room left. Eat something or hand some over.'); sound.ui(false); } } }
     else if (can && plot && !plot.id) { hud.setPrompt({ id: 'plot' + plot.i, left: 0 }, { name: 'Garden bed', kind: 'Plant something' }, project(plot.x, plot.y + 0.6, plot.z)); if (input.hit('gather')) { hud.setPrompt(null); bed = plot; open('sow'); } }
     else if (can && plot) hud.setPrompt({ id: 'plot' + plot.i, left: garden.left(plot) }, { name: ITEM[plot.id].name, kind: `Ripe in ${garden.left(plot)} min${plot.wet > 0 ? '' : ', the soil is dry'}` }, project(plot.x, plot.y + 0.75, plot.z), null);
+    else if (can && !sleeping && ails() && !spotHere()) { const q = pet.pos, kit = salve(); hud.setPrompt({ id: 'nurse', left: kit ? 1 : 0 }, { name: pet.down ? `Help ${pet.name} up` : `Dress ${pet.name}'s wound`, kind: kit ? '2 herbs, 1 climbing vine' : 'Needs 2 herbs and 1 climbing vine' }, project(q.x, q.y + 1.75, q.z), kit ? 'gather' : null); if (input.hit('gather')) { if (kit) hud.setPrompt(null); nurse(); } }
     else if (top && (player.mount || !spotHere())) { const it = ITEMS[top.n.k], s = project(top.n.x, top.n.y + 0.4, top.n.z), up = top.n.y - player.pos.y; hud.setPrompt(top.n, { name: it.name, kind: player.swimming ? (player.under > 0.5 ? 'Swim closer' : `${Math.max(1, Math.round(-0.3 - up))} m down. Hold ${input.glyph('sneak')} to dive`) : player.state === 'climb' ? 'Climb closer' : `${Math.max(1, Math.round(up))} m up. Climb${up < 4.2 && !player.mount ? ' or ride' : ''}` }, { x: clamp(s.x, 120, innerWidth - 120), y: clamp(s.y, 90, innerHeight - 120) }, null); }
-    else if (can && !sleeping && spotHere()) { const [k, s, a] = spotHere(); hud.setPrompt({ id: k, left: 0 }, a, project(s.x, s.y0 + 1.9, s.z)); if (input.hit('gather')) { hud.setPrompt(null); a.go(); } }
+    else if (can && !sleeping && spotHere()) { const [k, s, a] = spotHere(); hud.setPrompt({ id: k, left: 0 }, a, project(s.x, s.y0 + 1.9, s.z), a.shut ? null : 'gather'); if (!a.shut && input.hit('gather')) { hud.setPrompt(null); a.go(); } }
     else if (can && nearPet()) { const p = pet.pos; hud.setPrompt({ id: 'pet', left: 0 }, { name: `Ride ${pet.name}`, kind: pet.sp.name }, project(p.x, p.y + 1.75, p.z), 'ride'); } else hud.setPrompt(null);
   };
 
@@ -342,7 +369,7 @@ async function boot() {
 
   const STILL = { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, hit: () => false };
   const tick = (dt) => {
-    U.uTime.value += dt; auto += dt; input.poll(dt);
+    U.uTime.value += dt; auto += dt; input.poll(dt); if (mode === 'play' && !menu) clock.update(dt); daily();
     if (mode === 'title') {
       if (input.any) { input.flush(); begin(); return; }
       player.update(dt, { move: { x: 0, y: 0 }, hit: () => false }, player.yaw + Math.PI + 0.6 * Math.sin(auto * 0.3)); pet.act(dt, player, player.yaw); pet.events.length = 0;
@@ -356,7 +383,7 @@ async function boot() {
         if (input.hit('back') || input.hit('pause') || (menu !== 'pause' && input.hit(menu))) close();
         else {
           if (menu === 'map') chart(dt); else {
-            const [n, cols] = { pause: [rows.length, 1], sow: [SEEDS.length, 5], pens: [pets.length, 1], gear: [wardrobe.rows.length, 1] }[menu] || [ITEMS.length, 5], dx = (input.hit('right') ? 1 : 0) - (input.hit('left') ? 1 : 0), dy = (input.hit('down') ? 1 : 0) - (input.hit('up') ? 1 : 0);
+            const [n, cols] = { pause: [rows.length, 1], sow: [SEEDS.length, 5], pens: [pets.length, 1], gear: [wardrobe.rows.length, 1] }[menu] || [ITEMS.length, 6], dx = (input.hit('right') ? 1 : 0) - (input.hit('left') ? 1 : 0), dy = (input.hit('down') ? 1 : 0) - (input.hit('up') ? 1 : 0);
             if (menu === 'gear') trying(dt); if (dx && menu === 'gear') turnTo += dx * 0.75; else if (dx || dy) { if (dx && menu === 'pause') { if (rows[sel].adj) { rows[sel].adj(dx); apply(); } } else { if (dx) sel = (sel + dx + n) % n; const s = sel + dy * cols; if (dy) sel = s < 0 ? Math.min(n - 1, sel + cols * Math.floor((n - 1) / cols)) : s < n ? s : Math.floor(sel / cols) < Math.floor((n - 1) / cols) ? n - 1 : sel % cols; } draw(); sound.ui(false); }
             const does = { pet: petAct, store: storeAct, market: marketAct, pens: pensAct, gear: gearAct }[menu]; if (does) { for (const a of ['confirm', 'take', 'feed']) if (input.hit(a) && (a === 'confirm' || menu !== 'gear')) { does(a); break; } } else if (input.hit('confirm')) { if (menu === 'pause') act(sel); else if (menu === 'pouch') eat(); else if (menu === 'sow') sowAct(); }
             if (menu === 'pouch' || menu === 'pet') for (const a of ['prev', 'next']) if (input.hit(a)) { cycle(a); break; }
@@ -365,7 +392,7 @@ async function boot() {
       } else {
         ordering(dt);
         for (const m of ['pause', 'pouch', 'pet', 'craft', 'map']) if (input.hit(m)) { open(m); break; }
-        if (input.hit('hints')) { opt.hints = !opt.hints; apply(); }
+        if (input.hit('lamp')) lampKey(); if (input.hit('hints')) { opt.hints = !opt.hints; apply(); }
       }
       if (!menu) {
         player.update(dt, sleeping ? STILL : input, cam.yaw, cam.pitch); player.hunger(dt); if (player.cargo && (player.swimming || player.state === 'faint')) leave(player.swimming ? 'You cannot swim with the {}. It is back on the shore.' : ''); if (player.grounded && !player.mount && player.depth < 0.25) dry.copy(player.pos); companion(dt); keeper(dt); folk.block(player.mount ? pet.pos : player.pos, player.mount ? pet.radius : 0.28); collapse(dt); rest(dt); if (player.state === 'climb' && player.wall.tree) cam.yaw += Math.sin(player.yaw + Math.PI - cam.yaw) * damp(1.9, dt); cam.update(dt, input, player); throwing(dt); gathering();
@@ -373,27 +400,28 @@ async function boot() {
         for (const e of player.events) { carrying(e); loud(e); if (e === 'step') { if (player.stance === 2 || player.state === 'climb') sound.crawl(); else sound.step(surface(), player.stance ? -0.75 : hard); } else if (e === 'jump') sound.jump(); else if (e === 'grab') { sound.tack(); input.rumble(0.2, 0.3, 70); if (!climbed) { climbed = true; hud.toast(player.wall.tree ? 'Climbing drains stamina. Up in the crown you can rest.' : 'Climbing drains stamina, more on steeper rock.'); } } else if (e === 'slip') { sound.heave(); input.rumble(0.5, 0.4, 180); hud.toast('You lost your grip.'); } else if (e === 'stance') sound.tack(); else if (e === 'land') { sound.land(); input.rumble(0.6, 0.3, 130); } else if (e === 'splash') sound.splash(); else if (e === 'dive') { sound.plunge(); depths.puff(player.model.position.clone().add({ x: 0, y: 1, z: 0 }), 22, world.data.waterLevel(p.x, p.z), 2.2); if (!dived) { dived = true; hud.toast(`${input.glyph('sneak')} down, ${input.glyph('dodge')} up. Springs of bubbles give you air.`, 4200); } } else if (e === 'surface' || e === 'gasp') sound.surface(e === 'gasp'); else if (e === 'mount') sound.tack(); else if (e === 'hurt') { const k = player.wounds; sound.hurt(k); cam.shake = 0.6 + 0.4 * k; player.anim.w.flinch = 1; input.rumble(0.9, 0.6, 220); } else if (e === 'edge' && auto > edgeT) { edgeT = auto + 5; hud.toast('The map ends here. Turn back.'); } }
         player.events.length = 0;
         const r = regionAt(p.x, p.z); if (r !== region) { region = r; const first = !seen.has(r); seen.add(r); hud.region(r, first || auto > (hud.rt || 0)); if (first) sound.region(); hud.rt = auto + 25; }
-        guide(); hud.going(player.mount ? 'ride' : player.swimming ? 'swim' : player.state === 'climb' ? 'climb' : 'foot');
+        guide(); hud.going(player.mount ? 'ride' : player.swimming ? 'swim' : player.state === 'climb' ? 'climb' : 'foot', clock.dark > 0.45); hud.time(clock);
         const t = trip.update(p, r); if (t) { const g = pet.growth; pet.grow(pet.home ? 0 : t.growth); hud.trip(t, pet, g); setTimeout(() => sound.grow(), 900); persist(); }
         hud.vitals(player); if (depths.out1) { depths.out1 = false; sound.bubbles(); } if (player.air < 28 && player.under > 0.5 && (airT -= dt) < 0) { airT = player.air < 12 ? 0.7 : 1.3; sound.heart(); } const low = player.air < 30 && player.under > 0.5 ? 2 : 0; if (low && airWarn < 1) hud.toast('Running out of air. Get to the surface.'); airWarn = low;
         const hungry = player.food < 5 ? 2 : player.food < 30 ? 1 : 0; if (hungry > warned) hud.toast(hungry > 1 ? 'You are starving. Eat something from your pouch.' : 'Getting hungry. Open your pouch to eat.'); warned = hungry;
-        const nodes = []; gather.near(p.x, p.z, 92, (n) => n.left && nodes.push(n)); hud.minimap(p, player.yaw, cam.yaw, nodes, pet, nests, beast, marks);
+        const nodes = []; gather.near(p.x, p.z, 92, (n) => gather.there(n) && gather.open(n) && nodes.push(n)); hud.minimap(p, player.yaw, cam.yaw, nodes, pet, nests, beast, marks);
         const near = world.data.waterLevel(p.x, p.z) + 7 - p.y, f = world.data.bio(p.x, p.z, 0);
-        sound.ambient(dt, { town: r === 'town' ? 1 : 0, high: (p.y - 20) / 180, forest: f, jungle: r === 'jungle' || r === 'darklake' || r === 'ravine' ? 1 : 0, water: clamp(near / 7, 0, 1) * (p.z > 850 || r.includes('lake') || r === 'tarn' ? 1 : 0.15) });
+        sound.ambient(dt, { town: r === 'town' ? 1 : 0, high: (p.y - 20) / 180, forest: f, jungle: r === 'jungle' || r === 'darklake' || r === 'ravine' ? 1 : 0, dark: clock.dark, chorus: clock.h > 5.2 && clock.h < 7.6, water: clamp(near / 7, 0, 1) * (p.z > 850 || r.includes('lake') || r === 'tarn' ? 1 : 0.15) });
       }
     }
     if (!menu) { const o = player.cargo; nests.update(dt, player.pos, o?.held ? { o, k: player.hold.lift, at: player.state === 'drop', yaw: player.gYaw } : null, player); gather.big = nests.items; for (const e of nests.events.splice(0)) { if (e === 'nest') { hud.toast('You found a giant nest. It is on your map now.'); sound.region(); } else if (e === 'refill') gather.dirty = true; } }
     if (!menu) { const ripe = garden.update(dt); if (ripe && mode === 'play') hud.toast(`${ripe} is ripe in your garden.`); }
-    if (!menu) { baits.update(dt); baitNoise(); if (mode === 'play' && market.update(dt) && region === 'town') hud.toast('Fresh goods at the market.'); } hud.purse(money); town.update(dt); if (!menu) folk.update(dt, player, pet); gather.update(dt, player.pos); depths.update(dt, player); player.basket.update(dt);
+    if (!menu) { baits.update(dt); baitNoise(); if (mode === 'play' && market.update(dt) && region === 'town') hud.toast('Fresh goods at the market.'); } hud.purse(money); town.update(dt); if (!menu) { folk.update(dt, player, pet, clock.h); world.flyers.update(dt, clock, player.pos); } player.torch.update(dt, !player.swimming && player.stance !== 2 && player.state !== 'faint'); gather.update(dt, player.pos); depths.update(dt, player); player.basket.update(dt);
     input.flush();
   };
 
+  let lit = 1, litT = 0;
   const render = (dt) => {
-    const p = player.pos; camera.getWorldPosition(eye); fwd.subVectors(p, eye).setY(0); if (fwd.lengthSq() < 0.01) fwd.set(0, 0, 1); fwd.normalize();
+    clock.apply(); world.light(dt); if (menu === 'gear' && clock.dark > 0.02) { U.uTorch.value.set(lerp(camera.position.x, player.pos.x, 0.35), player.pos.y + 1.9, lerp(camera.position.z, player.pos.z, 0.35), 9); U.uTorchCol.value.setRGB(2.6, 1.9, 1.25).multiplyScalar(clock.dark); } const p = player.pos; camera.getWorldPosition(eye); fwd.subVectors(p, eye).setY(0); if (fwd.lengthSq() < 0.01) fwd.set(0, 0, 1); fwd.normalize();
     world.veg.update(eye, p); world.updateShadow(p, fwd);
     // Eyes adapt when stepping under the canopy or into a mountain's shade.
-    const bio = world.data.bio(p.x, p.z, 0), i = clamp(Math.round((p.x + 2048) / 2), 0, 2048) + clamp(Math.round((p.z + 2048) / 2), 0, 2048) * 2049, sun = world.data.normal[i * 4 + 3] / 255;
-    expo += (lerp(0.92, 1.62, clamp(bio * 0.9 + (1 - sun) * 0.55 + (region === 'ravine' ? 0.5 : 0), 0, 1)) - expo) * damp(1.3, dt); post.grade.uniforms.uExp.value = expo;
+    if ((litT -= dt) < 0) { litT = 0.3; lit = world.data.lit(p.x, p.y + 1.5, p.z, U.uSunDir.value); } const bio = world.data.bio(p.x, p.z, 0);
+    expo += (clock.expo * lerp(0.92, 1.62, clamp(bio * 0.9 + (1 - lit) * 0.55 + (region === 'ravine' ? 0.5 : 0), 0, 1) * (1 - 0.35 * clock.dark)) - expo) * damp(1.3, dt); post.grade.uniforms.uExp.value = expo; post.grade.uniforms.uNight.value = clock.dark;
     sound.under(depths.look(eye)); world.renderReflection(renderer, camera, eye); world.terrain.select(camera, eye);
     renderer.info.reset(); post.render(dt); if (menu === 'craft') craft.render();
   };
@@ -408,12 +436,12 @@ async function boot() {
     }
   };
   for (const i of ITEMS) if (i.kind === 'Berry') craft.bench.icon(i.id); craft.bench.warm();
-  tick(0.016); pet.icon = pet.portrait(renderer);
+  tick(0.016); pet.icon = pet.portrait(renderer); pet.iconKey = pet.looks;
   // Draw everything once behind the loading screen, the distant village included, so nothing compiles mid-walk.
   const shy = [...town.group.children, ...folk.list.map((v) => v.root), nests.items[0]?.mesh, nests.bits, beast.root, depths.snow, depths.rays, depths.bub, ...depths.plants, ...Object.values(depths.kinds), depths.list[0]?.m].filter(Boolean), was = shy.map((o) => [o.frustumCulled, o.visible]), fv = folk.group.visible; folk.group.visible = true; shy.forEach((o) => { o.frustumCulled = false; o.visible = true; }); baits.preview(baits.launch(player.pos, cam.yaw, 0)); baits.bits.visible = held.visible = true;
   render(0.016); baits.preview(null); baits.bits.visible = held.visible = false; shy.forEach((o, i) => { [o.frustumCulled, o.visible] = was[i]; }); folk.group.visible = fv;
   hud.show('title', true); const L = document.querySelector('#load'); L.style.opacity = 0; setTimeout(() => L.remove(), 950);
-  const G = { world, player, nests, beast, depths, garden, marks, wardrobe, BIG, get pet() { return pet; }, pets, folk, town, store, tools, trip, baits, craft, market, get money() { return money; }, set money(v) { money = v; }, cam, camera, input, gather, hud, renderer, inv, tick, render, opt, post, THREE, get mode() { return mode; }, get menu() { return menu; }, get scale() { return scale; }, begin, paused: false };
+  const G = { world, clock, player, nests, beast, depths, garden, marks, wardrobe, BIG, get pet() { return pet; }, pets, folk, town, store, tools, trip, baits, craft, market, get money() { return money; }, set money(v) { money = v; }, cam, camera, input, gather, hud, renderer, inv, tick, render, opt, post, THREE, get mode() { return mode; }, get menu() { return menu; }, get scale() { return scale; }, begin, paused: false };
   if (import.meta.env.DEV) window.__game = G;
   if (import.meta.env.DEV && location.search.includes('manual')) return; // tests step frames themselves
   requestAnimationFrame((t) => { last = t; frame(t); });

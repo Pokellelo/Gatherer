@@ -126,6 +126,21 @@ function buildBare(s) {
   }
 }
 
+/** A checkered loincloth torn into strips, over crushed herbs. i: 0, 1 hind leg left, right; 2, 3 foreleg; 4 round the brow. */
+function buildWrap(s, i) {
+  const n = i % 2 ? 'R' : 'L', sd = i % 2 ? -1 : 1, red = new THREE.Color('#b3261e'), white = new THREE.Color('#efe6d2'), leafy = new THREE.Color('#6f9a2c'), mix = (a, b, t) => [[a + n, 1 - t], [b + n, t]];
+  const weave2 = (u, v) => { const p = Math.abs(u % 2) < 1, q = Math.abs(v % 2) < 1; return p && q ? red : p || q ? red.clone().lerp(white, 0.55) : white; }; // the check is painted into the corners of the mesh
+  const tails = (p, out, b) => { for (const [dx, l] of [[-0.5, 0.11], [0.45, 0.085]]) s.lock([p, p.clone().addScaledVector(out, 0.022).add(V(0, -0.02, dx * 0.05)), p.clone().addScaledVector(out, 0.03).add(V(0, -l, dx * 0.1))], (t) => [0.0035, lerp(0.011, 0.017, t)], { col: red, col2: white, mat: M.cloth, b, n: 8, seg: 6, up: V(0, 0, 1) }); s.ball(p.clone().addScaledVector(out, 0.008), 0.017, red, M.cloth, b, 6); };
+  /** Rows of flat-coloured squares. P(u, v) -> point; cells across and along. */
+  const cloth = (P, nu, nv, b) => { for (let j = 0; j < nv; j++) for (let i2 = 0; i2 < nu; i2++) { const c = weave2(i2, j), g = [0, 1].map((dj) => [0, 0.5, 1].map((di) => { const u = (i2 + di) / nu, v = (j + dj) / nv; return s.v(P(u, v), c, M.cloth, b(v)); })); s.sheet(g); } };
+  if (i === 4) { const b = [['head', 1]]; cloth((u, v) => H(lerp(1.105, 1.19, v) + 0.03 * Math.cos(u * TAU), u * TAU, 0.006 + 0.009 * Math.sin(Math.PI * (0.1 + 0.8 * v)) ** 0.5), 40, 3, () => b); tails(H(1.15, 1.25, 0.014), V(1, 0.1, -0.1), b); return; }
+  const leg = i > 1 ? curve([[0.13, 0.34, 0.405, 0.09, 1], [0.17, 0.34, 0.395, 0.091, 1], [0.27, 0.337, 0.36, 0.098, 1.05], [0.36, 0.335, 0.335, 0.105, 1.1], [0.44, 0.325, 0.355, 0.112, 1.1], [0.5, 0.315, 0.375, 0.119, 1.1]]) : curve([[0.13, 0.34, -0.48, 0.087, 1], [0.15, 0.34, -0.475, 0.087, 1], [0.25, 0.335, -0.42, 0.095, 1.05], [0.36, 0.33, -0.365, 0.11, 1.1], [0.47, 0.31, -0.405, 0.134, 1.1], [0.53, 0.3, -0.43, 0.145, 1.1]]);
+  const bones = (y) => (i > 1 ? mix('arm', 'fore', smooth(0.48, 0.2, y)) : mix('thigh', 'shin', smooth(0.5, 0.22, y))), top = i > 1 ? 0.42 : 0.44, N = 4, h = 0.24 / N, on = (a, y, o) => { const [x, z, r, k] = leg(y); return V(sd * x + Math.sin(a) * (r + o), y, z + Math.cos(a) * (r * k + o)); };
+  for (let j = 0; j < N; j++) cloth((u, v) => on(u * TAU, top - (j + v * 1.12) * h + 0.014 * Math.sin(u * TAU + j), lerp(0.007, 0.018, v)), 22, 2, (v) => bones(top - (j + v) * h)); // each turn lies over the next
+  for (let q = 0; q < 6; q++) { const a = q * 1.05 + 0.3, p = on(a, top - 0.02, 0.004), out = V(Math.sin(a), 0, Math.cos(a)), d = V(out.x * 0.45, 1, out.z * 0.45).normalize(), nn = out.clone().addScaledVector(d, -out.dot(d)).normalize(), x = V().crossVectors(d, nn), L = 0.07 + 0.02 * (q % 2); s.sheet([0, 0.4, 0.75, 1].map((v) => [-1, 0, 1].map((u) => s.v(p.clone().addScaledVector(d, L * v).addScaledVector(x, u * 0.02 * Math.sin(Math.PI * (0.25 + 0.72 * v))).addScaledVector(nn, 0.006 * (1 - u * u)), leafy, M.cloth, bones(top))))); } // herbs peeping out
+  const [x, z, r] = leg(top - 0.05); tails(V(sd * (x + r + 0.016), top - 0.05, z), V(sd, 0, 0), bones(top - 0.05));
+}
+
 /** Panniers hang on the flanks behind the rider; shape matches the hunter's basket interface. */
 export const PANNIER = (sd) => ({ h: 0.36, axis: (t) => V(sd * 0.605, 0.62 + t * 0.36, -0.6), radius: (t) => [lerp(0.1, 0.15, t), lerp(0.14, 0.195, t)] });
 
@@ -161,7 +176,7 @@ export function buildArmadillo(env) {
   for (const n of NAMES) { const [p, x, y, z] = BONES[n], b = new THREE.Bone(); b.name = n; if (p) { const q = BONES[p]; b.position.set(x - q[1], y - q[2], z - q[3]); bones[p].add(b); } else b.position.set(x, y, z); bones[n] = b; list.push(b); }
   const root = new THREE.Group(), mat = creatureMaterial(env), skeleton = new THREE.Skeleton(list); root.add(bones.body);
   const mesh = (fn) => { const s = new Skin(index); fn(s); const m = new THREE.SkinnedMesh(s.geometry(), mat.material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); return m; };
-  const beast = mesh(buildBeast), tack = mesh(buildTack), bare = mesh(buildBare); root.updateMatrixWorld(true); skeleton.calculateInverses(); for (const m of [beast, tack, bare]) m.bind(skeleton, new THREE.Matrix4());
+  const beast = mesh(buildBeast), tack = mesh(buildTack), bare = mesh(buildBare); root.updateMatrixWorld(true); skeleton.calculateInverses(); const wraps = [0, 1, 2, 3, 4].map((i) => { const m = mesh((s) => buildWrap(s, i)); m.visible = false; return m; }); for (const m of [beast, tack, bare, ...wraps]) m.bind(skeleton, new THREE.Matrix4());
   const seat = new THREE.Object3D(); seat.position.set(0, S(-0.06, 0, 0.145).y - BONES.body[2], -0.06 - BONES.body[3]); bones.body.add(seat);
-  return { root, bones, rest: BONES, tack, bare, seat, damage: mat.damage, packs: { bone: bones.rump, origin: V(...BONES.rump.slice(1)), shapes: [PANNIER(1), PANNIER(-1)], each: 30 }, legs: [['thigh', 'shin', 'foot', 1, 0], ['arm', 'fore', 'paw', -1, 1]], tail: ['tail1', 'tail2', 'tail3', 'tail4'] };
+  return { root, bones, rest: BONES, tack, bare, wraps, seat, damage: mat.damage, packs: { bone: bones.rump, origin: V(...BONES.rump.slice(1)), shapes: [PANNIER(1), PANNIER(-1)], each: 30 }, legs: [['thigh', 'shin', 'foot', 1, 0], ['arm', 'fore', 'paw', -1, 1]], tail: ['tail1', 'tail2', 'tail3', 'tail4'] };
 }

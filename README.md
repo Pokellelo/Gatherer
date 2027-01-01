@@ -1,6 +1,6 @@
 # Gatherer
 
-A third-person gathering game for the browser, set in a 4 km x 4 km landscape inspired by Thailand. Built with Three.js and Vite. Terrain, plants, the hunter, animation and sound are all generated in code; there are no model or texture files.
+A third-person gathering and survival game for the browser, set in a 4 km x 4 km landscape inspired by Thailand. You live among creatures far too strong to hunt, so you plan, sneak, lure, gather and get home again. Built with Three.js and Vite. Terrain, plants, the hunter, animation and sound are all generated in code; there are no model or texture files.
 
 ## Run
 
@@ -11,7 +11,7 @@ npm run dev
 
 Open the address it prints. `npm run build` writes a static site to `dist/`, and `npm run preview` serves it.
 
-The first load builds the world (roughly 10 to 20 seconds). It is then cached, so later loads are faster.
+The first load builds the world (roughly 10 to 25 seconds). It is then cached, so later loads are faster.
 
 ## Controls
 
@@ -19,43 +19,93 @@ The first load builds the world (roughly 10 to 20 seconds). It is then cached, s
 | --- | --- | --- | --- |
 | Move | WASD | Left stick | Left stick |
 | Camera | Mouse or arrow keys | Right stick | Right stick |
-| Dash (hold) | Shift | RB, RT or L3 | R1, R2 or L3 |
-| Jump | Space | A | Cross |
-| Sneak | C | X | Square |
+| Dash, climb or swim fast (hold) | Shift | RB or RT | R1 or R2 |
+| Jump, leap off a wall, come up while diving | Space | A | Cross |
+| Sneak, let go of a wall, dive while swimming (hold) | C | X | Square |
 | Crawl flat on the ground | Z, or hold C | Hold X | Hold Square |
-| Climb | Push into a steep wall, or jump at it | Same | Same |
-| Gather, lift, set down | E | B | Circle |
+| Climb rock or a tree | Push into it, or jump at it | Same | Same |
+| Gather, lift, set down, use | E | B | Circle |
+| Pick faster | E again while the ring passes the bright mark | B | Circle |
+| Lantern | L | L3 | L3 |
 | Camera behind | Q or middle click | LB | L1 |
 | Zoom | Wheel | R3 | R3 |
 | Toggle walk | X | Tilt the stick less | Tilt the stick less |
 | Pouch | Tab | Y | Triangle |
-| Eat (in the pouch) | Enter | A | Cross |
 | Call, ride or dismount | G | D-pad up | D-pad up |
 | Pet orders (then pick one) | N, or 1 to 4 directly | D-pad down | D-pad down |
 | Companion screen | V | D-pad right | D-pad right |
 | Craft | B | D-pad left | D-pad left |
 | Throw bait (hold to aim, let go to throw, jump to cancel) | T or right mouse | LT | L2 |
-| Map | M | View | Create |
+| Map and markers | M | View | Create |
 | Pause and settings | Esc | Menu | Options |
+
+On the map, move the cursor and confirm to set a marker (up to nine, joined into a route). They show on the minimap and out in the world, and a marker you reach is struck off.
+
+## Day and night
+
+A day lasts about 23 minutes of play: long daylight, slow dawns and dusks, a shorter night. The small arc beside the minimap shows where the sun or the moon stands. Time stands still while a menu is open.
+
+- **By day** the Blue Lotus is open, the birds sing and the great beast roams.
+- **At dusk** bats pour out of a stone tower, the lanterns are lit and the temple gong sounds.
+- **At night** fireflies drift over shores and damp woods. Fireflies and Moonflowers can only be found now, and Moon Mussels give twice as much. The beast sleeps long and deeply, and sees only half as far.
+- **The lantern** hangs from a bamboo stick over your shoulder and lights about 15 m. It also makes you visible from much farther away. Crawling covers it, swimming puts it out.
+- **In the village** people go home in the evening. The stalls hold a night market from about 18:30 to 23:00, when every stall pays its better price for anything, and then stay closed until sunrise.
+
+Resting at home or in the guest house takes you to the evening or to the next morning. The garden, the market and your pets move on with the hours, and you wake up a little hungry.
+
+## Home
+
+Ban Suan is your own plot between the village and the lake. "Return home" in the pause menu takes you there, and if you collapse this is where you wake up, some hours later.
+
+- **Warehouse**: put finds away without limit, and take them out again. Crafting, sowing and tailoring at home use it directly.
+- **Bed**: rest to heal yourself and your pets and to pass the time.
+- **Wardrobe**: clothes and baskets, made once from finds and money and then yours.
+- **Shelter**: pets you leave at home eat hay, heal quickly and keep growing.
+- **Garden**: twelve beds. One find goes in and two to four come out after 7 to 18 minutes, faster in watered soil.
+
+| Clothes | What they do | Needs |
+| --- | --- | --- |
+| Trail Tunic | Nothing badly | From the start |
+| Moss Cloak | Creatures notice you from little more than half the distance, soft steps | 8 Climbing Vine, 4 Lemongrass, 2 Red Reishi, 320 baht |
+| Pearl Diver | Swim 40% faster, a breath lasts almost twice as long | 6 Sea Grapes, 3 Moon Mussel, 4 Climbing Vine, 420 baht |
+| Wind Runner | Fast, tireless, a good climber, but easy to see and hear | 2 Wild Orchid, 8 Doi Raspberry, 6 Lemongrass, 480 baht |
+
+| Basket | Holds | Needs |
+| --- | --- | --- |
+| Light Basket | 60, and makes you quick and quiet | 6 Climbing Vine, 2 Lemongrass, 120 baht |
+| Pack Basket | 100 | From the start |
+| Great Basket | 150, and weighs you down | 14 Climbing Vine, 3 Torch Ginger, 560 baht |
 
 ## The village
 
-Ban Rim Nong sits on the west shore of Nong Kaeo lake, beside the trail from the ridge camp to the bay. The house sign on the minimap always points to it, and "Return to the village" in the pause menu takes you there.
+Ban Rim Nong sits on the west shore of Nong Kaeo lake, beside the trail from the ridge camp to the bay. The signs for village and home always show at the rim of the minimap.
 
-- **Storehouse** (golden mushroom sign): put finds away without limit, including what is in your pet's panniers, and take them out again.
-- **Market** (the five striped stalls by the west gate): sell any find, or buy more. Each stall pays a quarter extra for its own trade and keeps it in stock: mushrooms, herbs, berries, vines at the weaver, and rare curiosities at the potter. Two finds are wanted at any time and pay half as much again. Demand and stock change every ten minutes of play. Buying always costs more than selling earns.
-- **Guest house** (green roof): rest to heal yourself and your pet.
-
-If you collapse, this is where you wake up.
+- **Market** (the five striped stalls by the west gate): sell any find, or buy more. Each stall pays a quarter extra for its own trade and keeps it in stock: mushrooms, herbs and flowers, berries and fruit, vines at the weaver, shells and rare curiosities at the potter. Two finds are wanted at any time and pay half as much again. Demand and stock change every ten minutes of play. Buying always costs more than selling earns.
+- **Guest house** (green roof): rest here as you would at home.
 
 ## Moving about
 
 - **Sneak** is slow and quiet, **crawl** slower still and flat in the grass. Dashing or jumping stands you up.
-- **Climb** any rock too steep to walk on, also straight out of the water. Climbing drains stamina, about twice as fast on a sheer face as on a slope you can barely not walk up, and hanging still drains a little. A full bar is worth 15 to 20 m, so plan a route along ledges, where you stand and recover. Dash climbs faster at a higher cost, jump pushes off the wall, sneak lets go. At zero you lose your grip.
+- **Climb** rock too steep to walk on, also straight out of the water, and the trunks of palms and great trees. Climbing drains stamina, more on a steeper wall, and hanging still drains a little. A full bar is worth 15 to 20 m, so plan a route along ledges, where you stand and recover. At zero you lose your grip.
+- **Stone towers**: some have a route of ledges all the way up, with a nest or rare finds on top. Others are too sheer.
+- **Dive** in lakes and the sea. A breath lasts about 40 seconds, and springs of bubbles on the bed fill your lungs again. Plants, fish and shells live down there, and flooded caves hold pearls.
+
+Fruit, orchids and honey hang in the trees. Climb to them, or ride up and pick what is in reach from the saddle.
+
+## The Hill Drake
+
+Nests with tiger-striped eggs have an owner. It sleeps curled round its nest, wanders and feeds nearby, and cannot be fought.
+
+- **It sees** ahead: about 44 m if you stand, 25 m if you sneak, 11 m if you crawl, less in cover. Your clothes, darkness and a lit lantern change that.
+- **It hears** how loud you are. Dashing, jumping, splashing and galloping carry farthest.
+- The eye above it fills as it grows suspicious and turns red when it hunts you.
+- **Bait** and a pet told to **lure** draw it away for a while. A missing egg enrages it.
+- **It can go for your pet** as well: one that lures it, strays too close, or is the only one in reach while you sit in a tree. Pets dodge most charges, less surely each time. A red `!` means yours has frozen: whistle, and it jumps aside and comes back.
+- It cannot follow up a wall or a tree or into deep water, and gives up far from its nest. It charges in a straight line, so step aside late.
 
 ## Nests and big finds
 
-Ten giant nests are hidden around the map. Each holds two or three eggs or scales too big for the basket: you carry one in both arms, at about three quarters of your usual speed. You cannot jump, climb, crawl, ride, throw or gather meanwhile, but you can sneak and dash.
+Fifteen giant nests are hidden around the map, five of them on top of towers. Each holds two or three eggs or scales too big for the basket: you carry one in both arms, at about three quarters of your usual speed. You cannot jump, climb, crawl, ride, throw or gather meanwhile, but you can sneak and dash.
 
 | Find | Any stall | Potter |
 | --- | --- | --- |
@@ -63,18 +113,19 @@ Ten giant nests are hidden around the map. Each holds two or three eggs or scale
 | Giant Scale | 280 | 350 |
 | Tiger-stripe Egg | 320 | 400 |
 | Ember Egg | 480 | 600 |
+| Cloud Egg | 560 | 700 |
 
 Eggs break if you are hurt or land hard; scales only drop. Put a find down anywhere dry and it stays there, marked on the minimap. An emptied place in a nest fills again after about 15 minutes, while you are away. Nests you have found are on the map.
 
 ## Food and the basket
 
-The food bar drains over about 14 minutes, and 2.5 times faster while dashing. Below half, the stamina bar shrinks with it, down to half length. Eat anything you have gathered from the pouch screen.
+The food bar drains over about 14 minutes, and 2.5 times faster while dashing. Below half, the stamina bar shrinks with it, down to half length. Eat anything edible from the pouch screen.
 
-Everything you carry shows up in the basket on the hunter's back, one model per item. It holds 100.
+Everything you carry shows up in the basket on the hunter's back, one model per item.
 
 ## Health
 
-There is no health bar. Damage shows on the hunter: a red flash and flinch, then dirt and scratches, a hunched limp with a hand on the ribs, and finally collapse and waking in the village. Falls over about 4 m hurt. Rest and food heal. Starving wears you down but never kills.
+There is no health bar. Damage shows on the hunter: a red flash and flinch, then dirt and scratches, a hunched limp with a hand on the ribs, and finally collapse. Falls over about 4 m hurt. Rest and food heal. Starving wears you down but never kills.
 
 ## Crafting
 
@@ -87,7 +138,7 @@ Open the bench anywhere and perform the recipe as a key combination. Berry Bait 
 
 No slips and a tight knot make 3 baits, a good job 2, a rough one 1. You can carry 12. Stopping halfway uses nothing up. Vines grow on dead stumps nearly everywhere, and the rarest berries are used last.
 
-Thrown bait floats, bounces and keeps its scent for 75 seconds. Nim runs to it and eats it unless full; whistling calls Nim off.
+Thrown bait floats, bounces and keeps its scent for 75 seconds. Nim runs to it and eats it unless full, and so does the drake; whistling calls Nim off.
 
 ## Companions
 
@@ -98,18 +149,20 @@ Orders, given on foot without pausing:
 - **Follow**: at your heel. Whistling or riding also goes back to this.
 - **Stay**: waits where it is, also after you reload.
 - **Wander**: roams within about 18 m, and still goes after bait.
-- **Lure**: runs ahead the way you are looking and circles there for 40 seconds, calling loudly. This tires it and makes it hungry. Nothing in the world reacts to the noise yet; a creature can read how far it carries from `pet.noise`.
+- **Lure**: runs ahead the way you are looking and circles there for 40 seconds, calling loudly. This draws the drake, tires the pet and makes it hungry.
+
+**Injuries.** A hit leaves a wound. The pet limps, is slower, gets only part of its health back, and cannot carry you while it is badly hurt. Stand beside it with 2 herbs and 1 climbing vine to dress the wound, which then heals in a few minutes, or rest at home. A pet that was knocked out lies still for about half a minute, or until you help it up the same way.
 
 Pets do not climb: Nim waits below and finds its own way up once you stand on top.
 
 Pets grow in two ways, and get bigger, faster and stronger as they do:
 
 - **Time**: about three hours of play from newborn to full-grown, slower when hungry and not at all when starving.
-- **Expeditions**: leave the village, explore, come home. Each trip adds up to 6%, for distance, finds and places visited. Collapsing halves it.
+- **Expeditions**: leave home, explore, come back. Each trip adds up to 6%, for distance, finds and places visited. Collapsing halves it.
 
 Nim starts at 80%, the size at which it can first be ridden.
 
-To add a pet, write a model builder like `src/pets/armadillo.js` and add an entry to `src/pets/species.js`. Each stat is a `[newborn, adult]` pair blended by the pet's `growth` (0 to 1). Only the active pet appears in the world.
+To add a pet, write a model builder like `src/pets/armadillo.js` and add an entry to `src/pets/species.js`. Each stat is a `[newborn, adult]` pair blended by the pet's `growth` (0 to 1).
 
 ## Publish to GitHub Pages
 
@@ -117,17 +170,21 @@ To add a pet, write a model builder like `src/pets/armadillo.js` and add an entr
 
 ## Where things live
 
-- `src/world/layout.js`: the map. Lakes, rivers, trails, limestone towers, camp, village plan and region names.
+- `src/main.js`: puts everything together, menus, prompts, saving, the frame loop.
+- `src/world/layout.js`: the map. Lakes, rivers, trails, limestone towers, camp, village and home plan, region names.
 - `src/world/worldgen.js`: turns the layout into terrain (runs in workers).
+- `src/world/clock.js`: the hours, where sun and moon stand, and the colours of the light. `sky.js` draws the sky, `lamps.js` the lantern light, `fireflies.js` and `flyers.js` what is in the air.
 - `src/world/items.js`: every gatherable, its rarity, price, picking time, food value and description.
-- `src/world/gatherables.js`: models and habitat tables for those items.
-- `src/world/nests.js`: the giant nests, and the eggs and scales in them: where, which, what they are worth.
-- `src/player/hunter.js`, `animator.js`, `player.js`, `camera.js`: character model, animation (poses, follow-through springs, planted feet, blinking), movement, camera.
-- `src/player/gear.js`, `basket.js`: basket, leg and ankle pouches, and what shows inside the basket.
-- `src/core/walker.js`: movement physics shared by the hunter and pets.
-- `src/town/`: the village. `buildings.js` holds the houses, temple and stalls, `town.js` places them and handles walls and floors, `villagers.js` the people, `market.js` prices, stock and demand.
-- `src/pets/`: species data, the armadillo model, four-legged animation, pet behaviour, expeditions.
+- `src/world/gatherables.js`: models and habitat tables for those items. `hanging.js` has what grows on trees, `underwater.js` the lake beds, fish and caves.
+- `src/world/nests.js`, `towers.js`, `trunks.js`: giant nests and big finds, the climbable towers, climbing trees.
+- `src/creatures/`: the Hill Drake. `drake.js` is its body, `beast.js` what it does and notices.
+- `src/player/hunter.js`, `skin.js`, `head.js`, `clothes.js`, `outfits.js`, `specials.js`: the character and everything it can wear. `wardrobe.js` lists clothes and baskets, what they cost and do.
+- `src/player/animator.js`, `player.js`, `camera.js`: animation, movement, camera. `gear.js` and `basket.js`: pouches, basket and what shows inside it.
+- `src/core/walker.js`: movement physics shared by the hunter, pets and the drake.
+- `src/town/`: village and home. `buildings.js` holds the houses, `town.js` and `home.js` place them, `villagers.js` the people and their hours, `market.js` prices, stock and demand, `garden.js` the beds.
+- `src/pets/`: species data, the armadillo model, four-legged animation, pet behaviour and injuries, expeditions.
 - `src/craft/`: `recipes.js` lists recipes and their key combinations, `craft.js` runs them, `bench.js` draws the bench, `throwing.js` handles thrown bait.
+- `src/render/`: shared shader code, mountain shadows, the final picture.
 - `src/core/input.js`: key and button bindings.
 
 Progress is saved in the browser's local storage.

@@ -85,7 +85,16 @@ The user: "make another map which you can only travel to it from they port, the 
 - [ ] Its own finds, nests, creature and map screen. Possibly a desert outfit and heat.
 - Idea: one world at a time. Travelling fades out, saves and reloads with another map id (`save.map`). `src/world/layout.js` picks its constants by that id, in the page from localStorage and in the worker from its name.
 - The pictures are in `C:\Users\pokel\.claude\projects\d--DEVELOP4Fun-Gatherer\ec9bf7f0-47fc-483f-9eb7-d0c2e87ce9a9\tool-results\`:
-  IMAGES
+  - `image-4aa1c730…png`: tall cacti before red rock mountains, green bushes, red soil
+  - `image-116f6320…png`: red mesa in the evening, cacti with many arms, pale grass
+  - `image-6ec59ea7…png`: straight sandy dirt road through cacti and bushes, grey-brown mountains
+  - `image-d2a45588…png`: forest of cacti, snowy peak under a lens-shaped cloud, round barrel cacti
+  - `image-fd75627b…png`: bighorn sheep on boulders at an orange sunset, red ocotillo flowers, sea and islands
+  - `image-c528ce30…png`: oasis, still pool between pale boulders, fan palms with dead skirts, reeds
+  - `image-25957d5c…png`: deep round turquoise spring in yellow grassland, a swimmer
+  - `image-32b9fde2…png`: brown sand cliffs along a beach, green sea
+  - `image-5d3b1c1f…png`: orange sandstone cliff with yuccas
+  - `image-b4e3e43e…png`: cliff top with Joshua trees, thorn trees and dry grass
 
 ### 6. Smaller things
 
@@ -95,7 +104,20 @@ The user: "make another map which you can only travel to it from they port, the 
 
 ## Set-up
 
-SETUP
+`handoff/gatherer-work.tar.gz` holds the working copy (`work/`), the test tools (`t/`) and the helper scripts. If the earlier scratch folder still exists (`C:\Users\pokel\AppData\Local\Temp\claude\s\245941595707\scratchpad`), use that one: it is the same or newer.
+
+1. Unpack it into your scratch folder. Link or copy the project's `node_modules` to `work/node_modules`.
+2. In `sync.py` change `W` to the new path of `work`.
+3. Serve the copy on its own port: `node node_modules/vite/bin/vite.js --port 5174 --strictPort` in `work`. Leave the user's server on 5173 alone. If it is not running, `npm run dev` in the project starts it.
+
+Scripts, all run from the scratch folder:
+
+- `python sync.py check` says whether the user changed the project since the last sync. `python sync.py push` copies the changed files from `work` into the project, and refuses if the user changed something (then merge by hand).
+- `python ctx.py "regex" 80 200` lists every match in `work/src` with that many characters around it.
+- `subst.py`: `sub('src/x.js', [(old, new), …])` replaces text that must occur exactly once. Run it from inside `work`.
+- `cd t && bash gw.sh d2 "1:moon,home" "2:camp"` runs the test script `d2.js` in up to four browser profiles at once. Pictures go to `s/d2/`, logs to `t/d2_1.log`. Helpers inside test scripts: `__look(ex,ey,ez,tx,ty,tz,fov)`, `__in(frames,x,y,{sprint,low,rise,hit})`, `pic(name)`, `ev(code)`, `log(…)`. `d1` shows one place at several hours, `d2` shows named views at night, `ns77` is the long unattended run, `u3` measures the gait.
+- `python sheet.py out.jpg 3 620 pictures…` puts pictures on one sheet.
+- `bash save.sh` renews this archive.
 
 ## Facts that save time
 

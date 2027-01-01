@@ -16,7 +16,17 @@ export const U = {
   uSkyAmb: { value: new THREE.Color(0.62, 0.72, 0.86).multiplyScalar(2.0) },
   uGndAmb: { value: new THREE.Color(0.50, 0.47, 0.28).multiplyScalar(1.35) },
   uPlayer: { value: new THREE.Vector3() },
-  uShadowFade: { value: 60 },
+  // the sky of the hour, kept up to date by world/clock.js
+  uSunPos: { value: sunDir.clone() }, uMoonPos: { value: new THREE.Vector3(0, -1, 0) }, // where they stand; uSunDir is whichever of the two casts the light
+  uZenith: { value: new THREE.Color(0.055, 0.20, 0.60) }, uMid: { value: new THREE.Color(0.50, 0.73, 0.98) }, uHazeA: { value: new THREE.Color(0.56, 0.72, 0.90) }, uHazeB: { value: new THREE.Color(0.42, 0.63, 0.92) },
+  uGlow: { value: new THREE.Color(0.55, 0.36, 0.16) }, uCloudLit: { value: new THREE.Color(1.55, 1.45, 1.30) }, uCloudDark: { value: new THREE.Color(0.58, 0.67, 0.82) },
+  uHeaven: { value: new THREE.Vector4(0, 0, 0, 0) }, // stars, afterglow, moon, turn of the sky
+  uLum: { value: new THREE.Color(1, 1, 1) }, // brightness and tint of the light compared with full day, for things that are not lit by the sun itself
+  uMist: { value: 1 },
+  uShadeTex: { value: null }, uShade: { value: new THREE.Vector2(0, 0) }, // shadows of the mountains, see shade.js
+  uLampTex: { value: null }, uLampDir: { value: null }, uLampAt: { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1, 0)) }, // lantern light round the houses, see world/lamps.js
+  uLamp: { value: new THREE.Vector2(0, 1) }, // lanterns lit, windows still awake
+  uTorch: { value: new THREE.Vector4(0, 0, 0, 0) }, uTorchCol: { value: new THREE.Color(1, 0.6, 0.3) }, // the lantern carried along: where, and how far it reaches
   uUnder: { value: new THREE.Vector4() }, // camera under water (0/1), height of that surface, loss of sight per metre
   uWaterCol: { value: new THREE.Color(0.05, 0.37, 0.33) },
   uCamRight: { value: new THREE.Vector3() },
@@ -64,7 +74,10 @@ uniform vec3 uSkyAmb;
 uniform vec3 uGndAmb;
 uniform vec3 uPlayer;
 uniform vec4 uUnder;
-uniform vec3 uWaterCol;
+uniform vec3 uWaterCol, uHazeA, uHazeB, uGlow, uLum;
+uniform float uMist;
+uniform highp sampler2D uShadeTex;
+uniform vec2 uShade;
 // The map mirrors past its borders, so the horizon never ends.
 vec2 mapCoord(vec2 xz) { return abs(mod((xz + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)} + 1.0, 2.0) - 1.0); }
 vec2 mapUv(vec2 xz) { return (mapCoord(xz) * ${(RES - 1).toFixed(1)} + 0.5) / ${RES.toFixed(1)}; }
@@ -82,12 +95,13 @@ vec3 groundNormal(vec4 nm, vec2 xz) {
   vec2 n = (nm.xy * 2.0 - 1.0) * mapFlip(xz);
   return normalize(vec3(n.x, sqrt(max(0.02, 1.0 - dot(n, n))), n.y));
 }
-float bakedSun(vec3 wp) { return texture2D(uNormalTex, mapUv(wp.xz)).a; }
+// How much of the sun or moon reaches wp past the mountains. uShadeTex: the height up to which each spot lies in shade.
+float bakedSun(vec3 wp) { return smoothstep(-1.0, -0.08, (wp.y - texture2D(uShadeTex, mapCoord(wp.xz)).r - uShade.x) * uShade.y); }
 
 vec3 hazeColor(vec3 rd) {
   float s = max(dot(rd, uSunDir), 0.0);
-  vec3 c = mix(vec3(0.56, 0.72, 0.90), vec3(0.42, 0.63, 0.92), clamp(rd.y * 3.0, 0.0, 1.0));
-  return c + vec3(0.55, 0.36, 0.16) * (0.35 * pow(s, 3.0) + 0.5 * pow(s, 14.0));
+  vec3 c = mix(uHazeA, uHazeB, clamp(rd.y * 3.0, 0.0, 1.0));
+  return c + uGlow * (0.35 * pow(s, 3.0) + 0.5 * pow(s, 14.0));
 }
 // Looking through water: what lies far away, and how light fades and ripples on the way down.
 vec3 waterHaze(vec3 rd) { return uWaterCol * mix(0.30, 1.45, smoothstep(-0.75, 0.95, rd.y)) * exp(-max(uUnder.y - cameraPosition.y, 0.0) * 0.055); }
@@ -109,7 +123,7 @@ vec3 aerial(vec3 col, vec3 wp) {
   if (uUnder.x > 0.5) return sunken(col, wp, dist, rd);
   const float b = 0.021;
   float ry = abs(rd.y) < 0.0005 ? 0.0005 : rd.y;
-  float mist = 0.00085 * exp(-max(cameraPosition.y, 0.0) * b) * (1.0 - exp(-clamp(dist * ry * b, -30.0, 30.0))) / (ry * b);
+  float mist = 0.00085 * uMist * exp(-max(cameraPosition.y, 0.0) * b) * (1.0 - exp(-clamp(dist * ry * b, -30.0, 30.0))) / (ry * b);
   float amt = 1.0 - exp(-(mist * smoothstep(20.0, 420.0, dist) + dist * 0.000235));
   return mix(col, hazeColor(rd), clamp(amt, 0.0, 1.0));
 }
@@ -124,7 +138,29 @@ vec3 grassTint(vec2 xz, vec4 bio) {
 #endif
 `;
 
-/** Gives a built-in material the world's baked sun shadow and aerial haze. */
+// Lantern light: what hangs round the houses comes from two maps (colour and mean height, mean direction), the lantern in hand is worked out here.
+const GLSL_LAMPS = /* glsl */ `
+uniform sampler2D uLampTex, uLampDir; uniform vec4 uLampAt[3]; uniform vec2 uLamp; uniform vec4 uTorch; uniform vec3 uTorchCol;
+vec3 lampLight(vec3 wp, vec3 n) {
+  vec3 l = vec3(0.0);
+  if (uLamp.x > 0.001) for (int i = 0; i < 3; i++) {
+    vec2 q = (wp.xz - uLampAt[i].xy) * uLampAt[i].z; if (max(abs(q.x), abs(q.y)) > 0.495) continue;
+    vec2 uv = vec2((q.x + 0.5 + float(i)) / 3.0, q.y + 0.5); vec4 c = textureLod(uLampTex, uv, 0.0), d = textureLod(uLampDir, uv, 0.0);
+    l += c.rgb * (0.34 + 0.9 * max(dot(n, d.xyz), 0.0)) * (1.0 - smoothstep(0.6, 4.2, wp.y - c.a)) * uLampAt[i].w * uLamp.x;
+  }
+  if (uTorch.w > 0.0) { vec3 d = uTorch.xyz - wp; float r = length(d), a = max(0.0, 1.0 - r / uTorch.w); l += uTorchCol * a * a / (0.35 + r * r * 0.11) * (0.28 + 0.8 * max(dot(n, d / max(r, 0.01)), 0.0)); }
+  return l;
+}`;
+
+/** Runs fn with the plain light of noon and no shadows, for pictures in menus. */
+export function studio(fn) {
+  const set = { uShade: [0, 0], uLamp: [0, 1], uTorch: [0, 0, 0, 0], uLum: [1, 1, 1], uHazeA: [0.56, 0.72, 0.90], uHazeB: [0.42, 0.63, 0.92], uGlow: [0, 0, 0] }, old = {};
+  for (const k in set) { old[k] = U[k].value.toArray(); U[k].value.fromArray(set[k]); } const u = U.uUnder.value.x; U.uUnder.value.x = 0;
+  try { return fn(); } finally { for (const k in set) U[k].value.fromArray(old[k]); U.uUnder.value.x = u; }
+}
+
+const ENV = THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll('envMapIntensity', '(envMapIntensity * uLum)');
+/** Gives a built-in material the world's mountain shadows, lantern light and aerial haze. */
 export function patch(mat, { vertexPars = '', vertex = '', fragPars = '', diffuse = '', normal = '', lights = null, extra = null, final = '', depth = false, hook = null } = {}) {
   mat.fog = false;
   const key = (mat.customKey = (patch.n = (patch.n || 0) + 1));
@@ -134,7 +170,7 @@ export function patch(mat, { vertexPars = '', vertex = '', fragPars = '', diffus
       .replace('#include <common>', `#include <common>\n${GLSL_COMMON}\nvarying vec3 vWPos;\n${vertexPars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\nvWPos = (mvPosition.xyz - viewMatrix[3].xyz) * mat3(viewMatrix);`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL_COMMON}\nvarying vec3 vWPos;\n${fragPars}`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL_COMMON}\nvarying vec3 vWPos;\n${depth ? '' : GLSL_LAMPS}\n${fragPars}`).replace('#include <envmap_physical_pars_fragment>', ENV);
     hook?.(sh);
     if (depth) {
       if (diffuse) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `${diffuse}\n#include <alphatest_fragment>`);
@@ -145,7 +181,7 @@ export function patch(mat, { vertexPars = '', vertex = '', fragPars = '', diffus
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin
         .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= bakedSun(vWPos);'))
-      .replace('#include <opaque_fragment>', `${final}\n outgoingLight = aerial(outgoingLight, vWPos);\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * 0.3183 * lampLight(vWPos, inverseTransformDirection(normal, viewMatrix));\n${final}\n outgoingLight = aerial(outgoingLight, vWPos);\n#include <opaque_fragment>`);
     if (lights) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', lights));
   };
   mat.customProgramCacheKey = () => 'w' + key;

@@ -1,6 +1,7 @@
 // The garden beds at home: plant one of what you found, water it, and come back to a few more of it.
 import * as THREE from 'three';
 import { HOME } from '../world/layout.js';
+import { patch } from '../render/shared.js';
 import { ITEM, ITEMS } from '../world/items.js';
 import { clamp01, hash2, lerp } from '../core/math.js';
 
@@ -18,7 +19,7 @@ export class Garden {
     this.gather = gather; gather.garden = this; this.t = 0; this.group = new THREE.Group();
     this.plots = HOME.beds.map(([x, z], i) => ({ i, x: HOME.x + x, z: HOME.z + z, y: HOME.y + 0.25, id: null, g: 0, wet: 0, node: null }));
     const g = new THREE.SphereGeometry(0.52, 18, 8, 0, 6.3, 0, 1.5708), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const x = p.getX(j), z = p.getZ(j), k = 1 + 0.1 * Math.sin(x * 21) * Math.cos(z * 17); p.setXYZ(j, x * k, p.getY(j) * 0.17 * k, z * k); } g.computeVertexNormals();
-    this.soil = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial(), this.plots.length); this.soil.receiveShadow = true; this.soil.frustumCulled = false; const M = new THREE.Matrix4(); this.plots.forEach((q, i) => this.soil.setMatrixAt(i, M.makeRotationY(i * 1.7).setPosition(q.x, q.y - 0.03, q.z))); this.group.add(this.soil);
+    this.soil = new THREE.InstancedMesh(g, patch(new THREE.MeshLambertMaterial()), this.plots.length); this.soil.receiveShadow = true; this.soil.frustumCulled = false; const M = new THREE.Matrix4(); this.plots.forEach((q, i) => this.soil.setMatrixAt(i, M.makeRotationY(i * 1.7).setPosition(q.x, q.y - 0.03, q.z))); this.group.add(this.soil);
     if (Array.isArray(save)) save.forEach((s, i) => { const q = this.plots[i]; if (!q || !s || !SEEDS.some((o) => o.id === s.id)) return; this.sow(q, s.id); q.g = clamp01(+s.g || 0); q.wet = Math.max(0, +s.wet || 0); if (q.g >= 1) { this.ripen(q); q.node.left = Math.max(1, Math.min(q.node.max, +s.left || q.node.max)); } });
     this.show();
   }

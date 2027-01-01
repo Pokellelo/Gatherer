@@ -13,7 +13,7 @@ export class Town extends Place {
     const k = new Kit(11); k.m.setPosition(TOWN.x, TOWN.y, TOWN.z);
     for (const b of TOWN.buildings) { k.at(b.x, 0, b.z, b.rot, () => build(k, b)); this.shape(b); }
     this.square(k); this.lights(k); this.garden(k); this.pier(k);
-    this.group.add(k.mesh(this.mat)); this.moor();
+    this.group.add(k.mesh(this.mat)); this.lamps = k.lamps; this.moor();
   }
 
   // --- the places between the buildings ---------------------------------------------------------

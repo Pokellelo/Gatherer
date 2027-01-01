@@ -4,6 +4,7 @@ import { clamp, damp, lerp, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, E = new THREE.Euler(), Q = () => new THREE.Quaternion();
 const DOWN = V(0, -1, 0);
+const BEAT = [[0, 0, 0], [0.5, 0.5, 0.1], [0.25, 0.5, 0.5], [0.75, 1, 0.6]]; // when each leg steps, walking, trotting and galloping
 
 export class QuadRig {
   constructor(model) {
@@ -14,7 +15,7 @@ export class QuadRig {
     this.base = B('body'); this.loc = { rump: loc('rump'), chest: loc('chest') };
   }
 
-  /** st: { speed, turn, grounded, vy, swimming, lie, sniff, lookYaw } in world units; ground(x, z) -> height. */
+  /** st: { speed, turn, grounded, vy, swimming, lie, sniff, lookYaw, limp, leg } in world units; ground(x, z) -> height. limp: 0..1, how badly leg (0, 1 hind left, right, 2, 3 fore) hurts. */
   update(dt, st, ground) {
     this.t += dt; const t = this.t, root = this.root, sc = root.scale.x, w = this.w, b = this.bones, v = st.speed / sc;
     const to = (k, x, r) => (w[k] += (x - w[k]) * damp(r, dt)); to('air', !st.grounded && !st.swimming ? 1 : 0, 10); to('swim', st.swimming ? 1 : 0, 6); to('lie', st.lie ? 1 : 0, 2.6); to('sniff', st.sniff ? 1 : 0, 3);
@@ -32,24 +33,26 @@ export class QuadRig {
     this.dipV += (-this.dip * 170 - this.dipV * 15) * dt; this.dip += this.dipV * dt;
     const breath = Math.sin(t * 1.5) * (1 - go), air = w.air, up = clamp(st.vy * 0.05, -0.45, 0.45), swim = w.swim, lie = w.lie * (1 - go) * (1 - swim);
     const y = this.base.y - 0.045 + this.lift + breath * 0.006 + go * ((1 - gal) * 0.02 * Math.cos(ph * TAU * 2) + gal * 0.06 * Math.sin(ph * TAU + 0.6)) - lie * 0.4 + clamp(this.dip, -0.3, 0.05) + swim * 0.02 * Math.sin(t * 2.2);
+    const limp = (this.limp = (this.limp || 0) + ((st.limp || 0) - (this.limp || 0)) * damp(3, dt)) * (1 - w.lie) * (1 - swim) * (1 - air), lame = st.leg || 0, foreLeg = lame > 1, sore = limp * go * Math.cos((ph + lerp(lerp(BEAT[lame][0], BEAT[lame][1], trot), BEAT[lame][2], gal) - stance / 2) * TAU), slack = limp * (1 - go), ls = lame % 2 ? -1 : 1; // the body rises off the sore leg and drops on the sound one
     const flex = gal * go * 0.15 * cw;
-    const hq = Q().setFromEuler(E.set(this.pitch + gal * go * 0.1 * sw - up * air * 0.6 - swim * 0.1, 0, this.roll - this.lean * (1 - lie) + go * (1 - gal) * 0.03 * cw, 'YXZ')), hp = V(0, y, this.base.z);
+    const hq = Q().setFromEuler(E.set(this.pitch + gal * go * 0.1 * sw - up * air * 0.6 - swim * 0.1 + sore * (foreLeg ? -0.045 : 0.045), 0, this.roll - this.lean * (1 - lie) + go * (1 - gal) * 0.03 * cw + ls * (sore * 0.05 + slack * 0.03), 'YXZ')), hp = V(0, y + sore * 0.028 - limp * 0.012, this.base.z);
     b.body.position.copy(hp); b.body.quaternion.copy(hq);
     b.rump.quaternion.setFromEuler(E.set(-flex + lie * 0.03, -this.bend * 0.05 + go * (1 - gal) * 0.05 * sw, 0, 'YXZ')); b.chest.quaternion.setFromEuler(E.set(flex + lie * 0.02, this.bend * 0.06 - go * (1 - gal) * 0.05 * sw, 0, 'YXZ'));
     // head and ears
     this.lookY += (clamp(st.lookYaw || 0, -0.9, 0.9) * (1 - gal) + this.bend * 0.16 - this.lookY) * damp(4, dt);
     const sn = w.sniff * (1 - go), ss = Math.sin(t * 9) * 0.05 * sn;
-    b.neck.quaternion.setFromEuler(E.set(0.42 * sn - this.pitch * 0.45 - flex * 0.7 - lie * 0.02 + breath * 0.012 + swim * -0.3, this.lookY * 0.45, 0, 'YXZ')); b.head.quaternion.setFromEuler(E.set(0.2 * sn + ss - this.pitch * 0.3 - gal * 0.12 + go * 0.04 * Math.sin(ph * TAU * 2) - swim * 0.2, this.lookY * 0.55 + Math.sin(t * 2.1) * 0.12 * sn, Math.sin(t * 0.6) * 0.05 * (1 - go), 'YXZ'));
+    b.neck.quaternion.setFromEuler(E.set(0.42 * sn - this.pitch * 0.45 - flex * 0.7 - lie * 0.02 + breath * 0.012 + swim * -0.3 - sore * (foreLeg ? 0.17 : 0.07) + limp * 0.1, this.lookY * 0.45, 0, 'YXZ')); b.head.quaternion.setFromEuler(E.set(0.2 * sn + ss - this.pitch * 0.3 - gal * 0.12 + go * 0.04 * Math.sin(ph * TAU * 2) - swim * 0.2, this.lookY * 0.55 + Math.sin(t * 2.1) * 0.12 * sn, Math.sin(t * 0.6) * 0.05 * (1 - go), 'YXZ'));
     for (const [n, sd, o] of [['earL', 1, 0], ['earR', -1, 2.3]]) { const tw = Math.pow(Math.max(0, Math.sin(t * 0.9 + o)), 40) * Math.sin(t * 40) * 0.3; b[n].quaternion.setFromEuler(E.set(-0.55 * gal * go - 0.12 * go * Math.cos(ph * TAU * 2 + o), sd * tw, sd * -(0.1 * gal + tw * 0.5), 'YXZ')); }
     this.tail.forEach((n, i) => b[n].quaternion.setFromEuler(E.set((gal * go * 0.14 + swim * 0.12 + lie * (i ? 0.06 : -0.1)) + go * 0.05 * Math.sin(ph * TAU * 2 - i), -this.bend * 0.1 + Math.sin(t * (1.1 + go * 2) - i * 0.7) * (0.06 + 0.05 * go + lie * 0.1), 0, 'YXZ')));
 
     // legs
-    const off = [[0, 0, 0], [0.5, 0.5, 0.1], [0.25, 0.5, 0.5], [0.75, 1, 0.6]], parent = { 0: 'rump', 1: 'chest' };
+    const off = BEAT, parent = { 0: 'rump', 1: 'chest' };
     this.L.forEach((l, i) => {
       const o = lerp(lerp(off[i][0], off[i][1], trot), off[i][2], gal); let f = ph + o; f -= Math.floor(f);
       let z, up2, tilt; if (f < stance) { const k = f / stance; z = lerp(0.5, -0.5, k) * S; up2 = 0; tilt = 0.5 * smooth(0.75, 1, k); } else { const k = (f - stance) / (1 - stance), e = k * k * (3 - 2 * k); z = lerp(-0.5, 0.5, e) * S; up2 = Math.sin(Math.PI * k) * lift * go; tilt = lerp(0.7, -0.25, smooth(0, 0.8, k)); }
+      if (limp > 0.01 && i === lame) { z *= 1 - 0.45 * limp; up2 += limp * (0.035 * go + 0.055 * (1 - go)); tilt = lerp(tilt, 0.55, 0.5 * limp); } // barely touches the ground
       const hx = l.home.x, want = gy(hx, l.home.z + z) * on; l.y = l.y === null ? want : l.y + (want - l.y) * damp(22, dt);
-      const target = V(hx * (1 + lie * 0.12), l.home.y + l.y + up2, l.home.z + z); tilt *= go;
+      const target = V(hx * (1 + lie * 0.12), l.home.y + l.y + up2, l.home.z + z); tilt *= Math.max(go, i === lame ? limp : 0);
       const pq = hq.clone().multiply(b[parent[l.front]].quaternion), hip = l.hip.clone().applyQuaternion(pq).add(this.loc[parent[l.front]].clone().applyQuaternion(hq)).add(hp);
       // off the ground the feet are carried by the body: tucked in a leap, paddling in water
       if (air > 0.01 || swim > 0.01) { const pad = Math.sin(t * (5 + s) + i * 1.57), c = V(hx, lerp(l.home.y + 0.16, l.home.y + 0.14 + 0.07 * pad, swim), l.home.z + lerp(l.front ? 0.12 + up * 0.3 : -0.1 - up * 0.2, 0.16 * Math.cos(t * (5 + s) + i * 1.57), swim)).sub(this.base).applyQuaternion(hq).add(hp); target.lerp(c, Math.max(air, swim)); tilt = lerp(tilt, 0.5, Math.max(air, swim)); }

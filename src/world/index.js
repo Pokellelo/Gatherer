@@ -6,6 +6,11 @@ import { Water } from './water.js';
 import { makeSky } from './sky.js';
 import { Vegetation } from './vegetation.js';
 import { Landmarks } from './landmarks.js';
+import { Lamps } from './lamps.js';
+import { Fireflies } from './fireflies.js';
+import { Flyers } from './flyers.js';
+import { Shade } from '../render/shade.js';
+import { CAMP, HOME, TOWN } from './layout.js';
 import { U, makeNoiseTexture, sunDir } from '../render/shared.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -17,7 +22,7 @@ export class World {
     this.data = new WorldData();
     await this.data.generate((p) => progress(p * 0.7, p < 0.5 ? 'Raising the mountains' : 'Filling the lakes'));
     U.uHeightTex.value = this.data.heightTex; U.uNormalTex.value = this.data.normalTex; U.uBiomeTex.value = this.data.biomeTex;
-    U.uNoiseTex.value = makeNoiseTexture();
+    U.uNoiseTex.value = makeNoiseTexture(); this.shade = new Shade(renderer, quality.shadow > 1024 ? 2048 : 1024);
     progress(0.74, 'Growing the jungle'); await tick();
     this.veg = new Vegetation(renderer, this.data, quality);
     progress(0.88, 'Pitching the tents'); await tick();
@@ -25,7 +30,10 @@ export class World {
     this.water = new Water();
     this.sky = makeSky();
     this.landmarks = new Landmarks(this.data, this.veg);
-    scene.add(this.terrain.mesh, this.water.group, this.sky, this.veg.group, this.veg.far, this.landmarks.group);
+    { const m = this.landmarks, warm = new THREE.Color(1, 0.50, 0.17), at = (l) => l.map(({ p, hex, s = 1, power, reach, low }) => { const c = new THREE.Color(hex), q = 1 / Math.max(c.r, c.g, c.b); return { x: p.x, y: p.y, z: p.z, color: c.multiplyScalar(q).lerp(warm, 0.5), power: power ?? 1.15 * s * s, reach, low }; });
+      this.lamps = new Lamps([{ x: TOWN.x + 14, z: TOWN.z, size: 176, lamps: at(m.town.lamps) }, { x: HOME.x, z: HOME.z, size: 64, lamps: at(m.home.lamps) }, { x: CAMP.x, z: CAMP.z, size: 60, lamps: at(m.lamps) }]); }
+    this.flies = new Fireflies(); this.flyers = new Flyers(this);
+    scene.add(this.terrain.mesh, this.water.group, this.sky, this.veg.group, this.veg.far, this.landmarks.group, this.flies.mesh, this.flyers.group);
 
     const sun = (this.sun = new THREE.DirectionalLight(U.uSunCol.value, 1));
     sun.castShadow = true;
@@ -45,6 +53,9 @@ export class World {
     pm.dispose();
     this.right = new THREE.Vector3(); this.upv = new THREE.Vector3(); this.c = new THREE.Vector3();
   }
+
+  /** The light of the hour: call after the clock has moved on. */
+  light(dt) { this.sun.color.copy(U.uSunCol.value); this.hemi.color.copy(U.uSkyAmb.value); this.hemi.groundColor.copy(U.uGndAmb.value); this.shade.update(); this.lamps.update(dt); this.flies.update(this.clock); }
 
   /** Ground including walkways. */
   ground(x, z, y = Infinity) {

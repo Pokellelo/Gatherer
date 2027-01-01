@@ -188,6 +188,8 @@ export class Nests {
     for (const i of s?.found || []) if (this.list[i]) this.found.add(i);
   }
 
+  /** Time that went by unseen. */
+  lapse(s) { for (const n of this.list) for (const q of n.slots) if (q.t > 0) q.t = Math.max(0.01, q.t - s); }
   /** p: the hunter. hold: null, or { o, at, yaw, k } with the load k of the way from the ground (at) to the arms. */
   update(dt, p, hold, model) {
     this.shatter(dt);

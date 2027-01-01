@@ -5,11 +5,11 @@ import { rng } from '../core/math.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Surface kinds understood by townMaterial(). */
-export const K = { WOOD: 0, TILE: 1, PLASTER: 2, THATCH: 3, CLOTH: 4, GOLD: 5, LAMP: 6, STONE: 7 };
+export const K = { WOOD: 0, TILE: 1, PLASTER: 2, THATCH: 3, CLOTH: 4, GOLD: 5, LAMP: 6, STONE: 7, PANE: 8 };
 const TAU = Math.PI * 2, UP = V(0, 1, 0);
 
 export class Kit {
-  constructor(seed = 5) { this.p = []; this.n = []; this.c = []; this.k = []; this.m = new THREE.Matrix4(); this.r = rng(seed); this.col = new Map(); }
+  constructor(seed = 5) { this.p = []; this.n = []; this.c = []; this.k = []; this.m = new THREE.Matrix4(); this.r = rng(seed); this.col = new Map(); this.lamps = []; } // lamps: every lantern hung, { p: where in the world, hex, s: size }
   /** Everything built by fn sits at x, y, z turned by rot. */
   at(x, y, z, rot, fn) { const old = this.m; this.m = old.clone().multiply(new THREE.Matrix4().makeRotationY(rot).setPosition(x, y, z)); fn(this); this.m = old; }
   world(x, y, z) { return V(x, y, z).applyMatrix4(this.m); }
@@ -99,7 +99,8 @@ export function townMaterial() {
         else if (kd == 5) { c *= 0.66 + 0.6 * n.r; }
         else if (kd == 7) { c *= (0.55 + 0.7 * m.r) * (0.8 + 0.4 * n.r) * mix(0.72, 1.0, smoothstep(0.1, 0.5, m.b)); c = mix(c, vec3(0.085, 0.12, 0.035), smoothstep(0.56, 0.78, n.g) * 0.45); }
         diffuseColor.rgb = c; }`,
-    final: /* glsl */ `if (kd == 6) outgoingLight = diffuseColor.rgb * 1.7 * (0.75 + 0.4 * abs(dot(normal, normalize(vViewPosition)))) + outgoingLight * 0.25;
-      if (kd == 5) { vec3 r = reflect(-normalize(vViewPosition), normal); float s = max(dot(r, normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)), 0.0); outgoingLight += diffuseColor.rgb * (1.1 * smoothstep(-0.2, 1.0, (vec4(r, 0.0) * viewMatrix).y) + 7.0 * pow(s, 26.0) * bakedSun(vWPos)); }`,
+    final: /* glsl */ `if (kd == 6) outgoingLight = diffuseColor.rgb * mix(0.55 * min(1.0, uLum.g), 2.3, uLamp.x) * (0.75 + 0.4 * abs(dot(normal, normalize(vViewPosition)))) + outgoingLight * mix(0.62, 0.25, uLamp.x); // paper by day, a light by night
+      if (kd == 8 && uLamp.x > 0.0) { float h = fract(vColor.r * 40000.0); outgoingLight += vec3(1.05, 0.46, 0.13) * uLamp.x * smoothstep(0.0, 0.12, uLamp.y - h) * (0.7 + 0.5 * h); } // every window goes dark at its own time
+      if (kd == 5) { vec3 r = reflect(-normalize(vViewPosition), normal); float s = max(dot(r, normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)), 0.0); outgoingLight += diffuseColor.rgb * (1.1 * smoothstep(-0.2, 1.0, (vec4(r, 0.0) * viewMatrix).y) * uLum + uSunCol * 0.85 * pow(s, 26.0) * bakedSun(vWPos)); }`,
   });
 }

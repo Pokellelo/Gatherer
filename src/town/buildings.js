@@ -39,7 +39,7 @@ function gableGold(k, W, y, H, z) {
 }
 export function window(k, x, y, z, rot, { w = 0.8, h = 1, hex = DARK, shut = PALE, kind = WOOD, open = true } = {}) {
   k.at(x, y, z, rot, () => {
-    k.box(0, 0, 0, w, h, 0.03, 0x120c08, PLASTER); for (const s of [1, -1]) { k.box(s * (w / 2 + 0.04), -0.06, 0.02, 0.09, h + 0.14, 0.09, hex, kind); if (open) k.box(s * (w * 0.72), 0, 0.12, w * 0.5, h, 0.035, shut, WOOD, s * 0.5); else k.box(s * w * 0.25, 0.01, 0.03, w * 0.48, h - 0.02, 0.03, shut, kind === GOLD ? PLASTER : WOOD); }
+    k.box(0, 0, 0, w, h, 0.03, 0x120c08, K.PANE); for (const s of [1, -1]) { k.box(s * (w / 2 + 0.04), -0.06, 0.02, 0.09, h + 0.14, 0.09, hex, kind); if (open) k.box(s * (w * 0.72), 0, 0.12, w * 0.5, h, 0.035, shut, WOOD, s * 0.5); else k.box(s * w * 0.25, 0.01, 0.03, w * 0.48, h - 0.02, 0.03, shut, kind === GOLD ? PLASTER : WOOD); }
     k.box(0, h, 0.02, w + 0.24, 0.1, 0.11, hex, kind); k.box(0, -0.1, 0.04, w + 0.24, 0.1, 0.15, hex, kind);
   });
 }
@@ -47,7 +47,7 @@ function stairs(k, x, z, top, w, n, hex = TEAK) { const run = 0.27; for (let i =
 export function rail(k, a, b, y, hex = TEAK) { const n = Math.max(1, Math.round(a.distanceTo(b) / 0.3)); k.beam(a.clone().setY(y + 0.85), b.clone().setY(y + 0.85), 0.09, 0.07, hex); k.beam(a.clone().setY(y + 0.15), b.clone().setY(y + 0.15), 0.06, 0.06, hex); for (let i = 0; i <= n; i++) { const p = a.clone().lerp(b, i / n); k.box(p.x, y, p.z, i % n ? 0.045 : 0.1, 0.87, i % n ? 0.045 : 0.1, hex); } }
 export const jar = (k, x, y, z, r, hex = 0x6a3f2a) => k.lathe(x, y, z, [[r * 0.55, 0], [r * 0.95, r * 0.55], [r, r * 0.95], [r * 0.7, r * 1.45], [r * 0.55, r * 1.55], [r * 0.68, r * 1.68], [r * 0.5, r * 1.66], [0, r * 1.45]], hex, STONE, 11);
 export function basketOf(k, x, y, z, r, fill, n = 9) { k.lathe(x, y, z, [[r * 0.7, 0], [r * 0.95, r * 0.5], [r, r * 0.85], [r * 0.9, r * 0.85], [0, r * 0.66]], 0xa9824c, THATCH, 10); if (fill) for (let i = 0; i < n; i++) { const a = i * 2.4, d = r * 0.66 * Math.sqrt(i / n), s = r * 0.3 * k.shade(0.3); k.ball(x + S(a) * d, y + r * 0.8 + (1 - d / r) * r * 0.16, z + C(a) * d, s, Array.isArray(fill) ? fill[i % fill.length] : fill, PLASTER, 6); } }
-export function lantern(k, x, y, z, hex, s = 1) { k.lathe(x, y, z, [[0.05 * s, 0], [0.17 * s, 0.1 * s], [0.2 * s, 0.22 * s], [0.15 * s, 0.36 * s], [0.06 * s, 0.42 * s]], hex, LAMP, 10); k.lathe(x, y + 0.42 * s, z, [[0.075 * s, 0], [0.05 * s, 0.05 * s], [0, 0.05 * s]], LEAF, GOLD, 8); k.box(x, y - 0.2 * s, z, 0.07 * s, 0.2 * s, 0.012, hex, CLOTH); }
+export function lantern(k, x, y, z, hex, s = 1) { k.lamps.push({ p: k.world(x, y + 0.2 * s, z), hex, s }); k.lathe(x, y, z, [[0.05 * s, 0], [0.17 * s, 0.1 * s], [0.2 * s, 0.22 * s], [0.15 * s, 0.36 * s], [0.06 * s, 0.42 * s]], hex, LAMP, 10); k.lathe(x, y + 0.42 * s, z, [[0.075 * s, 0], [0.05 * s, 0.05 * s], [0, 0.05 * s]], LEAF, GOLD, 8); k.box(x, y - 0.2 * s, z, 0.07 * s, 0.2 * s, 0.012, hex, CLOTH); }
 /** Rope with lanterns between two points. */
 export const LAMPS = [0xff8a2a, 0xf2482c, 0xffc24a, 0xfff0c8, 0xe9557e, 0x6fc0a4];
 export function garland(k, a, b, n, sag = 0.6, o = 0) { const P = (t) => a.clone().lerp(b, t).add(V(0, -4 * sag * t * (1 - t), 0)), m = 8; k.tube(Array.from({ length: m + 1 }, (_, i) => P(i / m)), 0.012, 0x3a2b1c, WOOD, 3, false); for (let i = 1; i <= n; i++) { const p = P(i / (n + 1)); lantern(k, p.x, p.y - 0.47, p.z, LAMPS[(i * 2 + o) % LAMPS.length]); } }

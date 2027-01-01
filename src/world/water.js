@@ -45,7 +45,7 @@ export class Water {
           vec3 d = vWPos - cameraPosition; float dist = length(d); vec3 rd = d / dist;
           if (uUnder.x > 0.5) { // from below: the sky squeezed into a round window, the deep mirrored all around it
             vec2 rp = ripple(vWPos.xz, 0.16, vec2(0.011, 0.017)) * 0.4 + ripple(vWPos.xz, 0.047, vec2(-0.006, 0.0045)) * 0.6; vec3 m = normalize(vec3(-rp.x * 0.05, 1.0, -rp.y * 0.05)); float c0 = dot(rd, m);
-            vec3 out0 = refract(rd, -m, 1.33); float win = smoothstep(0.655, 0.735, c0); vec3 sky = skyColor(normalize(vec3(out0.x, max(out0.y, 0.05), out0.z)), false) * 1.15 + vec3(1.0, 0.9, 0.7) * 5.0 * pow(max(dot(normalize(out0 + 1e-4), uSunDir), 0.0), 90.0);
+            vec3 out0 = refract(rd, -m, 1.33); float win = smoothstep(0.655, 0.735, c0); vec3 sky = skyColor(normalize(vec3(out0.x, max(out0.y, 0.05), out0.z)), false) * 1.15 + uSunCol * 1.2 * pow(max(dot(normalize(out0 + 1e-4), uSunDir), 0.0), 90.0);
             vec3 mir = waterHaze(reflect(rd, -m)) * 1.5 + uWaterCol * 0.5 * smoothstep(0.2, 0.9, abs(rp.x + rp.y) * 0.25); gl_FragColor = vec4(mix(waterHaze(rd), mix(mir, sky * mix(vec3(1.0), uWaterCol * 2.2, 0.45), win), exp(-dist * uUnder.z)), 1.0); return;
           }
           float sea = smoothstep(900.0, 1120.0, abs(vWPos.z)) * step(uLevel, 0.5);
@@ -64,7 +64,8 @@ export class Water {
           float view = depth / max(0.18, -rd.y * 0.75 + 0.25);
           vec3 body = mix(shallow, deep, 1.0 - exp(-view * mix(0.16, 0.085, sea)));
           float sun = bakedSun(vWPos);
-          body *= 0.42 + 0.95 * sun;
+          vec3 light = 0.42 * uSkyAmb / vec3(1.24, 1.44, 1.72) + 0.95 * sun * uSunCol / vec3(4.3, 3.698, 2.838); // 1.37 at noon
+          body *= light;
           float alpha = 1.0 - exp(-view * mix(mix(0.55, 0.42, sea), 0.95, jungle));
 
           vec3 rr = reflect(rd, n); rr.y = abs(rr.y);
@@ -79,7 +80,7 @@ export class Water {
           // glitter
           vec3 hN = normalize(vec3(-r.x * 0.10, 1.0, -r.y * 0.10));
           float sp = pow(max(dot(reflect(rd, hN), uSunDir), 0.0), 420.0);
-          col += vec3(1.0, 0.86, 0.62) * sp * 9.0 * sun;
+          col += uSunCol * (uSunCol.b > uSunCol.r ? 7.0 : 2.1) * sp * sun; // the moon leaves a brighter path than it would
           // lapping foam
           float nf = texture2D(uNoiseTex, vWPos.xz * 0.11 + uTime * 0.012).r;
           float wave = 0.5 + 0.5 * sin(uTime * 0.9 - depth * 5.0 + nf * 6.0);
@@ -88,7 +89,7 @@ export class Water {
           // rings around a wading hunter
           float pd = distance(vWPos.xz, uPlayer.xz);
           if (pd < 3.2 && uPlayer.y < vWPos.y + 0.1 && uPlayer.y > vWPos.y - 1.75) foam += 0.22 * smoothstep(0.75, 1.0, sin(pd * 9.0 - uTime * 7.0)) * smoothstep(3.2, 0.4, pd);
-          col = mix(col, vec3(0.92, 0.95, 0.94) * (0.45 + 0.75 * sun), clamp(foam, 0.0, 1.0));
+          col = mix(col, vec3(0.92, 0.95, 0.94) * light * 0.9, clamp(foam, 0.0, 1.0));
           alpha = max(max(alpha, fres), foam);
           alpha *= smoothstep(-0.02, 0.10, depth);
           gl_FragColor = vec4(aerial(col, vWPos), alpha);

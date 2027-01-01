@@ -1,7 +1,7 @@
 import { ITEMS, ITEM } from '../world/items.js';
 import { REGIONS, HALF, SIZE, RES, CAMP, TOWN, HOME, LAKES, SUN, PLAY } from '../world/layout.js';
 import { STALLS } from '../town/market.js';
-import { ORDERS } from '../pets/pet.js';
+import { ORDERS, LEGS } from '../pets/pet.js';
 import { cropOf } from '../town/garden.js';
 import { BAGS, FITS, TRAITS, effect } from '../player/wardrobe.js';
 import { clamp, lerp } from '../core/math.js';
@@ -25,9 +25,9 @@ export class Hud {
     const ui = (this.ui = document.createElement('div')); ui.id = 'ui';
     ui.innerHTML = `
       <div id="hud" class="hide">
-        <div id="vitals"><div class="nm">Stamina</div><div class="bar"><i></i><s></s></div><div class="nm">Food</div><div class="bar food"><i></i></div><div id="air" class="hide"><div class="nm">Air</div><div class="bar air"><i></i></div></div><div id="purse">${COIN}<b>0</b></div><div id="order" class="hide"></div><div id="steed" class="hide"><div class="nm"></div><div class="bar hp"><i></i></div><div class="bar food"><i></i></div></div></div>
-        <div id="mini"><canvas width="380" height="380"></canvas><div class="rg"></div></div>
-        <div id="prompt" class="hide"></div><div id="watch" class="hide"><svg viewBox="0 0 48 30"><defs><clipPath id="wc"><rect x="0" y="30" width="48" height="30"/></clipPath></defs><path class="bk" d="M2 15Q24-7 46 15Q24 37 2 15z"/><path class="fl" clip-path="url(#wc)" d="M2 15Q24-7 46 15Q24 37 2 15z"/><path class="ln" d="M2 15Q24-7 46 15Q24 37 2 15z"/><ellipse class="pu" cx="24" cy="15" rx="3.4" ry="8"/><path class="sh" d="M4 14Q24 28 44 14M12 20l-3 5M24 22v6M36 20l3 5"/></svg><span></span></div>
+        <div id="vitals"><div class="nm">Stamina</div><div class="bar"><i></i><s></s></div><div class="nm">Food</div><div class="bar food"><i></i></div><div id="air" class="hide"><div class="nm">Air</div><div class="bar air"><i></i></div></div><div id="purse">${COIN}<b>0</b></div><div id="order" class="hide"></div><div id="steed" class="hide"><div class="nm"></div><div class="bar hp"><i></i><s></s></div><div class="bar food"><i></i></div></div></div>
+        <div id="mini"><canvas width="380" height="380"></canvas><div class="tm"><svg viewBox="0 0 48 27"><path d="M4 24A20 20 0 0 1 44 24M1 24H47"/><circle class="su" r="5"/><path class="mo" d="M2.6-4.6A5.3 5.3 0 1 0 2.6 4.6A4.3 4.3 0 0 1 2.6-4.6z"/></svg><span></span></div><div class="rg"></div></div>
+        <div id="prompt" class="hide"></div><div id="watch" class="hide"><svg viewBox="0 0 48 30"><defs><clipPath id="wc"><rect x="0" y="30" width="48" height="30"/></clipPath></defs><path class="bk" d="M2 15Q24-7 46 15Q24 37 2 15z"/><path class="fl" clip-path="url(#wc)" d="M2 15Q24-7 46 15Q24 37 2 15z"/><path class="ln" d="M2 15Q24-7 46 15Q24 37 2 15z"/><ellipse class="pu" cx="24" cy="15" rx="3.4" ry="8"/><path class="sh" d="M4 14Q24 28 44 14M12 20l-3 5M24 22v6M36 20l3 5"/></svg><span></span></div><div id="alarm" class="hide"></div>
         <div id="ring" class="hide"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="30"/><circle cx="37" cy="37" r="30"/><circle class="sp" cx="37" cy="37" r="30"/><path class="hd" d="M60 37h14"/></svg><img alt=""></div>
         <div id="tool" class="hide"><img alt=""><b></b><span></span></div><div id="orders" class="hide"></div><div id="trip" class="hide"></div><div id="feed"></div><div id="place" class="hide"><h2></h2><p></p></div><div id="hints"></div><div id="toast" class="hide"></div><div id="mark" class="hide"><svg viewBox="0 0 24 32"><path d="M12 31C5 20 2 16 2 11a10 10 0 0 1 20 0c0 5-3 9-10 20z"/><circle cx="12" cy="11" r="4"/></svg><span></span></div>
       </div>
@@ -35,7 +35,7 @@ export class Hud {
       <div id="pause" class="menu hide"><div class="sheet"></div></div><div id="pouch" class="menu hide"><div class="sheet"></div></div>
       <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="sow" class="menu hide"><div class="sheet"></div></div><div id="pens" class="menu hide"><div class="sheet"></div></div><div id="gear" class="menu hide"><div class="sheet"></div></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><canvas width="1400" height="1400"></canvas><div class="ft"></div></div></div>`;
     document.body.append(ui);
-    this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders', 'watch', 'air', 'mark', 'sow', 'pens', 'gear'].map((k) => [k, $('#' + k, ui)]));
+    this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders', 'watch', 'air', 'mark', 'sow', 'pens', 'gear', 'alarm'].map((k) => [k, $('#' + k, ui)]));
     this.bar = $('#vitals .bar', ui); this.fill = $('i', this.bar); this.cap = $('s', this.bar); this.foodBar = $('#vitals .food', ui); this.foodFill = $('i', this.foodBar); this.arc = $('#ring circle + circle', ui); this.mctx = $('#mini canvas', ui).getContext('2d'); this.rg = $('.rg', ui);
     this.show = (k, on) => this.el[k].classList.toggle('hide', !on);
     this.device();
@@ -47,13 +47,17 @@ export class Hud {
   }
   device() {
     const d = this.input.device, r = document.body.classList; r.toggle('pad', d !== 'kb'); r.toggle('ps', d === 'ps');
-    this.el.hints.innerHTML = HINTS[this.way || 'foot'].map(([a, t]) => `${this.key(a)}<span>${t}${a === 'crawl' && d !== 'kb' ? ' (hold)' : ''}</span>`).join('');
+    this.el.hints.innerHTML = [...HINTS[this.way || 'foot'], ...(this.dark && (this.way || 'foot') !== 'swim' ? [['lamp', 'Lantern']] : [])].map(([a, t]) => `${this.key(a)}<span>${t}${a === 'crawl' && d !== 'kb' ? ' (hold)' : ''}</span>`).join('');
     $('.go', this.ui).innerHTML = d === 'kb' ? 'Click or press any key to set out' : `Press ${this.key('confirm')} to set out`;
-    this.promptKey = this.toolKey = null; this.onDevice?.();
+    this.promptKey = this.toolKey = null; this.el.alarm.innerHTML = `<b>!</b><span>${this.key('ride')} Whistle</span>`; this.onDevice?.();
   }
 
   /** How the hunter is getting about: foot, swim, climb or ride. */
-  going(way) { if (way !== this.way) { this.way = way; this.device(); } }
+  going(way, dark) { if (way !== this.way || dark !== this.dark) { this.way = way; this.dark = dark; this.device(); } }
+  /** A small arc under which the sun crosses by day and the moon by night. */
+  time(c) {
+    const day = c.h >= 6 && c.h < 18, k = ((c.h - (day ? 6 : 18) + 24) % 24) / 12, key = Math.round(k * 90) + (day ? 0 : 1000); if (key === this.timeKey) return; this.timeKey = key; const e = (this.timeEl ||= $('#mini .tm', this.ui)), at = `translate(${(24 - 20 * Math.cos(k * Math.PI)).toFixed(1)} ${(24 - 20 * Math.sin(k * Math.PI)).toFixed(1)})`; e.classList.toggle('night', !day); $('.su', e).setAttribute('transform', at); $('.mo', e).setAttribute('transform', at); if (c.name !== this.timeName) $('span', e).textContent = this.timeName = c.name;
+  }
 
   /** Paints the whole map once: relief shading over biome colours. */
   buildMap(data, trails) {
@@ -93,7 +97,7 @@ export class Hud {
     for (const o of nests.items) { const dx = o.pos.x - p.x, dz = o.pos.z - p.z; if (o.home || o.held || Math.hypot(dx, dz) > 100) continue; x.beginPath(); x.ellipse(dx, dz, 3.4, 4.4, camYaw, 0, 7); x.fillStyle = o.def.color; x.strokeStyle = '#1b0e05'; x.lineWidth = 1.5; x.fill(); x.stroke(); }
     if (beast?.known && beast.active) { const dx = beast.pos.x - p.x, dz = beast.pos.z - p.z; if (Math.hypot(dx, dz) < 104) { const c = { asleep: '#9fb4c8', calm: '#f3e6c4', wary: '#ffc23c', angry: '#ff4a2a' }[beast.mood], a = Math.PI / 2 - beast.yaw - beast.look * 0.8; if (beast.mood !== 'asleep') { x.beginPath(); x.moveTo(dx, dz); x.arc(dx, dz, 42, a - 0.95, a + 0.95); x.closePath(); x.globalAlpha = 0.2; x.fillStyle = c; x.fill(); x.globalAlpha = 1; } x.save(); x.translate(dx, dz); x.rotate(-beast.yaw); x.beginPath(); for (const [u, v] of [[0, 9], [4.5, 2], [7.5, -6], [3, -3], [0, -8], [-3, -3], [-7.5, -6], [-4.5, 2]]) x.lineTo(u, v); x.closePath(); x.fillStyle = c; x.strokeStyle = '#22100a'; x.lineWidth = 1.8; x.stroke(); x.fill(); x.restore(); } }
     if (pet?.noise) { const k = (performance.now() / 1700) % 1; x.beginPath(); x.arc(pet.pos.x - p.x, pet.pos.z - p.z, 4 + k * pet.noise, 0, 7); x.strokeStyle = `rgba(255,214,120,${0.9 * (1 - k)})`; x.lineWidth = 2; x.stroke(); }
-    if (pet && !pet.rider) { const dx = pet.pos.x - p.x, dz = pet.pos.z - p.z, k = Math.min(1, 92 / Math.max(1, Math.hypot(dx, dz))); x.beginPath(); x.arc(dx * k, dz * k, 4.4, 0, 7); x.fillStyle = '#a6e04f'; x.strokeStyle = '#21350d'; x.lineWidth = 1.8; x.fill(); x.stroke(); }
+    if (pet && !pet.rider) { const dx = pet.pos.x - p.x, dz = pet.pos.z - p.z, k = Math.min(1, 92 / Math.max(1, Math.hypot(dx, dz))); x.beginPath(); x.arc(dx * k, dz * k, 4.4, 0, 7); x.fillStyle = pet.down || pet.chased ? '#ff5a38' : pet.wound > 0 ? '#ffb648' : '#a6e04f'; x.strokeStyle = '#21350d'; x.lineWidth = 1.8; x.fill(); x.stroke(); }
     for (const [o, k] of [[CAMP, 'camp'], [TOWN, 'town'], [HOME, 'home']]) { const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz); if (k === 'camp' && d > 105) continue; const q = Math.min(1, 92 / Math.max(d, 1)); x.save(); x.translate(dx * q, dz * q); x.rotate(-camYaw); this.sign(x, 0, 0, k === 'camp' ? 5.5 : 6, k); x.restore(); } // village and home always show at the rim
     for (let i = marks.length - 1; i >= 0; i--) { const dx = marks[i][0] - p.x, dz = marks[i][1] - p.z, d = Math.hypot(dx, dz); if (i && d > 100) continue; const q = Math.min(1, 90 / Math.max(d, 1)); x.save(); x.translate(dx * q, dz * q); x.rotate(-camYaw); this.pin(x, 0, d > 90 ? 5 : 0, 6.2, marks.length > 1 ? i + 1 : 0); x.restore(); }
     x.save(); x.rotate(-camYaw); const nx = Math.sin(camYaw) * 94, ny = -Math.cos(camYaw) * 94; x.fillStyle = '#fff4d8'; x.strokeStyle = '#1b140c'; x.lineWidth = 3; x.font = '700 15px Cinzel, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.strokeText('N', nx, ny); x.fillText('N', nx, ny); x.restore();
@@ -125,6 +129,8 @@ export class Hud {
     for (const n of nests.list) if (nests.found.has(n.id)) this.nest(x, P(n.x), P(n.z), 15);
     this.sign(x, P(CAMP.x), P(CAMP.z), 17, 'camp'); this.sign(x, P(TOWN.x), P(TOWN.z), 17, 'town'); this.sign(x, P(HOME.x), P(HOME.z), 17, 'home');
   }
+  /** The pet has frozen in front of a charge: a whistle saves it. */
+  alarm(pos) { this.show('alarm', !!pos); if (!pos) return; const x = clamp(pos.ok ? pos.x : innerWidth - pos.x, 90, innerWidth - 90), y = clamp(pos.ok ? pos.y : innerHeight, 110, innerHeight - 110); this.el.alarm.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; }
   /** The next marker out in the world, or null while it is off the screen. */
   mark(pos, t) { this.show('mark', !!pos); if (!pos) return; const e = this.el.mark; e.style.transform = `translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`; if (t !== this.markT) { this.markT = t; e.lastChild.textContent = t; } }
 
@@ -133,11 +139,12 @@ export class Hud {
     this.fill.style.transform = `scaleX(${stamina / 100})`; this.bar.classList.toggle('low', tired); this.cap.style.width = `${100 - maxStamina}%`;
     this.foodFill.style.transform = `scaleX(${food / 100})`; this.foodBar.classList.toggle('low', food < 15);
   }
-  /** Small bars for the pet being ridden. */
-  steed(pet) { const on = !!pet?.rider; if (on !== this.steedOn) { this.steedOn = on; this.show('steed', on); } if (!on) return; const e = this.el.steed, [hp, fd] = e.querySelectorAll('.bar'), h = pet.health / pet.maxHealth; e.firstChild.textContent = pet.name; hp.firstChild.style.transform = `scaleX(${h})`; fd.firstChild.style.transform = `scaleX(${pet.food / 100})`; hp.classList.toggle('low', h < 0.25); fd.classList.toggle('low', pet.food < 15); }
+  /** Small bars for the pet while it is ridden, in danger or injured. The hatched part only comes back once the wound heals. */
+  steed(pet) {
+    const on = !!pet && (!!pet.rider || (!pet.home && (!!pet.chased || pet.down || pet.wound > 0 || pet.safe < 8))); if (on !== this.steedOn) { this.steedOn = on; this.show('steed', on); } if (!on) return; const e = this.el.steed, [hp, fd] = e.querySelectorAll('.bar'), h = pet.health / pet.maxHealth, t = pet.down ? 'cannot get up' : pet.chased ? 'is being chased' : pet.wound > 0 ? (pet.dressed ? 'is healing' : 'is injured') : ''; if (t !== this.steedT || e.firstChild.dataset.n !== pet.name) { this.steedT = t; e.firstChild.dataset.n = pet.name; e.firstChild.innerHTML = `${pet.name}${t ? `<small>${t}</small>` : ''}`; } hp.lastChild.style.width = `${100 - (100 * pet.cap) / pet.maxHealth}%`; hp.firstChild.style.transform = `scaleX(${h})`; fd.firstChild.style.transform = `scaleX(${pet.food / 100})`; hp.classList.toggle('low', h < 0.25); fd.classList.toggle('low', pet.food < 15); }
   /** The four orders, laid out like the d-pad. cur: what the pet is doing now, null hides it. */
   orders(name, cur) {
-    this.show('orders', !!cur); if (!cur) return; const at = { follow: 1, stay: 2, wander: 3, lure: 4 }, note = { follow: 'At your heel', stay: 'Wait here', wander: 'Roam nearby', lure: 'Run ahead, loud' };
+    this.show('orders', !!cur); if (!cur) return; const at = { follow: 1, stay: 2, wander: 3, lure: 4 }, note = { follow: 'At your heel', stay: 'Wait here', wander: 'Roam nearby', lure: 'Loud, and risky' };
     this.el.orders.innerHTML = `<b>${name}</b>` + Object.entries(at).map(([k, i]) => `<div class="o${i} ${k === cur ? 'cur' : ''}" data-o="${k}">${this.key('order' + i)}<span>${ORDERS[k][1]}<small>${note[k]}</small></span></div>`).join('');
   }
   /** One line under the purse while the pet is off doing something. */
@@ -160,12 +167,12 @@ export class Hud {
   }
   /** A market stall: its goods and your finds in one grid. */
   drawMarket(key, market, inv, pet, cap, money, sel, pick, act) {
-    const s = STALLS[key], it = ITEMS[sel], root = $('#market .sheet', this.ui), mine = (i) => (inv[i.id] || 0) + (pet?.inv[i.id] || 0), n = mine(it), left = market.stock(key, it), pay = market.pays(key, it), cost = market.charges(it), known = (i) => i.id in inv || mine(i) > 0 || s.deals(i), want = (i) => market.wanted.includes(i.id), tot = Object.values(inv).reduce((a, b) => a + b, 0), space = tot < cap || (pet?.rideable && pet.room > 0);
+    const s = STALLS[key], it = ITEMS[sel], root = $('#market .sheet', this.ui), mine = (i) => (inv[i.id] || 0) + (pet?.inv[i.id] || 0), n = mine(it), left = market.stock(key, it), pay = market.pays(key, it), cost = market.charges(it), known = (i) => i.id in inv || mine(i) > 0 || s.deals(i), want = (i) => market.wanted.includes(i.id), tot = Object.values(inv).reduce((a, b) => a + b, 0), space = tot < cap || (pet?.tacked && pet.room > 0);
     const btn = (a, label, on) => `<button class="eat on" data-a="${a}" ${on ? '' : 'disabled'}>${this.key(a)} ${label}</button>`, c = (v) => `<span class="sum">${COIN}${v}</span>`, why = left < 1 ? (s.deals(it) ? 'Sold out' : 'Not sold here') : money < cost ? `Not enough for ${c(cost)}` : !space ? 'No room to carry it' : '';
     root.innerHTML = `<h2>${s.name}<span class="cash">${COIN}<b>${(this.cash ?? money).toLocaleString('en')}</b></span></h2>
       <div><div id="grid">${ITEMS.map((i, k) => `<div class="slot on ${known(i) ? (mine(i) + market.stock(key, i) ? '' : 'out') : 'no'} ${k === sel ? 'sel' : ''} ${s.deals(i) ? 'own' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt="">${want(i) ? '<em>Wanted</em>' : ''}${market.stock(key, i) ? `<u>${market.stock(key, i)}</u>` : ''}${mine(i) ? `<i>${mine(i)}</i>` : ''}</div>`).join('')}</div><p class="legend"><u>For sale here</u><i>You carry (basket ${tot} / ${cap})</i></p></div>
       <div id="deal"><img src="${this.icons[it.id]}" alt="" style="${known(it) ? '' : 'filter:brightness(0) opacity(.45)'}"><h3>${known(it) ? it.name : 'Not found yet'}</h3><dl><dt>They pay</dt><dd>${c(pay)}</dd><dt>They ask</dt><dd>${s.deals(it) ? c(cost) : 'Not sold here'}</dd></dl>
-        <p>${[want(it) ? 'In demand, pays half as much again.' : '', s.deals(it) ? `${s.name === 'Potter' || s.name === 'Weaver' ? 'The ' + s.name.toLowerCase() : 'This stall'} pays extra for ${s.trade}.` : ''].filter(Boolean).join(' ')}</p>
+        <p>${[want(it) ? 'In demand, pays half as much again.' : '', market.night ? 'Night market: every stall pays its better price for anything.' : s.deals(it) ? `${s.name === 'Potter' || s.name === 'Weaver' ? 'The ' + s.name.toLowerCase() : 'This stall'} pays extra for ${s.trade}.` : ''].filter(Boolean).join(' ')}</p>
         ${btn('confirm', `Sell one ${n ? c('+' + pay) : ''}`, n > 0)}${btn('feed', `Sell all ${n || ''} ${n ? c('+' + (pay * n).toLocaleString('en')) : ''}`, n > 0)}${btn('take', why || `Buy one ${c('\u2212' + cost)}`, !why)}</div>
       <div class="ft"><span>${this.key('back')} Close</span><span>Wanted now: ${market.wanted.map((id) => (known(ITEM[id]) ? ITEM[id].name : 'something you have not found')).join(', ')}</span><span>New goods in ${market.minutes} min</span></div>`;
     root.querySelectorAll('.slot').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a)));
@@ -173,7 +180,7 @@ export class Hud {
   fade(on) { this.el.black.classList.toggle('on2', on); }
   setPrompt(node, item, pos, key = 'gather') {
     this.show('prompt', !!node); if (!node) { this.promptKey = null; return; }
-    const k = node.id + '|' + this.input.device + '|' + node.left + item.kind; if (k !== this.promptKey) { this.promptKey = k; this.el.prompt.innerHTML = `${key ? this.key(key) : ''}<span>${item.name}</span><small>${item.kind}</small>`; }
+    const k = node.id + '|' + this.input.device + '|' + node.left + item.name + item.kind; if (k !== this.promptKey) { this.promptKey = k; this.el.prompt.innerHTML = `${key ? this.key(key) : ''}<span>${item.name}</span><small>${item.kind}</small>`; }
     this.el.prompt.style.transform = `translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`;
   }
   /** k: 0..1 round the ring; spot: { a, w, s } the part where pressing again pays off, and how that went. */
@@ -185,18 +192,18 @@ export class Hud {
   region(k, first) { this.rg.textContent = REGIONS[k][0]; if (!first) return; $('h2', this.el.place).textContent = REGIONS[k][0]; $('p', this.el.place).textContent = REGIONS[k][1]; this.show('place', true); clearTimeout(this.pt); this.pt = setTimeout(() => this.show('place', false), 3600); }
   toast(t, ms = 2300) { this.el.toast.textContent = t; this.show('toast', true); clearTimeout(this.tt); this.tt = setTimeout(() => this.show('toast', false), ms); }
   /** The eye over a great beast: shut while it sleeps, filling as it grows suspicious, red once it hunts. Sticks to the screen's edge. */
-  watch(mood, aware, pos, hidden) {
+  watch(mood, aware, pos, t = '') {
     if (mood !== this.watchOn) { this.watchOn = mood; this.show('watch', !!mood); if (mood) this.el.watch.className = mood; } if (!mood) return; const e = this.el.watch, W = innerWidth, H = innerHeight; let { x, y } = pos; if (!pos.ok) { x = W - x; y = H; }
-    const out = !pos.ok || x < 50 || x > W - 50 || y < 60 || y > H - 90; x = clamp(x, 50, W - 50); y = clamp(y, 60, H - 90); e.classList.toggle('out', out); e.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; const r = (this.wr ||= $('#wc rect', this.ui)); r.setAttribute('y', 30 - 30 * (mood === 'angry' ? 1 : aware)); const t = hidden ? 'Hidden' : ''; if (t !== this.watchT) { this.watchT = t; e.lastChild.textContent = t; }
+    const out = !pos.ok || x < 50 || x > W - 50 || y < 60 || y > H - 90; x = clamp(x, 50, W - 50); y = clamp(y, 60, H - 90); e.classList.toggle('out', out); e.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; const r = (this.wr ||= $('#wc rect', this.ui)); r.setAttribute('y', 30 - 30 * (mood === 'angry' ? 1 : aware)); if (t !== this.watchT) { this.watchT = t; e.lastChild.textContent = t; }
   }
 
   tabs(on, pet) { return `<span class="tabs">${this.key('prev')}<a class="on ${on === 'pouch' ? 'cur' : ''}" data-m="pouch">Pouch</a><a class="on ${on === 'pet' ? 'cur' : ''}" data-m="pet">${pet}</a><a class="on ${on === 'craft' ? 'cur' : ''}" data-m="craft">Craft</a>${this.key('next')}</span>`; }
   hookTabs(root) { root.querySelectorAll('.tabs a').forEach((e) => (e.onclick = () => this.onTab(e.dataset.m))); }
   drawPet(pet, inv, cap, sel, here, pick, act) {
-    const it = ITEMS[sel], root = $('#pet .sheet', this.ui), mine = inv[it.id] || 0, its = pet.inv[it.id] || 0, known = it.id in inv || its > 0, tot = Object.values(inv).reduce((a, b) => a + b, 0), pct = (v) => `<i style="transform:scaleX(${v})"></i>`, hp = pet.health / pet.maxHealth, like = it.kind === pet.sp.likes;
+    const it = ITEMS[sel], root = $('#pet .sheet', this.ui), mine = inv[it.id] || 0, its = pet.inv[it.id] || 0, known = it.id in inv || its > 0, tot = Object.values(inv).reduce((a, b) => a + b, 0), pct = (v) => `<i style="transform:scaleX(${v})"></i>`, hp = pet.health / pet.maxHealth, mins = (s) => `${Math.max(1, Math.round(s / 60))} min`, like = it.kind === pet.sp.likes;
     const btn = (a, label, on) => `<button class="eat on" data-a="${a}" ${on ? '' : 'disabled'}>${this.key(a)} ${label}</button>`, can = { confirm: here && mine > 0 && pet.room > 0, take: here && its > 0 && tot < cap, feed: here && it.food > 0 && mine + its > 0 && pet.food <= 99 };
-    root.innerHTML = `<h2>${this.tabs('pet', pet.name)}</h2><div id="beast"><img src="${pet.icon}" alt=""><p>${pet.stage} ${pet.sp.name}${pet.down ? '. Too hurt to walk' : here ? '' : pet.home ? '. Resting at home' : '. Too far away'}</p>
-      <dl><dt>Health</dt><dd><div class="bar hp ${hp < 0.25 ? 'low' : ''}">${pct(hp)}</div><b>${Math.round(pet.health)} / ${pet.maxHealth}</b></dd><dt>Food</dt><dd><div class="bar food ${pet.food < 15 ? 'low' : ''}">${pct(pet.food / 100)}</div><b>${Math.round(pet.food)} / 100</b></dd><dt>Speed</dt><dd><div class="bar">${pct(Math.min(1, pet.top / 15))}</div><b>${(pet.top * 3.6).toFixed(0)} km/h</b></dd><dt>Carrying</dt><dd><div class="bar">${pct(pet.carried / pet.capacity)}</div><b>${pet.carried} / ${pet.capacity}</b></dd><dt>Growth</dt><dd><div class="bar grow">${pct(pet.growth)}</div><b>${Math.floor(pet.growth * 100)}%</b></dd></dl><p class="dim">Favourite food: ${pet.sp.likes.toLowerCase()}s. ${pet.growth < 1 ? 'Grows with time while it is fed, and with every expedition you bring it home from.' : ''}</p></div>
+    root.innerHTML = `<h2>${this.tabs('pet', pet.name)}</h2><div id="beast"><img src="${pet.icon}" alt=""><p>${pet.stage} ${pet.sp.name}${pet.down ? '. Cannot get up' : pet.wound > 0 && here ? `. Injured ${LEGS[pet.leg]}` : here ? '' : pet.home ? '. Resting at home' : '. Too far away'}</p>
+      <dl><dt>Health</dt><dd><div class="bar hp ${hp < 0.25 ? 'low' : ''}">${pct(hp)}<s style="width:${100 - (100 * pet.cap) / pet.maxHealth}%"></s></div><b>${Math.round(pet.health)} / ${pet.maxHealth}</b></dd><dt>Food</dt><dd><div class="bar food ${pet.food < 15 ? 'low' : ''}">${pct(pet.food / 100)}</div><b>${Math.round(pet.food)} / 100</b></dd><dt>Speed</dt><dd><div class="bar">${pct(Math.min(1, pet.top / 15))}</div><b>${(pet.top * 3.6).toFixed(0)} km/h</b></dd><dt>Carrying</dt><dd><div class="bar">${pct(pet.carried / pet.capacity)}</div><b>${pet.carried} / ${pet.capacity}</b></dd><dt>Growth</dt><dd><div class="bar grow">${pct(pet.growth)}</div><b>${Math.floor(pet.growth * 100)}%</b></dd></dl><p class="dim">${pet.wound > 0 ? `It limps${pet.lame ? ' and cannot carry you' : ' and is slower'}. ${pet.dressed ? `The wound is dressed and heals in about ${mins(pet.heals)}.` : `Left alone that takes about ${mins(pet.heals)}. Stand beside it with 2 herbs and 1 climbing vine to dress the wound, or rest at home.`}` : `Favourite food: ${pet.sp.likes.toLowerCase()}s. ${pet.growth < 1 ? 'Grows with time while it is fed, and with every expedition you bring it home from.' : ''}`}</p></div>
       <div id="bags"><div id="grid">${ITEMS.map((i, k) => { const a = inv[i.id] || 0, b = pet.inv[i.id] || 0; return `<div class="slot on ${a + b ? '' : i.id in inv ? 'out' : 'no'} ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt="">${b ? `<u>${b}</u>` : ''}${a ? `<i>${a}</i>` : ''}</div>`; }).join('')}</div>
       <p class="legend"><u>${pet.name}'s panniers</u><i>Your basket (${tot} / ${cap})</i></p><div class="acts"><b>${known ? it.name : 'Not found yet'}</b>${btn('confirm', 'Give', can.confirm)}${btn('take', 'Take back', can.take)}${btn('feed', known && it.food ? `Feed +${Math.round(it.food * (like ? 1.5 : 1))}` : 'Feed', can.feed)}</div></div>
       <div class="ft"><span>${this.key('back')} Close</span></div>`;
@@ -222,7 +229,7 @@ export class Hud {
   /** The shelter: who stays at home and who comes along. meal: what one helping from the stores would be. */
   drawPens(pets, active, sel, meal, pick, act) {
     const p = pets[sel], root = $('#pens .sheet', this.ui), bar = (k, v, low) => `<div class="bar ${k} ${low ? 'low' : ''}"><i style="transform:scaleX(${v})"></i></div>`, btn = (a, label, on) => `<button class="eat on" data-a="${a}" ${on ? '' : 'disabled'}>${this.key(a)} ${label}</button>`, along = (q) => q === active && !q.home;
-    root.innerHTML = `<h2>Shelter</h2><div id="herd">${pets.map((q, i) => `<div class="pen on ${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${q.icon}" alt=""><div><h3>${q.name}</h3><p>${q.stage} ${q.sp.name}</p><p class="st">${q.down ? 'Badly hurt, resting' : along(q) ? 'Travels with you' : 'At home'}</p><dl><dt>Health</dt><dd>${bar('hp', q.health / q.maxHealth, q.health < q.maxHealth * 0.25)}</dd><dt>Food</dt><dd>${bar('food', q.food / 100, q.food < 15)}</dd><dt>Growth</dt><dd>${bar('grow', q.growth)}</dd></dl></div></div>`).join('')}</div>
+    root.innerHTML = `<h2>Shelter</h2><div id="herd">${pets.map((q, i) => `<div class="pen on ${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${q.icon}" alt=""><div><h3>${q.name}</h3><p>${q.stage} ${q.sp.name}</p><p class="st">${q.down ? 'Badly hurt, resting' : along(q) ? `Travels with you${q.wound > 0 ? ', injured' : ''}` : q.wound > 0 ? `Resting, well again in ${Math.max(1, Math.round(q.heals / 60))} min` : 'At home'}</p><dl><dt>Health</dt><dd>${bar('hp', q.health / q.maxHealth, q.health < q.maxHealth * 0.25)}</dd><dt>Food</dt><dd>${bar('food', q.food / 100, q.food < 15)}</dd><dt>Growth</dt><dd>${bar('grow', q.growth)}</dd></dl></div></div>`).join('')}</div>
       <div class="acts two">${btn('confirm', along(p) ? `Leave ${p.name} at home` : `Take ${p.name} along`, true)}${btn('feed', p.food > 96 ? `${p.name} is full` : meal ? `Feed ${meal.name}` : 'Nothing to feed', p.food <= 96 && !!meal)}</div>
       <p class="dim">Pets at home eat hay, heal quickly and keep growing. Only one that travels with you learns from expeditions.</p><div class="ft"><span>${this.key('back')} Close</span></div>`;
     root.querySelectorAll('.pen').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a)));
@@ -245,10 +252,10 @@ export class Hud {
       <div class="ft"><span>${this.key('back')} Close</span><span>${Object.keys(inv).filter((k) => ITEM[k]).length} of ${ITEMS.length} species, ${tot} of ${cap} carried</span></div>`;
     root.querySelectorAll('.slot').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); const btn = $('.eat', root); if (btn) btn.onclick = eat; this.hookTabs(root);
   }
-  drawPause(rows, sel, pick) {
+  drawPause(rows, sel, pick, when) {
     const root = $('#pause .sheet', this.ui), G = (a) => this.key(a), d = this.input.device, other = (a) => { const s = this.input.device; this.input.device = 'kb'; const k = this.key(a); this.input.device = d === 'kb' ? 'xbox' : d; const p = this.key(a); this.input.device = s; return [k, p]; };
-    root.innerHTML = `<h2>Paused</h2><div>${rows.map((r, i) => `<button class="row on ${i === sel ? 'sel' : ''}" data-i="${i}">${r.label}${r.value ? `<b>${r.value()}</b>` : ''}</button>`).join('')}</div>
-      <div class="keys"><span class="hd">Controls</span><span class="hd">Keyboard</span><span class="hd">Controller</span>${[['move', 'Move'], ['look', 'Camera'], ['sprint', 'Dash (hold)'], ['dodge', 'Jump'], ['sneak', 'Sneak, dive while swimming'], ['crawl', 'Crawl (hold on controller)'], ['gather', 'Gather, lift, set down'], ['recenter', 'Camera behind'], ['zoom', 'Zoom'], ['walk', 'Toggle walk'], ['ride', 'Call / ride pet'], ['order', 'Pet orders, then pick one'], ['pet', 'Companion'], ['craft', 'Craft'], ['aim', 'Aim bait, let go to throw'], ['pouch', 'Pouch'], ['map', 'Map and markers']].map(([a, t]) => { const [k, p] = other(a); return `<div>${t}</div><span>${k}</span><span class="pad">${p}</span>`; }).join('')}</div>
+    root.innerHTML = `<h2>Paused<span class="when">${when}</span></h2><div>${rows.map((r, i) => `<button class="row on ${i === sel ? 'sel' : ''}" data-i="${i}">${r.label}${r.value ? `<b>${r.value()}</b>` : ''}</button>`).join('')}</div>
+      <div class="keys"><span class="hd">Controls</span><span class="hd">Keyboard</span><span class="hd">Controller</span>${[['move', 'Move'], ['look', 'Camera'], ['sprint', 'Dash (hold)'], ['dodge', 'Jump'], ['sneak', 'Sneak, dive while swimming'], ['crawl', 'Crawl (hold on controller)'], ['gather', 'Gather, lift, set down'], ['recenter', 'Camera behind'], ['zoom', 'Zoom'], ['walk', 'Toggle walk'], ['ride', 'Call / ride pet'], ['order', 'Pet orders, then pick one'], ['pet', 'Companion'], ['craft', 'Craft'], ['aim', 'Aim bait, let go to throw'], ['lamp', 'Lantern'], ['pouch', 'Pouch'], ['map', 'Map and markers']].map(([a, t]) => { const [k, p] = other(a); return `<div>${t}</div><span>${k}</span><span class="pad">${p}</span>`; }).join('')}</div>
       <div class="ft"><span>${G('confirm')} Select</span><span>${G('back')} Resume</span></div>`;
     root.querySelectorAll('.row').forEach((e) => { e.onclick = () => pick(+e.dataset.i, true); });
   }

@@ -48,7 +48,7 @@ export class Home extends Place {
   constructor(data, mat) {
     super(data, HOME, 62); const k = new Kit(77); k.m.setPosition(HOME.x, HOME.y, HOME.z);
     for (const b of HOME.buildings) { k.at(b.x, 0, b.z, b.rot, () => (b.k === 'cabin' ? cabin(k, b) : build(k, b))); this.shape(b); }
-    this.yard(k); this.group.add(k.mesh(mat));
+    this.yard(k); this.group.add(k.mesh(mat)); this.lamps = k.lamps;
   }
   shape(b) {
     if (b.k !== 'cabin') { super.shape(b); if (b.k === 'stable') this.spots.pens = this.rect(b, 0, b.d / 2 + 1.1, 0, 0, 0, 1.9); return; }
@@ -69,6 +69,7 @@ export class Home extends Place {
     jar(k, 4.9, 0, -8.4, 0.5); k.lathe(4.9, 0.72, -8.4, [[0.3, 0], [0, 0.001]], 0x2f5f6a, PLASTER, 12); k.pole(V(4.7, 0.72, -8.3), V(5.3, 1.05, -8.1), 0.018, 0.015, PALE, WOOD, 5); this.solid(4.9, -8.4, 0.5, 0.9); this.spots.water = { x: HOME.x + 4.9, z: HOME.z - 8.4, y0: HOME.y, y1: HOME.y + 1.4 }; basketOf(k, 4.7, 0, -6.9, 0.34, [0x7fa84a, 0xe0a030]); this.solid(4.7, -6.9, 0.34, 0.5);
     k.at(16.6, 0, -6, -1.2, () => { k.pole(V(0, -0.2, 0), V(0, 1.75, 0), 0.05, 0.045, BAMBOO); k.pole(V(-0.75, 1.3, 0), V(0.75, 1.3, 0), 0.035, 0.03, BAMBOO); k.lathe(0, 0.75, 0, [[0.28, 0], [0.2, 0.3], [0.22, 0.58], [0.06, 0.66]], 0x9a3a2a, CLOTH, 10); for (const s of [1, -1]) k.sheet((u, v) => V(s * lerp(0.15, 0.72, v), 1.36 - u * (0.24 + v * 0.12), 0.03 * S(v * 9)), 3, 5, 0x9a3a2a, CLOTH, { sway: (p) => 0.05 * clamp01(Math.abs(p.x)) }); k.ball(0, 1.68, 0, 0.16, 0xd9c08a, CLOTH, 9); k.lathe(0, 1.76, 0, [[0.4, 0], [0.18, 0.13], [0, 0.27]], 0xb8944c, THATCH, 14); k.box(0, 1.66, 0.155, 0.2, 0.02, 0.01, 0x3a2414); }); this.solid(16.6, -6, 0.2, 1.8);
     // lights over the path, washing in the wind, a bench under the tree
+    for (const [x, z, s, c] of [[16.1, -11.2, -1, 0xffb23e], [5.9, -0.7, 1, 0xff8a2a]]) { k.pole(V(x, -0.3, z), V(x, 2.25, z), 0.06, 0.05, DARK, WOOD, 7); k.beam(V(x, 2.15, z), V(x + s * 0.5, 2.15, z), 0.05, 0.06, DARK); lantern(k, x + s * 0.45, 1.66, z, c, 1); this.solid(x, z, 0.09, 2.2); } // by the beds
     const L = [pole(-1.3, -10.5), pole(4.4, -4.6), pole(-2, 1.2), pole(5.2, 4.8)]; garland(k, V(gx - gw, 2.6, -d), L[0], 3, 0.25, 1); garland(k, L[0], L[1], 5, 0.5, 2); garland(k, L[1], L[2], 5, 0.5, 4); garland(k, L[2], L[3], 5, 0.5, 0);
     const A = V(-15.4, 1.9, 10.6), B = V(-8.2, 1.9, 13); for (const p of [A, B]) { k.pole(V(p.x, -0.3, p.z), V(p.x, 2, p.z), 0.05, 0.045, BAMBOO); this.solid(p.x, p.z, 0.07, 2); } k.tube(curve([A, A.clone().lerp(B, 0.5).add(V(0, -0.14, 0)), B], 8), 0.012, 0xe6dfd0, CLOTH, 4, false); [[0.2, 0.55, 0.9, 0x2f6f6a], [0.42, 0.7, 0.75, 0xf0e6d0], [0.64, 0.5, 1, 0xb8322a], [0.82, 0.4, 0.6, 0xe0b04a]].forEach(([t, W, h, c]) => { const o = A.clone().lerp(B, t), dir = B.clone().sub(A).normalize(); k.sheet((u, v) => o.clone().addScaledVector(dir, (u - 0.5) * W).add(V(0, -0.1 - v * h, 0.03 * S(u * 9))), 6, 6, c, CLOTH, { sway: (p) => 0.14 * clamp01(1.8 - p.y) }); });
     k.at(-4.6, 0, 9.4, 2.7, () => { k.box(0, 0.4, 0, 1.9, 0.07, 0.42, TEAK); for (const s of [1, -1]) k.box(s * 0.75, 0, 0, 0.1, 0.4, 0.36, DARK); }); this.boxes.push(this.rect({ x: -4.6, z: 9.4, rot: 2.7 }, 0, 0, 0.95, 0.21, -1, 0.45));

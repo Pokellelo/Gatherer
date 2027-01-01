@@ -158,7 +158,7 @@ export class Landmarks {
     this.solids.push({ x: g0.x, z: g0.z, r: 2.6, y0: g0.y - 1, y1: g0.y + H });
 
     // fire pit
-    const f = at(0, -1.5); this.fire = f.clone();
+    const f = at(0, -1.5); this.fire = f.clone(); this.lamps = [{ p: f.clone().add(V(0, 0.55, 0)), hex: 0xff7a22, power: 11, reach: 17, low: true }];
     for (let i = 0; i < 11; i++) { const a = i / 11 * 6.28, s = paint(new THREE.IcosahedronGeometry(0.17 + r() * 0.06, 1), 0x77736a, 0.4, r); s.translate(f.x + Math.cos(a) * 0.62, f.y + 0.06, f.z + Math.sin(a) * 0.62); wood.push(s); }
     for (let i = 0; i < 6; i++) { const a = i * 1.05; wood.push(pole(V(f.x + Math.cos(a) * 0.48, f.y + 0.02, f.z + Math.sin(a) * 0.48), V(f.x - Math.cos(a) * 0.06, f.y + 0.5, f.z - Math.sin(a) * 0.06), 0.055, 0.045, 0x3a2618, r)); }
     for (const s of [-1, 1]) { wood.push(pole(V(f.x + s * 0.95, f.y - 0.2, f.z), V(f.x + s * 0.95, f.y + 1.15, f.z), 0.04, 0.035, 0x5d4126, r)); }
@@ -184,9 +184,9 @@ export class Landmarks {
     // flames and smoke: soft camera-facing sprites animated in the shader
     const n = 26, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(n).map((_, i) => i / n), 1)); g.instanceCount = n;
-    const fm = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uO: { value: f }, uSun: U.uSunCol }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    const fm = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uO: { value: f }, uLum: U.uLum }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: 'attribute float aI; uniform float uTime; uniform vec3 uO; varying vec2 q; varying float k, sm; float h(float n){return fract(sin(n*91.7)*4371.3);} void main(){ q = position.xy; sm = step(0.5, aI); float sp = mix(1.5, 0.13, sm); float ph = uTime*sp + h(aI)*7.0; k = fract(ph); float id = floor(ph)+aI*31.0; float a = h(id)*6.28; vec3 c = uO + vec3(cos(a),0.0,sin(a))*0.2*h(id+3.0); c.y += mix(0.12 + k*0.75, 0.8 + k*7.0, sm); c.x += sm*k*k*2.6; float s = mix(0.24*(1.0-k*0.75), 0.25+k*1.25, sm); vec4 v = viewMatrix*vec4(c,1.0); v.xy += position.xy*s*vec2(1.0, mix(1.5,1.0,sm)); gl_Position = projectionMatrix*v; }',
-      fragmentShader: 'varying vec2 q; varying float k, sm; void main(){ float d = max(0.0, 1.0-length(q)); if (sm > 0.5) { float a = d*d*0.16*smoothstep(0.0,0.15,k)*(1.0-k); gl_FragColor = vec4(vec3(0.62,0.64,0.68)*a, a); } else { vec3 c = mix(vec3(9.0,4.6,1.1), vec3(5.0,0.9,0.08), k+ (1.0-d)*0.4); gl_FragColor = vec4(c*d*d*(1.0-k), 0.0); } }' });
+      fragmentShader: 'uniform vec3 uLum; varying vec2 q; varying float k, sm; void main(){ float d = max(0.0, 1.0-length(q)); if (sm > 0.5) { float a = d*d*0.16*smoothstep(0.0,0.15,k)*(1.0-k); gl_FragColor = vec4((vec3(0.62,0.64,0.68)*uLum + vec3(0.10,0.045,0.012)*exp(-k*5.0))*a, a); } else { vec3 c = mix(vec3(9.0,4.6,1.1), vec3(5.0,0.9,0.08), k+ (1.0-d)*0.4); gl_FragColor = vec4(c*d*d*(1.0-k), 0.0); } }' });
     const fm2 = new THREE.Mesh(g, fm); fm2.frustumCulled = false; fm2.renderOrder = 70; this.group.add(fm2); this.flames = fm2;
   }
 
