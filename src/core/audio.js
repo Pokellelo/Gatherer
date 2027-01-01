@@ -37,8 +37,35 @@ export class Sound {
   }
   rustle() { for (let i = 0; i < 3; i++) this.burst({ f: 2400 + Math.random() * 2400, a: 0.03, d: 0.1, g: 0.07, q: 0.8, delay: i * 0.07 + Math.random() * 0.03 }); }
   pick(rare) { const s = [523.25, 659.25, 783.99, 1046.5, 1318.5]; this.burst({ f: 900, d: 0.04, g: 0.2 }); for (let i = 0; i <= rare + 1; i++) { this.tone({ f: s[i], type: 'triangle', d: 0.4, g: 0.09, delay: 0.04 + i * 0.07, wet: 0.8 }); this.tone({ f: s[i] * 2.01, d: 0.25, g: 0.025, delay: 0.04 + i * 0.07, wet: 0.8 }); } }
+  /** A carrying, two-note honk. k: loudness by distance. */
+  call(k = 1) { if (k < 0.02) return; for (const [f, to, delay, d] of [[330, 470, 0, 0.2], [500, 360, 0.2, 0.34]]) { this.tone({ f, to, type: 'sawtooth', a: 0.03, d, g: 0.07 * k, delay, wet: 0.9 }); this.tone({ f: f * 1.5, to: to * 1.5, type: 'triangle', a: 0.03, d, g: 0.1 * k, delay, wet: 0.9 }); } this.burst({ f: 900, to: 600, a: 0.02, d: 0.3, g: 0.12 * k, q: 1.5 }); }
+  whistle() { this.tone({ f: 1250, to: 1900, a: 0.02, d: 0.16, g: 0.07, wet: 0.9 }); this.tone({ f: 1500, to: 2350, a: 0.02, d: 0.24, g: 0.08, delay: 0.2, wet: 0.9 }); }
+  paw(hard) { this.burst({ f: 95 + Math.random() * 30, type: 'lowpass', d: 0.1, g: 0.3 + 0.35 * hard }); this.burst({ f: 1500 + Math.random() * 500, d: 0.05, g: 0.05 + 0.05 * hard, delay: 0.01 }); }
+  tack() { this.burst({ f: 700, to: 1300, a: 0.03, d: 0.16, g: 0.16, q: 1.4 }); this.burst({ f: 3600, q: 7, d: 0.09, g: 0.06, delay: 0.16 }); }
+  snort() { for (let i = 0; i < 2; i++) this.burst({ f: 520 - i * 120, to: 260, a: 0.02, d: 0.13, g: 0.26, q: 2.2, delay: i * 0.17 }); }
+  hurt(hard) { this.burst({ f: 190, type: 'lowpass', d: 0.16, g: 0.5 + 0.3 * hard }); this.burst({ f: 900, to: 300, a: 0.01, d: 0.14, g: 0.2 }); this.tone({ f: 190, to: 110, type: 'sawtooth', a: 0.01, d: 0.16, g: 0.05, wet: 0.2 }); }
   eat() { for (let i = 0; i < 3; i++) this.burst({ f: 1500 - i * 250, a: 0.005, d: 0.07, g: 0.22, q: 1.2, delay: i * 0.13 }); this.tone({ f: 440, to: 587, type: 'triangle', d: 0.25, g: 0.06, delay: 0.4, wet: 0.4 }); }
-  roll() { this.burst({ f: 500, to: 1500, a: 0.07, d: 0.22, g: 0.18, q: 0.7 }); this.burst({ f: 160, type: 'lowpass', d: 0.16, g: 0.5, delay: 0.24 }); this.burst({ f: 4200, q: 6, d: 0.1, g: 0.06, delay: 0.26 }); }
+  // --- crafting: every right key climbs the scale
+  note(i) { const f = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5][i] || 1046.5; this.tone({ f, type: 'triangle', d: 0.32, g: 0.11, wet: 0.7 }); this.tone({ f: f * 2, d: 0.16, g: 0.035, wet: 0.7 }); this.tone({ f: f * 3.01, d: 0.07, g: 0.02, wet: 0.3 }); }
+  plop(n) { this.tone({ f: 300 + n * 60, to: 130, d: 0.1, g: 0.2, wet: 0.2 }); this.burst({ f: 1100, d: 0.04, g: 0.12 }); }
+  mash(i) { this.tone({ f: 120, to: 48, d: 0.2, g: 0.5, wet: 0.25 }); this.burst({ f: 260, type: 'lowpass', d: 0.1, g: 0.8 }); this.burst({ f: 2600, q: 5, d: 0.045, g: 0.16 }); this.burst({ f: 900, to: 320, a: 0.02, d: 0.2, g: 0.3 + i * 0.1, q: 2, delay: 0.03 }); }
+  twist(i) { this.burst({ f: 900 + i * 220, to: 2600 + i * 300, a: 0.03, d: 0.12, g: 0.24, q: 2.5 }); this.burst({ f: 3200, q: 9, d: 0.05, g: 0.12, delay: 0.14 }); }
+  tick(i) { this.tone({ f: 659.25, type: 'triangle', d: 0.07, g: 0.08 + i * 0.02, wet: 0.3 }); this.burst({ f: 2400, q: 8, d: 0.03, g: 0.1 }); }
+  tie(q) { this.burst({ f: 1800, to: 500, d: 0.08, g: 0.4, q: 1.2 }); this.tone({ f: 170, to: 80, d: 0.14, g: 0.3, wet: 0.2 }); const s = [[], [783.99, 1046.5], [1046.5, 1318.5, 1568, 2093]][q]; s.forEach((f, i) => { this.tone({ f, type: 'triangle', d: 0.5, g: 0.09, delay: i * 0.025, wet: 1 }); }); if (!q) this.tone({ f: 330, to: 262, type: 'triangle', d: 0.25, g: 0.08 }); }
+  wrong() { this.tone({ f: 155, to: 110, type: 'square', d: 0.13, g: 0.045, wet: 0.1 }); this.burst({ f: 300, d: 0.06, g: 0.25 }); }
+  pop(i) { this.tone({ f: 420 + i * 110, to: 760 + i * 160, d: 0.09, g: 0.14, wet: 0.4 }); this.burst({ f: 240, type: 'lowpass', d: 0.07, g: 0.35 }); }
+  fanfare(g) { const s = [[392, 440], [523.25, 659.25, 783.99], [523.25, 659.25, 783.99, 1046.5, 1318.5]][g]; s.forEach((f, i) => { const last = i === s.length - 1; this.tone({ f, type: 'triangle', d: last ? 1.1 : 0.22, g: 0.11, delay: i * 0.085, wet: 0.9 }); this.tone({ f: f * 2.005, d: last ? 0.8 : 0.14, g: 0.03, delay: i * 0.085, wet: 1 }); }); if (g > 1) { this.chime(); [261.6, 392, 523.25].forEach((f) => this.tone({ f, type: 'triangle', a: 0.02, d: 1.3, g: 0.05, delay: 0.34, wet: 0.9 })); } }
+  /** Coins changing hands; n: how many clinks. */
+  coins(n = 3) { for (let i = 0; i < Math.min(7, n); i++) { const f = 2300 + Math.random() * 1500, d = i * 0.055 + Math.random() * 0.015; this.tone({ f, d: 0.16, g: 0.05, delay: d, wet: 0.4 }); this.tone({ f: f * 1.51, d: 0.1, g: 0.028, delay: d, wet: 0.4 }); this.burst({ f: 6200, q: 6, d: 0.03, g: 0.06, delay: d }); } }
+  toss() { this.burst({ f: 500, to: 1900, a: 0.05, d: 0.14, g: 0.22, q: 0.9 }); }
+  squish() { this.burst({ f: 700, to: 260, a: 0.006, d: 0.14, g: 0.34, q: 1.6 }); this.tone({ f: 190, to: 85, d: 0.1, g: 0.2, wet: 0.2 }); }
+  grow() { [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone({ f, type: 'triangle', a: 0.01, d: 0.6, g: 0.07, delay: i * 0.1, wet: 1 })); }
+  jump() { this.burst({ f: 520, to: 1500, a: 0.03, d: 0.15, g: 0.15, q: 0.7 }); this.burst({ f: 180, type: 'lowpass', d: 0.08, g: 0.35 }); }
+  /** Cloth and leather brushing over the ground. */
+  crawl() { this.burst({ f: 900, to: 1900, a: 0.09, d: 0.2, g: 0.07, q: 0.5 }); this.burst({ f: 170, type: 'lowpass', a: 0.02, d: 0.1, g: 0.14 }); }
+  heave() { this.burst({ f: 420, to: 900, a: 0.05, d: 0.18, g: 0.2, q: 0.8 }); this.tone({ f: 210, to: 320, type: 'triangle', a: 0.03, d: 0.18, g: 0.06, wet: 0.3 }); }
+  thud() { this.burst({ f: 120, type: 'lowpass', d: 0.16, g: 0.6 }); this.burst({ f: 1500, d: 0.07, g: 0.08, delay: 0.02 }); }
+  crack() { for (let i = 0; i < 5; i++) this.burst({ f: 2600 + Math.random() * 2600, q: 4, d: 0.04, g: 0.3, delay: i * 0.03 * Math.random() }); this.burst({ f: 700, to: 220, a: 0.01, d: 0.3, g: 0.35, q: 1, delay: 0.06 }); }
   land() { this.burst({ f: 130, type: 'lowpass', d: 0.2, g: 0.7 }); this.burst({ f: 3800, q: 5, d: 0.1, g: 0.08 }); }
   splash() { this.burst({ f: 1500, to: 350, a: 0.02, d: 0.6, g: 0.45, q: 0.5 }); }
   region() { [[392, 0], [587.33, 0.16], [783.99, 0.34]].forEach(([f, d]) => { this.tone({ f, type: 'triangle', a: 0.01, d: 1.4, g: 0.05, delay: d, wet: 1 }); }); }
@@ -49,12 +76,15 @@ export class Sound {
     else if (k < 0.75) { this.tone({ ...v, f: b * 0.7, to: b * 0.95, d: 0.25, g }); this.tone({ ...v, f: b * 0.95, to: b * 0.62, d: 0.4, g, delay: 0.3 }); }
     else for (let i = 0; i < 9; i++) this.tone({ ...v, f: b * 0.5, to: b * 0.56, d: 0.05, g: g * 0.9, delay: i * 0.085 });
   }
-  /** e: { high, forest, jungle, water } each 0..1 */
+  /** A temple wind bell, now and then. */
+  chime() { const f = [1046.5, 1174.7, 1396.9, 1568, 1760], g = 0.008 + Math.random() * 0.008, pan = Math.random() * 1.4 - 0.7; for (let i = 0, d = 0; i < 2 + Math.random() * 4; i++, d += 0.12 + Math.random() * 0.4) { const h = f[Math.floor(Math.random() * 5)]; this.tone({ f: h, d: 1.9, g, delay: d, wet: 1, pan }); this.tone({ f: h * 2.76, d: 0.7, g: g * 0.35, delay: d, wet: 1, pan }); } }
+  /** e: { town, high, forest, jungle, water } each 0..1 */
   ambient(dt, e) {
     if (!this.ctx) return; const t = this.ctx.currentTime, gust = 0.6 + 0.4 * Math.sin(t * 0.37) * Math.sin(t * 0.11 + 1);
     this.wind.g.gain.setTargetAtTime((0.03 + 0.10 * clamp01(e.high)) * gust, t, 0.5); this.wind.f.frequency.setTargetAtTime(260 + 380 * gust * (0.5 + e.high), t, 0.6);
     this.water.g.gain.setTargetAtTime(0.085 * e.water * (0.7 + 0.3 * Math.sin(t * 0.9)), t, 0.4);
     const c = 0.02 * e.forest + 0.035 * e.jungle; this.cic.g.gain.setTargetAtTime(c, t, 1.5); this.cicL.gain.setTargetAtTime(c * 0.8, t, 1.5);
+    if (e.town && (this.bell = (this.bell ?? 2) - dt) < 0) { this.chime(); this.bell = 4 + Math.random() * 9; }
     if ((this.next -= dt) < 0) { this.bird(); this.next = lerp(5, 1.2, clamp01(e.forest + e.jungle * 0.5)) * (0.4 + Math.random() * 1.4); }
   }
 }

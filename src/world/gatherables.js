@@ -5,7 +5,7 @@ import { ITEMS } from './items.js';
 import { Builder } from './flora.js';
 import { T } from './atlas.js';
 import { foliageMaterial, foliageDepth, V as VU } from './vegetation.js';
-import { HALF, CAMP, PLAY, LAKES } from './layout.js';
+import { HALF, CAMP, TOWN, PLAY, LAKES } from './layout.js';
 import { regionAt } from './worldgen.js';
 import { patch, U } from '../render/shared.js';
 import { hash2, rng, lerp, smooth } from '../core/math.js';
@@ -29,6 +29,14 @@ export const shroom = (h, R, cap, prof, stem = '#e8dcc2', gill = '#d8c6a0') => [
   tint(lathe([[R * 0.2, 0], [R * 0.16, h * 0.5], [R * 0.15, h * 0.92]], 10), (x, y) => mix('#9c8a68', stem, y / h + 0.3)),
   tint(lathe([[R * 0.14, h * 0.86], [R * 0.96, h * 0.9], ...prof.map(([x, y]) => [x * R, h + y * R])], 20), (x, y, z) => (y < h * 0.93 && Math.hypot(x, z) < R * 0.97 ? mix(gill, '#8d7650', 0.5 + 0.5 * Math.sin(Math.atan2(z, x) * 26)) : cap(Math.hypot(x, z) / R, y, x, z)))];
 export const CAPS = { round: [[1, 0.06], [0.93, 0.27], [0.72, 0.46], [0.4, 0.58], [0, 0.62]], cone: [[1, 0.0], [0.8, 0.24], [0.5, 0.42], [0.2, 0.6], [0, 0.72]] };
+/** A length of vine through the given points, darker at the joints. */
+export const vine = (pts, r, c0 = '#6f8a34', c1 = '#b9c965', seg = 28, sides = 6) => tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, sides), (x, y, z) => mix(c0, c1, 0.5 + 0.5 * Math.sin(x * 61 + y * 47 + z * 53)));
+/** Heart-shaped vine leaf hanging from p, pointing along yaw a. */
+export function heart(p, a, L, tilt = 0.9, c0 = '#3f7428', c1 = '#8fbf4c') {
+  const g = new THREE.PlaneGeometry(1, 1, 4, 6), q = g.attributes.position;
+  for (let i = 0; i < q.count; i++) { const t = 0.5 - q.getY(i), x = q.getX(i) * 2, w = Math.sin(Math.PI * Math.min(1, t * 0.78 + 0.2)) ** 0.9 * (t > 0.99 ? 0 : 1); q.setXYZ(i, x * w * 0.48, -t + (Math.abs(x) > 0.4 && t < 0.2 ? 0.12 : 0), 0.1 * Math.abs(x) * w - t * t * 0.18); }
+  g.computeVertexNormals(); return tint(g, (x, y) => mix(c0, c1, 0.25 - y * 0.5 + (Math.abs(x) < 0.03 ? 0.5 : 0))).applyMatrix4(new THREE.Matrix4().makeRotationY(a).multiply(new THREE.Matrix4().makeRotationX(-tilt)).scale(V(L, L, L)).setPosition(p));
+}
 /** World-lit vertex colour material for picked things; glowing ones pulse. */
 export const itemMaterial = (glow) => patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { diffuse: 'diffuseColor.rgb *= 0.86 + 0.28 * texture2D(uNoiseTex, vWPos.xz * 3.0 + vWPos.y * 2.0).r;', final: glow ? 'outgoingLight += diffuseColor.rgb * (1.5 + 0.5 * sin(uTime * 1.6 + vWPos.x * 2.0));' : 'outgoingLight += diffuseColor.rgb * 0.05;' });
 
@@ -59,6 +67,20 @@ function model(id) {
   if (id === 'raspberry') { bush(T.LEAF_B, [0.85, 1, 0.75]); sphere(20, (x, y, z) => { for (let j = 0; j < 8; j++) { const a = j * 2.4, h = (j / 8 - 0.5) * 0.045; solid.push(at(tint(new THREE.IcosahedronGeometry(0.0145, 1), () => mix('#b3122a', '#f0445a', r())), x + Math.cos(a) * 0.018 * Math.cos(h * 24), y + h, z + Math.sin(a) * 0.018 * Math.cos(h * 24))); } }); }
   if (id === 'pom') { bush(T.LEAF_C, [0.85, 1, 0.7]); sphere(24, (x, y, z) => { const g = new THREE.SphereGeometry(0.03, 14, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - 0.1 * Math.abs(Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 3)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * 0.8, p.getZ(i) * k); } g.computeVertexNormals(); solid.push(at(tint(g, (X, Y) => mix('#9dbb3c', '#e8eb92', Y * 20 + 0.5)), x, y, z)); }); }
   if (id === 'thong') { bush(T.SHRUB, [0.9, 1, 0.66], 0.48, 0.62); sphere(13, (x, y, z) => { const g = new THREE.SphereGeometry(0.046, 12, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const Y = p.getY(i) / 0.046, k = 1 + 0.12 * Math.cos(Math.atan2(p.getZ(i), p.getX(i)) * 5) - (Y < -0.3 ? 0.55 * (-Y - 0.3) : 0); p.setXYZ(i, p.getX(i) * k, p.getY(i) * (Y < 0 ? 1.5 : 1), p.getZ(i) * k); } g.computeVertexNormals(); solid.push(at(tint(g, (X, Y) => mix('#ff8a12', '#ffd778', Y * 14 + 0.5)), x * 1.05, y * 0.9, z * 1.05)); }); }
+  if (id === 'thao') { // the dead stump stays when the vine has been pulled off
+    leaf = true; const ax = (y) => [0.05 * y + 0.03 * Math.sin(y * 4), 0.03 * Math.sin(y * 5 + 1)], R = (y) => 0.115 - 0.04 * y;
+    b.tube([-0.12, 0.25, 0.6, 1.02].map((y) => V(ax(y)[0], y, ax(y)[1])), [0.13, 0.1, 0.085, 0.06], { seg: 8, tile: T.BARK, tint: [1.9, 1.6, 1.3], flare: 0.35 });
+    b.tube([V(0.05, 0.62, 0), V(0.16, 0.78, 0.08), V(0.24, 0.98, 0.1)], [0.04, 0.03, 0.016], { seg: 5, tile: T.BARK, tint: [1.9, 1.6, 1.3] });
+    for (let i = 0; i < 7; i++) { const a = i * 2.4; b.strip(V(Math.cos(a) * 0.1, 0, Math.sin(a) * 0.1), V(Math.cos(a), 0.9, Math.sin(a)), 0.3 + r() * 0.15, 0.09, T.TARO, { segs: 3, droop: 1, base: 0.6, tint: [0.75, 1, 0.6], wind: 0.4 }); }
+    for (const [off, turns, top] of [[0, 2.6, 1.0], [2.3, 2.1, 0.86], [4.2, 1.6, 0.6]]) {
+      const P = Array.from({ length: 26 }, (_, i) => { const k = i / 25, y = 0.02 + k * top, a = off + k * turns * 6.283, q = R(y) + 0.014 + 0.014 * Math.sin(k * 19 + off); return V(ax(y)[0] + Math.cos(a) * q, y, ax(y)[1] + Math.sin(a) * q); });
+      solid.push(vine(P, 0.0165 - off * 0.0012, '#6f8a34', '#c2cf6a', 90, 6)); for (let i = 3; i < 25; i += 3) { const p = P[i], a = off + (i / 25) * turns * 6.283; solid.push(heart(p, Math.PI / 2 - a, 0.13 + r() * 0.06, 0.7 + r() * 0.5)); }
+    }
+    for (const [a, y, w] of [[0.5, 0.9, 0.3], [2.4, 0.8, 0.26], [4.4, 0.66, 0.24], [5.5, 0.96, 0.2]]) { // loose loops, easy to grab
+      const d = V(Math.cos(a), 0, Math.sin(a)), s = V(-d.z, 0, d.x), at0 = (o, h, k) => V(ax(y)[0], h, ax(y)[1]).addScaledVector(d, o).addScaledVector(s, k);
+      const P = [at0(0.07, y, 0.04), at0(0.07 + w * 0.5, y - 0.03, 0.05), at0(0.07 + w * 0.8, y - 0.24, 0.02), at0(0.07 + w * 0.45, y - 0.42, -0.03), at0(0.07, y - 0.3, -0.05)]; solid.push(vine(P, 0.012, '#7c9638', '#c8d472', 26, 5)); for (const i of [1, 2, 3]) solid.push(heart(P[i], Math.PI / 2 - a + i, 0.14, 0.5));
+    }
+  }
   return { solid: mergeGeometries(solid), leaf: leaf ? b.build() : null };
 }
 
@@ -79,9 +101,9 @@ export class Gatherables {
     const add = (k, x, z, y) => { const it = ITEMS[k], r = hash2(x * 10, z * 10, 77), n = { id: this.nodes.length, k, x, z, y, yaw: r * 6.28, s: 0.9 + hash2(x * 10, z * 10, 78) * 0.3, left: 0, max: it.n[0] + Math.floor(hash2(x * 10, z * 10, 79) * (it.n[1] - it.n[0] + 1)), t: 0 }; n.left = n.max; this.nodes.push(n); const c = Math.floor(x / 32) + Math.floor(z / 32) * 1000; if (!this.cells.has(c)) this.cells.set(c, []); this.cells.get(c).push(n); };
     const pick = (r, table) => { let t = 0; for (const [, w] of table) t += w; r *= t; for (const [id, w] of table) { if ((r -= w) <= 0) return idx[id]; } return idx[table[0][0]]; };
     const TBL = {
-      camp: [['kaphrao', 5], ['khon', 3], ['raspberry', 3]], doi: [['raspberry', 5], ['rangok', 3], ['kaphrao', 2], ['khon', 1], ['thong', 0.45]], cloud: [['dao', 2.2], ['rangok', 4], ['raspberry', 2], ['lin', 2]], tarn: [['raspberry', 3], ['rangok', 2], ['dao', 0.7], ['kaphrao', 2]],
-      valley: [['khon', 4], ['takhrai', 5], ['mao', 4], ['kaphrao', 3], ['thong', 0.5]], lake: [['mao', 3], ['takhrai', 3], ['kaphrao', 2], ['khon', 2]], jungle: [['lin', 4], ['dala', 5], ['pom', 3], ['rangok', 1.5], ['dao', 0.4], ['thong', 0.4]], darklake: [['lin', 3], ['dala', 5], ['pom', 2]],
-      ravine: [['dao', 6], ['lin', 3], ['dala', 2]], bay: [['pom', 5], ['rangok', 2], ['takhrai', 2], ['thong', 0.8], ['mao', 1]], west: [['raspberry', 4], ['rangok', 3], ['mao', 2], ['thong', 0.6]],
+      town: [['kaphrao', 4], ['takhrai', 3], ['mao', 4], ['thao', 5]], camp: [['kaphrao', 5], ['khon', 3], ['raspberry', 4], ['thao', 4]], doi: [['raspberry', 5], ['thao', 1.5], ['rangok', 3], ['kaphrao', 2], ['khon', 1], ['thong', 0.45]], cloud: [['dao', 2.2], ['thao', 2], ['rangok', 4], ['raspberry', 2], ['lin', 2]], tarn: [['raspberry', 3], ['thao', 1.5], ['rangok', 2], ['dao', 0.7], ['kaphrao', 2]],
+      valley: [['khon', 4], ['thao', 4], ['takhrai', 5], ['mao', 4], ['kaphrao', 3], ['thong', 0.5]], lake: [['mao', 4], ['thao', 4], ['takhrai', 3], ['kaphrao', 2], ['khon', 2]], jungle: [['lin', 4], ['thao', 5], ['dala', 5], ['pom', 3], ['rangok', 1.5], ['dao', 0.4], ['thong', 0.4]], darklake: [['lin', 3], ['thao', 3.5], ['dala', 5], ['pom', 2]],
+      ravine: [['dao', 6], ['thao', 2.5], ['lin', 3], ['dala', 2]], bay: [['pom', 5], ['thao', 3.5], ['rangok', 2], ['takhrai', 2], ['thong', 0.8], ['mao', 1]], west: [['raspberry', 4], ['thao', 2.5], ['rangok', 3], ['mao', 2], ['thong', 0.6]],
     };
     const S = 27, N = Math.floor(PLAY / S);
     const free = (x, z) => { const p = { x, y: data.height(x, z) + 0.2, z }; this.world.veg.collide(p, 0.75); landmarks.collide(p, 0.9); return Math.hypot(p.x - x, p.z - z) < 0.01; };
@@ -91,12 +113,14 @@ export class Gatherables {
         if (up < 0.7 || data.slope(x, z) > 0.62 || landmarks.walkHeight(x, z) !== null || data.bio(x, z, 3) > 0.45) continue;
         const near = data.bio(x, z, 3) > 0.02; if (hash2(i, j, 52 + a * 9) > (near ? 0.72 : a ? 0.08 : 0.34)) continue;
         if (data.bio(x, z, 2) > 0.5 && up < 2) continue;
-        if (Math.hypot(x - CAMP.x, z - CAMP.z) < 13 || !free(x, z)) continue;
+        if (Math.hypot(x - CAMP.x, z - CAMP.z) < 13 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r || !free(x, z)) continue;
         add(pick(hash2(i, j, 53 + a * 9), TBL[regionAt(x, z)]), x, z, h); break;
       }
     }
     // A few guaranteed finds right by the camp so the first minutes teach the loop.
-    for (const [id, x, z] of [['khon', 5.5, 10.5], ['kaphrao', -5, 9.5], ['raspberry', 11, 11], ['rangok', -13, 6.5], ['khon', 1, 15.5]]) { const X = CAMP.x + x, Z = CAMP.z + z; if (free(X, Z)) add(idx[id], X, Z, data.height(X, Z)); }
+    for (const [id, x, z] of [['khon', 5.5, 10.5], ['kaphrao', -5, 9.5], ['raspberry', 11, 11], ['rangok', -13, 6.5], ['khon', 1, 15.5], ['thao', 12.5, 6.5], ['thao', -8, 13]]) { const X = CAMP.x + x, Z = CAMP.z + z; if (free(X, Z)) add(idx[id], X, Z, data.height(X, Z)); }
+    // Bait makings within sight of the village gate.
+    for (let i = 0, n = 0; i < 60 && n < 8; i++) { const a = hash2(i, 3, 71) * 6.283, d = TOWN.r + 5 + hash2(i, 4, 72) * 14, X = TOWN.x + Math.cos(a) * d, Z = TOWN.z + Math.sin(a) * d, h = data.height(X, Z); if (h - data.waterLevel(X, Z) < 0.7 || data.slope(X, Z) > 0.5 || data.bio(X, Z, 3) > 0.1 || !free(X, Z) || this.nodes.some((q) => Math.hypot(q.x - X, q.z - Z) < 5)) continue; add(idx[['thao', 'mao'][n++ % 2]], X, Z, h); }
     // Lotus in the shallows of the still lakes.
     for (const L of LAKES) for (let i = 0; i < (L.id === 'crystal' ? 90 : 34); i++) {
       const a = hash2(i, L.x, 61) * 6.283; let d = 1.5;
@@ -134,26 +158,27 @@ export class Gatherables {
       const k = this.kinds[n.k]; M.compose(P.set(n.x, n.y, n.z), Q.setFromAxisAngle(Y, n.yaw), S.setScalar(n.s));
       if (n.left && c[n.k][0] < MAX) k.solid.setMatrixAt(c[n.k][0]++, M);
       if (k.leaf && c[n.k][1] < MAX) k.leaf.setMatrixAt(c[n.k][1]++, M);
-      if (n.left && d < 40) gl.push([d, n]);
+      if (n.left && d < 40) gl.push([d, n.x, n.y + ITEMS[n.k].h + 0.22, n.z, n.id, ITEMS[n.k].color]);
     });
+    for (const o of this.big || []) { const d = Math.hypot(o.pos.x - focus.x, o.pos.z - focus.z); if (!o.held && d < 40) gl.push([d, o.pos.x, o.pos.y + 0.72, o.pos.z, o.n, o.def.color]); }
     this.kinds.forEach((k, i) => { k.solid.count = c[i][0]; k.solid.visible = c[i][0] > 0; k.solid.instanceMatrix.needsUpdate = true; if (k.leaf) { k.leaf.count = c[i][1]; k.leaf.visible = c[i][1] > 0; k.leaf.instanceMatrix.needsUpdate = true; } });
     gl.sort((a, b) => a[0] - b[0]); const col = new THREE.Color(); gl.length = Math.min(64, gl.length);
-    gl.forEach(([, n], i) => { this.gA.setXYZW(i, n.x, n.y + ITEMS[n.k].h + 0.22, n.z, (n.id * 0.37) % 1); col.set(ITEMS[n.k].color); this.gC.setXYZ(i, col.r, col.g, col.b); });
+    gl.forEach(([, x, y, z, id, c], i) => { this.gA.setXYZW(i, x, y, z, (id * 0.37) % 1); col.set(c); this.gC.setXYZ(i, col.r, col.g, col.b); });
     this.gA.needsUpdate = this.gC.needsUpdate = true; this.glint.geometry.instanceCount = gl.length;
   }
 
-  /** Renders every item once into small canvases for the UI. */
-  icons(renderer, env) {
+  /** Renders every item once into small canvases for the UI. alt: { id: geometry } to show instead of the whole plant. */
+  icons(renderer, alt = {}) {
     const S = 160, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4, colorSpace: THREE.SRGBColorSpace }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.05, 20), out = {}, px = new Uint8Array(S * S * 4);
     const sun = new THREE.DirectionalLight(0xfff0d8, 3.4); sun.position.set(1.5, 3, 2.5); scene.add(sun, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 2.2));
     const sm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), lm = new THREE.MeshLambertMaterial({ vertexColors: true, map: this.world.veg.atlas, alphaTest: 0.45, side: THREE.DoubleSide });
     for (const k of this.kinds) {
-      const g = new THREE.Group(); g.add(new THREE.Mesh(k.geo.solid, sm)); if (k.geo.leaf) g.add(new THREE.Mesh(k.geo.leaf, lm)); scene.add(g);
-      const box = new THREE.Box3().setFromObject(g); if (k.it.id === 'bua') box.min.y = -0.05; const c = box.getCenter(V()), R = box.getSize(V()).length() * 0.5 * (k.it.kind === 'Berry' ? 0.42 : k.it.id === 'lin' ? 0.62 : k.it.kind === 'Herb' ? 0.66 : 0.86);
-      const d = R / Math.sin(THREE.MathUtils.degToRad(13)); cam.position.set(c.x + d * 0.25, c.y + d * (k.it.kind === 'Mushroom' ? 0.42 : 0.3), c.z + d * 0.9); cam.lookAt(c);
+      const g = new THREE.Group(); g.add(new THREE.Mesh(alt[k.it.id] || k.geo.solid, sm)); if (k.geo.leaf && !alt[k.it.id]) g.add(new THREE.Mesh(k.geo.leaf, lm)); scene.add(g);
+      const box = new THREE.Box3().setFromObject(g); if (k.it.id === 'bua') box.min.y = -0.05; const c = box.getCenter(V()), R = box.getSize(V()).length() * 0.5 * (k.it.kind === 'Berry' ? 0.42 : k.it.id === 'lin' ? 0.62 : k.it.kind === 'Vine' ? 0.74 : k.it.kind === 'Herb' ? 0.66 : 0.86);
+      const d = R / Math.sin(THREE.MathUtils.degToRad(13)); cam.position.set(c.x + d * 0.25, c.y + d * (k.it.kind === 'Mushroom' ? 0.42 : alt[k.it.id] ? 0.95 : 0.3), c.z + d * 0.9); cam.lookAt(c);
       const old = renderer.getClearColor(new THREE.Color()).clone(), oa = renderer.getClearAlpha(); renderer.setClearColor(0, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); renderer.setRenderTarget(null); renderer.setClearColor(old, oa); scene.remove(g);
       const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), im = x.createImageData(S, S); for (let y = 0; y < S; y++) for (let i = 0; i < S * 4; i++) im.data[y * S * 4 + i] = px[(S - 1 - y) * S * 4 + i]; x.putImageData(im, 0, 0); out[k.it.id] = cv.toDataURL();
     }
-    rt.dispose(); void env; void VU; void HALF; void smooth; return out;
+    rt.dispose(); void VU; void HALF; void smooth; return out;
   }
 }

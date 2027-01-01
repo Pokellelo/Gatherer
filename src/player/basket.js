@@ -1,8 +1,8 @@
-// What the hunter carries: every item in the inventory becomes one model in the basket, bottom to top.
+// What the hunter and the pets carry: every item in an inventory becomes one model in the basket, bottom to top.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ITEMS, ITEM } from '../world/items.js';
-import { tint, mix, at, shroom, CAPS, itemMaterial } from '../world/gatherables.js';
+import { tint, mix, at, shroom, vine, heart, CAPS, itemMaterial } from '../world/gatherables.js';
 import { BASKET } from './gear.js';
 import { BONES } from './hunter.js';
 import { lerp, rng } from '../core/math.js';
@@ -21,7 +21,7 @@ const petals = (n, k, L, w, open, y, c0, c1) => Array.from({ length: n }, (_, j)
 const stem = (r, L, y, c) => at(tint(new THREE.CylinderGeometry(r, r, L, 6), () => c), 0, y, 0);
 
 /** One picked item, roughly 10 cm across and centred on the origin. */
-function piece(id) {
+export function piece(id) {
   const r = rng(id.length * 17 + id.charCodeAt(1)), many = (n, f) => Array.from({ length: n }, (_, i) => f(i * 2.4, i)).flat();
   const cap = (...a) => shroom(...a).map((g) => at(g, 0, -0.055, 0));
   switch (id) {
@@ -36,28 +36,30 @@ function piece(id) {
     case 'mao': return [...many(3, (a) => leaf(0.07, 0.02, a, 1.2, 0.03, '#3d6426', '#6d9438')), ...many(34, (a, i) => ball(0.0125, () => ['#3a0c22', '#a01f3c', '#5c1030', '#c8503c'][i % 4], Math.cos(a) * 0.036 * Math.sqrt(r()), 0.035 - (i / 34) * 0.085, Math.sin(a) * 0.036 * Math.sqrt(r()), 7, 5))];
     case 'raspberry': return [leaf(0.07, 0.024, 0.4, 1.1, 0.01, '#47702c', '#7ba04a'), ...many(5, (a, i) => { const X = i ? Math.cos(a) * 0.036 : 0, Z = i ? Math.sin(a) * 0.036 : 0, Y = i ? (r() - 0.5) * 0.03 : 0.022; return many(12, (b, j) => { const h = j / 11 - 0.5; return ball(0.0085, () => mix('#b3122a', '#f0445a', r()), X + Math.cos(b) * 0.017 * Math.sqrt(1 - h * h * 3.2), Y + h * 0.036, Z + Math.sin(b) * 0.017 * Math.sqrt(1 - h * h * 3.2), 6, 5); }); })];
     case 'pom': return many(7, (a, i) => { const g = new THREE.SphereGeometry(0.026, 14, 8), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const k = 1 - 0.1 * Math.abs(Math.sin(Math.atan2(p.getZ(j), p.getX(j)) * 3)); p.setXYZ(j, p.getX(j) * k, p.getY(j) * 0.8, p.getZ(j) * k); } g.computeVertexNormals(); return at(tint(g, (x, y) => mix('#9dbb3c', '#e8eb92', y * 20 + 0.5)), i ? Math.cos(a) * 0.042 : 0, i ? (r() - 0.5) * 0.045 : 0.03, i ? Math.sin(a) * 0.042 : 0); });
+    case 'thao': return [...[0, 1, 2, 3].map((k) => vine(Array.from({ length: 15 }, (_, i) => { const a = (i / 14) * 6.4 + k, q = 0.05 + 0.006 * Math.sin(a * 2 + k * 2); return V(Math.cos(a) * q, (k - 1.5) * 0.0105 + 0.004 * Math.sin(a * 3 + k), Math.sin(a) * q); }), 0.0068, '#6f8a34', '#c2cf6a', 30, 5)), at(tint(new THREE.TorusGeometry(0.021, 0.0055, 5, 12), () => '#8fa548'), 0.05, 0, 0), heart(V(0.055, 0.015, 0.01), 1.2, 0.06, 1.2), heart(V(-0.045, 0.02, 0.02), -0.6, 0.055, 1.3)];
     default: return [leaf(0.08, 0.026, 2, 1.1, 0.01, '#56803a', '#8fae55'), ...many(3, (a) => { const g = new THREE.SphereGeometry(0.036, 12, 10), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const Y = p.getY(j) / 0.036, k = 1 + 0.12 * Math.cos(Math.atan2(p.getZ(j), p.getX(j)) * 5) - (Y < -0.3 ? 0.55 * (-Y - 0.3) : 0); p.setXYZ(j, p.getX(j) * k, p.getY(j) * (Y < 0 ? 1.5 : 1), p.getZ(j) * k); } g.computeVertexNormals(); return at(tint(g, (x, y) => mix('#ff8a12', '#ffd778', y * 18 + 0.5)), Math.cos(a) * 0.034, 0.005, Math.sin(a) * 0.034); })];
   }
 }
 
-/** Resting places from the base up to a heap above the rim, in back-bone space. */
-function slots() {
-  const r = rng(91), out = [], O = V(...BONES.back.slice(1));
+/** Resting places from the base up to a heap above the rim, relative to origin. each: exact number wanted. */
+export function slotsFor(shape, origin, { inset = 0.062, layers = 0.112, each = 0 } = {}) {
+  const r = rng(91), out = [];
   const layer = (t, k, y) => {
-    const [rx, rz] = BASKET.radius(t), c = BASKET.axis(t).sub(O), l = []; c.y += y;
-    for (const [f, off] of [[1, 0], [0.42, 0.7]]) { const X = (rx - 0.064) * k * f, Z = (rz - 0.06) * k * f, n = Math.max(1, Math.round((Math.PI * (X + Z)) / 0.088)); if (X < 0.03 && f < 1) continue;
+    const [rx, rz] = shape.radius(t), c = shape.axis(t).sub(origin), l = []; c.y += y;
+    for (const [f, off] of [[1, 0], [0.42, 0.7]]) { const X = (rx - inset) * k * f, Z = (rz - inset) * k * f, n = Math.max(1, Math.round((Math.PI * (X + Z)) / 0.088)); if (X < 0.03 && f < 1) continue;
       for (let i = 0; i < n; i++) { const a = ((i + off + r() * 0.35) / n) * 6.283 + t * 9, d = V(Math.sin(a), 0, Math.cos(a)); l.push({ p: V(c.x + d.x * X, c.y + (r() - 0.5) * 0.02 + (1 - f) * 0.012, c.z + d.z * Z), d: d.multiplyScalar(f), s: 0.9 + r() * 0.18, w: r() * 6.283, j: r() - 0.5 }); } }
     l.sort((a, b) => a.j - b.j); out.push(...l);
   };
-  for (let t = 0.15; t < 0.99; t += 0.112) layer(t, 1, 0);
-  layer(1, 0.84, 0.035); layer(1, 0.5, 0.08); return out;
+  for (let t = 0.15; t < 0.99; t += layers) layer(t, 1, 0);
+  layer(1, 0.84, 0.035); layer(1, 0.5, 0.08); return each ? out.slice(0, each) : out;
 }
+const GEO = {};
 
 export class Basket {
-  constructor(bone) {
-    this.slots = slots(); this.items = []; this.falling = new Map(); this.turn = 0; this.group = new THREE.Group(); bone.add(this.group);
+  constructor(bone, slots = slotsFor(BASKET, V(...BONES.back.slice(1)), { each: 100 })) {
+    this.slots = slots; this.items = []; this.falling = new Map(); this.turn = 0; this.group = new THREE.Group(); bone.add(this.group);
     const solid = itemMaterial(false), glow = itemMaterial(true), n = this.slots.length;
-    this.mesh = Object.fromEntries(ITEMS.map(({ id }) => { const m = new THREE.InstancedMesh(mergeGeometries(piece(id)), id === 'dao' ? glow : solid, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.visible = false; this.group.add(m); return [id, m]; }));
+    this.mesh = Object.fromEntries(ITEMS.map(({ id }) => { const m = new THREE.InstancedMesh((GEO[id] ||= mergeGeometries(piece(id))), id === 'dao' ? glow : solid, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.visible = false; this.group.add(m); return [id, m]; }));
     this.level = 0;
   }
   get size() { return this.slots.length; }

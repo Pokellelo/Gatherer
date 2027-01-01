@@ -1,7 +1,7 @@
 // Builds the heightfield and the derived maps (normals, occlusion, baked sun, biomes).
 // Pure functions of the layout + seed, so every worker produces identical results.
 import { Noise, clamp, clamp01, lerp, smooth, rng } from '../core/math.js';
-import { SIZE, HALF, RES, CELL, SEED, SUN, LAKES, RIVERS, RAVINE, CAMP, TRAILS, KARSTS, SPUR } from './layout.js';
+import { SIZE, HALF, RES, CELL, SEED, SUN, LAKES, RIVERS, RAVINE, CAMP, TOWN, TRAILS, KARSTS, SPUR } from './layout.js';
 
 /** Catmull-Rom resample of a coarse polyline to roughly `step` metre spacing. */
 export function resample(pts, step = 6) {
@@ -67,6 +67,8 @@ export class WorldGen {
     this.buildKarsts();
     this.campY = this.raw(CAMP.x, CAMP.z);
     this.buildTrails();
+    this.lanes = new PathField(10);
+    for (const l of TOWN.lanes) this.lanes.add(resample(l.pts, 4).map(([x, z]) => [TOWN.x + x, TOWN.z + z]), l.w);
   }
 
   buildKarsts() {
@@ -262,9 +264,20 @@ export class WorldGen {
       // Rivers stay open where a trail crosses them: bridges are built there instead.
       h = lerp(h, this.trails.v, smooth(this.trails.w + 4 + Math.min(20, diff * 1.25), this.trails.w, td) * smooth(-0.9, 0.5, h));
     }
+    // The village stands on a level shelf that falls away to the lake.
+    const vd = Math.hypot(x - TOWN.x, z - TOWN.z);
+    if (vd < TOWN.r + 24) h = lerp(h, TOWN.y, smooth(TOWN.r + 24, TOWN.r, vd) * smooth(-0.7, 0.35, h));
     const cd = Math.hypot(x - CAMP.x, z - CAMP.z);
     if (cd < CAMP.r + 46) h = lerp(h, this.campY, smooth(CAMP.r + 44, CAMP.r, cd));
     return h;
+  }
+
+  /** 0..1: how trodden the village ground is (lanes, square, building plots). */
+  trodden(x, z, wob) {
+    const u = x - TOWN.x, v = z - TOWN.z; if (u * u + v * v > 2600) return 0;
+    const ld = this.lanes.query(x, z); let t = ld < 10 ? smooth(this.lanes.w + 1.6, this.lanes.w - 0.6, ld + wob) : 0; t = Math.max(t, 0.16 * smooth(TOWN.r + 3, TOWN.r - 6, Math.hypot(u, v)), smooth(TOWN.plaza + 1.5, TOWN.plaza - 2, Math.hypot(u, v) + wob * 1.5));
+    for (const b of TOWN.buildings) { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = u - b.x, dz = v - b.z, q = Math.max(Math.abs(dx * c - dz * s) - b.w / 2, Math.abs(dx * s + dz * c) - b.d / 2); t = Math.max(t, smooth(2.2, 0.4, q + wob * 0.5)); }
+    return t;
   }
 
   fillHeights(row0, row1) {
@@ -336,6 +349,7 @@ export class WorldGen {
         const td = this.trails.query(x, z), tw = this.trails.w;
         f *= smooth(tw + 0.8, tw + 5, td);
         f *= smooth(CAMP.r + 2, CAMP.r + 26, Math.hypot(x - CAMP.x, z - CAMP.z));
+        const vd = Math.hypot(x - TOWN.x, z - TOWN.z); f *= smooth(TOWN.r, TOWN.r + 20, vd);
         const rv = this.ravine.query(x, z);
         if (rv < 30) f *= smooth(9, 19, rv);
         // Golden fields
@@ -343,6 +357,7 @@ export class WorldGen {
         let g = smooth(660, 380, gx2) * smooth(-470, -230, gz2) * smooth(980, 800, gz2) * smooth(-1250, -900, gx2);
         g *= smooth(-0.3, 0.12, c.fbm(x / 170, z / 170, 3)) * smooth(0.5, 0.22, slope);
         g = Math.max(g, 0.55 * northness * smooth(0.1, 0.5, c.fbm(x / 120, z / 120, 3)) * smooth(90, 200, h));
+        g *= lerp(0.25, 1, smooth(TOWN.r - 6, TOWN.r + 14, vd));
         // Sand: sea beaches, thin gravel elsewhere
         let s = smooth(900, 975, z) * smooth(3.4, 1.7, h + nB);
         s = Math.max(s, 0.75 * smooth(water + 0.9, water + 0.1, h + nB * 0.5));
@@ -353,6 +368,7 @@ export class WorldGen {
         let t = Math.max(tr, rv < 24 ? 0.8 * smooth(13, 7, rv) * (smooth(0, 0.1, this.ravine.t) * smooth(1, 0.92, this.ravine.t)) : 0);
         const cd = Math.hypot(x - CAMP.x, z - CAMP.z);
         if (cd < CAMP.r + 6) t = Math.max(t, 0.75 * smooth(CAMP.r + 2, CAMP.r - 8, cd + nB * 5));
+        if (vd < 52) t = Math.max(t, this.trodden(x, z, nB * 1.2));
         biome[o + 3] = Math.round(clamp01(t) * 255);
       }
     }
@@ -362,6 +378,7 @@ export class WorldGen {
 
 export function regionAt(x, z, h) {
   const near = (px, pz, r) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
+  if (near(TOWN.x, TOWN.z, TOWN.r + 12) || (Math.abs(z - TOWN.z) < 9 && x > TOWN.x && x < TOWN.x + TOWN.pier.x0 + TOWN.pier.len + 8)) return 'town';
   if (near(CAMP.x, CAMP.z, 60)) return 'camp';
   const [dark, , ] = [LAKES[1]];
   if (near(LAKES[2].x, LAKES[2].z, 230)) return 'tarn';

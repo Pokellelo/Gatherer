@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U, patch, GLSL_COMMON } from '../render/shared.js';
 import { makeAtlas } from './atlas.js';
 import { SPECIES, SPECIES_KEYS, PLANTS } from './flora.js';
-import { HALF, SIZE, CAMP, RAVINE } from './layout.js';
+import { HALF, SIZE, CAMP, TOWN, RAVINE } from './layout.js';
 import { Noise, hash2, smooth, lerp, clamp, rng } from '../core/math.js';
 import { resample } from './worldgen.js';
 
@@ -78,11 +78,13 @@ export class Vegetation {
     const rocks = [];
     const S = Object.fromEntries(SPECIES_KEYS.map((k, i) => [k, i]));
     const ravine = resample(RAVINE.pts, 20);
+    const plant = (x, y, z, sp, sc, r) => buckets[clamp(((x + HALF) / TCELL) | 0, 0, TN - 1) + clamp(((z + HALF) / TCELL) | 0, 0, TN - 1) * TN].push(x, y, z, sp, sc, r);
+    for (const [u, v, sp, sc] of TOWN.trees) plant(TOWN.x + u, data.height(TOWN.x + u, TOWN.z + v) - 0.12, TOWN.z + v, S[sp], sc, hash2(u * 7, v * 7, 3));
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = (i + hash2(i, j, 1)) * step - HALF, z = (j + hash2(i, j, 2)) * step - HALF;
       const f = data.bio(x, z, 0), r0 = hash2(i, j, 3), r1 = hash2(i, j, 4), r2 = hash2(i, j, 5);
       const h = data.height(x, z), wl = data.waterLevel(x, z);
-      if (h < wl + 0.25) continue;
+      if (h < wl + 0.25 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r + 3 || data.nearNest(x, z, 5.4)) continue;
       const jungle = x > 600 && z < 950 && z > -520;
       const lone = f < 0.15 && z < 880 && r0 < 0.006 && data.bio(x, z, 3) < 0.05 && Math.hypot(x - CAMP.x, z - CAMP.z) > 40;
       const shore = z > 860 && h < 6 && h > 1.1 && r0 < 0.10 && data.bio(x, z, 3) < 0.05;
@@ -104,8 +106,7 @@ export class Vegetation {
       if (sl > 0.75 && !cliff && r2 > 0.3) { sp = S.bush; }
       // no tall crowns poking through the root arches
       if (jungle && sp !== S.bush) { let near = false; for (const p of ravine) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < 900) { near = true; break; } if (near) sp = r1 < 0.5 ? S.bush : S.moss; }
-      const c = clamp(((x + HALF) / TCELL) | 0, 0, TN - 1) + clamp(((z + HALF) / TCELL) | 0, 0, TN - 1) * TN;
-      buckets[c].push(x, h - 0.12 - sl * 0.35, z, sp, sc, r1 * 97 % 1);
+      plant(x, h - 0.12 - sl * 0.35, z, sp, sc, r1 * 97 % 1);
     }
     let total = 0; for (const b of buckets) total += b.length / 6;
     this.count = total;
@@ -295,7 +296,8 @@ export class Vegetation {
       if (up < -0.5 || data.bio(x, z, 3) > 0.18) continue;
       const sl = data.slope(x, z); if (sl > 1.15) continue;
       const f = data.bio(x, z, 0), g = data.bio(x, z, 1), sand = data.bio(x, z, 2);
-      if (Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.r - 1) continue;
+      if (Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.r - 1 || data.nearNest(x, z, 3.2)) continue;
+      if (Math.abs(z - TOWN.z - TOWN.pier.z) < 5.5 && x > TOWN.x + TOWN.pier.x0 - 3 && x < TOWN.x + TOWN.pier.x0 + TOWN.pier.len + 5) continue; // keep the pier clear
       let k = -1;
       const patchy = this.noise.n(x / 19, z / 19);
       if (up < 0.55) { if (r < 0.34 && patchy > 0.05 && z < 900) k = K.reed; }
@@ -380,7 +382,7 @@ export class Vegetation {
         dens *= 1.0 - smoothstep(${(R * 0.62).toFixed(1)}, ${(R * 0.98).toFixed(1)}, gd);
         float keep = step(h2.x, dens);
         float gh = mix(0.20, 0.56, smoothstep(0.3, 0.75, patchN)) * (0.55 + 0.75 * h2.y);
-        gh = mix(gh, gh * 1.25 + 0.16, gb.g) * keep;
+        gh = mix(gh, gh * 1.25 + 0.16, gb.g) * keep * (1.0 - 0.5 * smoothstep(0.05, 0.15, gb.a));
         float ang = h2.y * 6.283 + position.x * 1.7;
         vec2 dir = vec2(cos(ang), sin(ang)), side2 = vec2(-dir.y, dir.x);
         float t = position.y;

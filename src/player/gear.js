@@ -12,23 +12,28 @@ export const BASKET = {
   at(t, a, o = 0) { const [x, z] = this.radius(t); return this.axis(t).add(V(Math.sin(a) * (x + o), 0, Math.cos(a) * (z + o))); },
 };
 
-export function buildBasket(s, { C, M }, surf, torsoBones) {
-  const b = [['back', 1]], P = (t, a, o) => BASKET.at(t, a, o), r = s.r, tone = () => new THREE.Color('#8a5526').lerp(new THREE.Color('#c08a4c'), r());
+/** Weave a rattan basket over any shape with axis(t), radius(t) and height h. tight = close rows under the rim. */
+export function weave(s, { C, M }, shape, b, { N = 20, tight = 7, stakes = 8, turn = 1.25 } = {}) {
+  const P = (t, a, o = 0) => { const [x, z] = shape.radius(t); return shape.axis(t).add(V(Math.sin(a) * (x + o), 0, Math.cos(a) * (z + o))); }, r = s.r, row = 0.0117 / shape.h, top = 1 - row * (tight + 0.35), tone = () => new THREE.Color('#8a5526').lerp(new THREE.Color('#c08a4c'), r());
   const round = (t, w, h, { o = 0, waves = 0, amp = 0, ph = 0, col = tone(), n = 72 } = {}) => s.lock(Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * TAU; return P(t, a, o + amp * Math.sin(a * waves + ph)); }), () => [w, h], { col, mat: M.wicker, b, n, seg: 5 });
   // base
-  s.plate((u, v) => { const a = u * TAU, [x, z] = BASKET.radius(0); return BASKET.axis(0.012).add(V(Math.sin(a) * x * v, 0, Math.cos(a) * z * v)); }, { nu: 28, nv: 3, th: 0.008, col: '#7a4b22', mat: M.wicker, b, ax: V(0, 1.3, -0.25) });
+  s.plate((u, v) => { const a = u * TAU, [x, z] = shape.radius(0); return shape.axis(0.012).add(V(Math.sin(a) * x * v, 0, Math.cos(a) * z * v)); }, { nu: 28, nv: 3, th: 0.008, col: '#7a4b22', mat: M.wicker, b, ax: shape.axis(1) });
   // tight weave at the foot and below the rim, open lattice between so the haul shows through
-  for (let i = 0; i < 4; i++) round(0.012 + i * 0.022, 0.0035, 0.0062, { waves: 18, amp: 0.0032, ph: (i % 2) * Math.PI });
-  for (let i = 0; i < 7; i++) round(0.835 + i * 0.0225, 0.0035, 0.0062, { waves: 18, amp: 0.0034, ph: (i % 2) * Math.PI });
+  for (let i = 0; i < 4; i++) round(0.012 + i * row, 0.0035, 0.0062, { waves: 18, amp: 0.0032, ph: (i % 2) * Math.PI });
+  for (let i = 0; i < tight; i++) round(top + i * row, 0.0035, 0.0062, { waves: 18, amp: 0.0034, ph: (i % 2) * Math.PI });
   for (const t of [0.19, 0.34, 0.5, 0.66]) round(t, 0.0026, 0.0052, { o: 0.001 });
-  const N = 20;
   for (let i = 0; i < N; i++) for (const d of [1, -1]) {
-    const a0 = (i / N) * TAU; s.lock(Array.from({ length: 13 }, (_, j) => { const t = lerp(0.05, 0.86, j / 12); return P(t, a0 + d * (j / 12) * 1.25, 0.0022 * d * (j % 2 ? 1 : -1)); }), () => [0.0024, 0.0054], { col: tone(), mat: M.wicker, b, n: 18, seg: 5 });
+    const a0 = (i / N) * TAU; s.lock(Array.from({ length: 13 }, (_, j) => { const t = lerp(0.05, top + 0.02, j / 12); return P(t, a0 + d * (j / 12) * turn, 0.0022 * d * (j % 2 ? 1 : -1)); }), () => [0.0024, 0.0054], { col: tone(), mat: M.wicker, b, n: 18, seg: 5 });
   }
   // stakes in pairs, then the bound rim
-  for (let i = 0; i < 8; i++) for (const d of [-0.045, 0.045]) { const a = (i / 8) * TAU + 0.39 + d; s.lock([0, 0.25, 0.5, 0.75, 1].map((t) => P(t, a, 0.0062)), () => [0.0042, 0.0046], { col: '#70431f', mat: M.wicker, b, n: 10, seg: 6 }); }
+  for (let i = 0; i < stakes; i++) for (const d of [-0.045, 0.045]) { const a = (i / stakes) * TAU + 0.39 + d; s.lock([0, 0.25, 0.5, 0.75, 1].map((t) => P(t, a, 0.0062)), () => [0.0042, 0.0046], { col: '#70431f', mat: M.wicker, b, n: 10, seg: 6 }); }
   round(1.0, 0.0095, 0.0088, { col: '#8a5526' }); round(0.972, 0.0055, 0.0055, { o: 0.007, col: '#70431f' });
   for (let i = 0; i < 30; i++) { const a = (i / 30) * TAU; s.lock([P(0.968, a, 0.0125), P(1.01, a + 0.035, 0.0125), P(1.022, a + 0.05, 0), P(1.01, a + 0.06, -0.011)], () => [0.0035, 0.0022], { col: '#b5803f', mat: M.wicker, b, n: 5, seg: 5 }); }
+}
+
+export function buildBasket(s, { C, M }, surf, torsoBones) {
+  const b = [['back', 1]], P = (t, a, o) => BASKET.at(t, a, o);
+  weave(s, { C, M }, BASKET, b);
   // cord lashed round the belly with a loose knot
   s.lock(Array.from({ length: 41 }, (_, i) => P(0.44 + 0.012 * Math.sin(i * 0.9), (i / 40) * TAU, 0.0125)), () => [0.0042, 0.0042], { col: '#4a4638', mat: M.cloth, b, n: 64, seg: 6 });
   for (const d of [-1, 1]) s.lock([P(0.44, Math.PI, 0.014), P(0.4, Math.PI + d * 0.14, 0.026), P(0.31, Math.PI + d * 0.1, 0.02)], () => [0.004, 0.004], { col: '#4a4638', mat: M.cloth, b, n: 8, seg: 6 });
@@ -40,7 +45,7 @@ export function buildBasket(s, { C, M }, surf, torsoBones) {
     s.lock(pts, () => [0.0165, 0.0046], { col: C.strap, mat: M.leather, n: 40, seg: 6, up: V(0, 0.25, 1), b: (t) => (t < 0.07 || t > 0.95 ? [['back', 1]] : t < 0.5 ? [['chest', 1]] : torsoBones(lerp(1.33, 1.07, smooth(0.5, 0.9, t)))) });
     s.disc(surf(d * 0.68, 1.31, 0.03), V(d * 0.55, 0, 1), 0.014, 0.004, C.brass, M.brass, [['chest', 1]], 12, 0.002);
   }
-  s.lock([-0.62, -0.3, 0, 0.3, 0.62].map((a) => surf(a, 1.345 - 0.012 * Math.cos(a * 2.4), 0.021)), () => [0.0038, 0.0085], { col: C.strap, mat: M.leather, b: [['chest', 1]], n: 14, seg: 6 });
+  s.lock(Array.from({ length: 13 }, (_, i) => { const a = lerp(-0.62, 0.62, i / 12); return surf(a, 1.345 - 0.012 * Math.cos(a * 2.4), 0.021); }), () => [0.0042, 0.0085], { col: C.strap, mat: M.leather, b: [['chest', 1]], n: 30, seg: 6 });
   s.disc(surf(0, 1.333, 0.026), V(0, 0, 1), 0.0125, 0.004, C.brass, M.brass, [['chest', 1]], 12, 0.003);
 }
 

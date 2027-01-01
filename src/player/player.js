@@ -2,56 +2,145 @@ import * as THREE from 'three';
 import { createHunter } from './hunter.js';
 import { Animator } from './animator.js';
 import { Basket } from './basket.js';
+import { Walker, fallDamage } from '../core/walker.js';
 import { CAMP, PLAY } from '../world/layout.js';
 import { U } from '../render/shared.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/math.js';
 
-const WALK = 1.75, RUN = 4.7, SPRINT = 7.3, SWIM = 2.3, ROLL_T = 0.74, FLOAT = 1.28;
+const WALK = 1.75, RUN = 4.7, SPRINT = 7.3, SWIM = 2.3, SNEAK = 1.6, CRAWL = 0.7, JUMP = 6.5, FLOAT = 1.28;
+const LADEN = 0.78, LIFT_T = 1.0, DROP_T = 1.05; // pace with both arms full; seconds to pick up and set down
+const CLIMB = 1.35, OFF = 0.34; // metres of rock per second; gap between the body and the wall
 const HUNGER = 100 / (14 * 60); // food lost per second at an easy pace: a full bar lasts about 14 minutes
-const STEEP = 1.12; // rise/run the hunter can no longer climb
+const HIP = 0.95, MOUNT_T = 0.5;
 
-export class Player {
+export class Player extends Walker {
   constructor(world) {
-    this.world = world;
+    super(world, { radius: 0.3, float: FLOAT, steep: 1.12 });
     const h = createHunter(world.env);
     this.model = h.root; this.anim = new Animator(h); this.basket = this.anim.basket = new Basket(h.bones.back);
-    this.pos = new THREE.Vector3(CAMP.x + 1.5, 0, CAMP.z + 7); this.yaw = 0.35; this.speed = 0; this.vy = 0; this.grounded = true; this.swimming = false;
-    this.state = 'move'; this.t = 0; this.stamina = 100; this.food = 100; this.tired = false; this.walkMode = false; this.slide = new THREE.Vector2(); this.g = new THREE.Vector2(); this.events = [];
-    this.turn = 0; this.accelF = 0; this.look = { yaw: 0, pitch: 0 }; this.depth = 0; this.warp(this.pos.x, this.pos.z, this.yaw);
+    this.damage = h.damage; this.health = 100; this.safe = 99; this.flash = 0; this.mount = null; this.hop = null; this.aiming = false; this.aimUp = 0;
+    this.stance = 0; this.cargo = null; this.jumpAsk = 0; this.footing = 0; this.tilt = { x: 0, z: 0 }; this.wall = { k: 0, n: new THREE.Vector2(0, 1), s: 2, push: 0, wait: 0, up: 0, side: 0, t: 0 }; this.ease = new THREE.Vector3(); // stance: 0 upright, 1 sneaking, 2 flat on the ground. cargo: the big find in both arms
+    this.state = 'move'; this.t = 0; this.stamina = 100; this.food = 100; this.tired = false; this.walkMode = false;
+    this.turn = 0; this.accelF = 0; this.look = { yaw: 0, pitch: 0 }; this.warp(CAMP.x + 1.5, CAMP.z + 7, 0.35);
   }
   warp(x, z, yaw = this.yaw) {
-    this.pos.set(x, 0, z); this.pos.y = this.world.ground(x, z); this.yaw = yaw; this.speed = 0; this.vy = 0; this.grounded = true; this.swimming = false; this.state = 'move'; this.node = null; this.slide.set(0, 0); this.sync();
+    if (this.mount) { this.mount.rider = null; this.mount = null; } this.hop = null; this.place(x, z, yaw); this.state = 'move'; this.node = null; this.stance = 0; this.wall.k = 0; this.ease.set(0, 0, 0); this.sync();
   }
   /** Below half food the stamina bar itself shrinks, down to half length when starving. */
   get maxStamina() { return 50 + Math.min(50, this.food); }
-  hunger(dt) { this.food = Math.max(0, this.food - dt * HUNGER * (this.sprinting ? 2.5 : this.swimming ? 1.6 : 1)); }
-  eat(item) { this.food = Math.min(100, this.food + item.food); }
-  sync() { this.model.position.copy(this.pos); this.model.rotation.y = this.yaw; U.uPlayer.value.copy(this.pos); }
+  hunger(dt) { this.food = Math.max(0, this.food - dt * HUNGER * (this.sprinting ? 2.5 : this.state === 'climb' ? 1.9 : this.swimming ? 1.6 : 1)); }
+  eat(item) { this.food = Math.min(100, this.food + item.food); this.health = Math.min(100, this.health + item.food * 0.5); }
+  sync(dt = 0) {
+    const m = this.model.position; m.copy(this.pos); this.lie(dt); U.uPlayer.value.copy(this.pos);
+    const c = this.wall; if (c.k > 0.001) { const d = (OFF * c.k) / Math.hypot(1, c.s); m.x -= c.n.x * c.s * d; m.z -= c.n.y * c.s * d; m.y += d; }
+    if (this.ease.lengthSq() > 1e-6) { this.ease.multiplyScalar(1 - damp(9, dt)); m.add(this.ease); }
+    if (this.mount) { this.mount.seat.getWorldPosition(m); m.y -= HIP; }
+    if (this.hop) { const h = this.hop, k = Math.min(1, (h.t += dt) / MOUNT_T), e = k * k * (3 - 2 * k); m.lerpVectors(h.from, m.clone(), e); m.y += Math.sin(Math.PI * k) * 0.3; if (k >= 1) this.hop = null; }
+  }
+
+  /** Lying down, the body follows the slope of the ground. */
+  lie(dt) {
+    const k = this.anim.w.prone, t = this.tilt; let fx = 0, fz = 0;
+    if (k > 0.01) { const w = this.world, p = this.pos, s = Math.sin(this.yaw), c = Math.cos(this.yaw), g = (a, b) => w.ground(p.x + s * a + c * b, p.z + c * a - s * b, p.y + 0.5); fx = -Math.atan(clamp((g(0.6, 0) - g(-0.9, 0)) / 1.5, -1.2, 1.2)); fz = Math.atan(clamp((g(0, 0.3) - g(0, -0.3)) / 0.6, -1, 1)); }
+    t.x += (fx - t.x) * damp(9, dt); t.z += (fz - t.z) * damp(9, dt); this.model.rotation.set(t.x * k + Math.atan2(1, this.wall.s) * this.wall.k, this.yaw, t.z * k, 'YXZ');
+  }
+
+  // --- climbing ---------------------------------------------------------------------------------------
+  /** Pushing against rock too steep to walk, or jumping at it, takes hold of it. want: heading pushed towards. */
+  grab(dt, want, mag) {
+    const c = this.wall, w = this.world, p = this.pos; if (c.wait > 0 || want === null || mag < 0.5 || this.cargo || this.aiming || this.hop || this.stance || this.tired || this.stamina < 8 || w.landmarks.walkHeight(p.x, p.z) !== null) { c.push = 0; return false; }
+    const ux = Math.sin(want), uz = Math.cos(want), g = w.data.gradient(p.x + ux * 0.55, p.z + uz * 0.55, this.g, 0.8), s = Math.hypot(g.x, g.y), lvl = w.data.waterLevel(p.x, p.z), foot = this.swimming ? lvl - 0.35 : p.y;
+    if (s < 1.35 || (g.x * ux + g.y * uz) / s < 0.6 || w.data.height(p.x + ux * 1.1, p.z + uz * 1.1) - foot < 1) { c.push = 0; return false; }
+    c.push += dt; if (c.push < (this.grounded ? 0.16 : this.swimming ? 0.25 : 0)) return false;
+    const nx = g.x / s, nz = g.y / s, at = this.grounded ? foot + 0.3 : foot + 0.05; let d = 0; while (d < 1.6 && w.data.height(p.x + nx * d, p.z + nz * d) < at) d += 0.04; if (d >= 1.6) return false;
+    const from = this.model.position.clone(); p.x += nx * d; p.z += nz * d; p.y = w.data.height(p.x, p.z);
+    Object.assign(c, { s, push: 0, up: 0, side: 0, t: 0 }); c.n.set(nx, nz); c.k = Math.max(c.k, 0.01); this.state = 'climb'; this.t = 0; this.vy = 0; this.slide.set(0, 0); this.swimming = false; this.grounded = true; this.speed = 0; this.ease.subVectors(from, p); this.events.push('grab'); return true;
+  }
+  letGo(wait = 0.6) { const c = this.wall; this.state = 'move'; c.wait = wait; c.push = 0; this.speed = 0; }
+  climb(dt, input, want, mag) {
+    const c = this.wall, w = this.world, p = this.pos, H = (x, z) => w.data.height(x, z), g = w.data.gradient(p.x, p.z, this.g, 0.7), s = Math.hypot(g.x, g.y), k = damp(9, dt); c.t += dt;
+    if (s > 0.2) c.n.lerp({ x: g.x / s, y: g.y / s }, k).normalize(); c.s += (clamp(s, 0.6, 12) - c.s) * k; this.yaw += wrapAngle(Math.atan2(c.n.x, c.n.y) - this.yaw) * damp(10, dt);
+    if (input.hit('dodge')) { this.letGo(); this.grounded = false; this.vy = 4.4; this.slide.set(-c.n.x * 3.8, -c.n.y * 3.8); this.stamina -= 6; this.events.push('jump'); return; }
+    if (input.hit('sneak') || input.hit('crawl')) { this.letGo(); this.events.push('stance'); return; }
+    // towards the wall is up, away from it is down
+    let up = 0, side = 0; if (want !== null) { up = mag * (Math.sin(want) * c.n.x + Math.cos(want) * c.n.y); side = mag * (Math.sin(want) * c.n.y - Math.cos(want) * c.n.x); if (Math.abs(up) > 0.9 * mag) side = 0; else if (Math.abs(side) > 0.9 * mag) up = 0; }
+    const fast = input.sprint && mag > 0.5, V = CLIMB * (fast ? 1.5 : 1) * (1 - 0.3 * smooth(0.6, 0.85, this.wounds)), q = damp(10, dt); c.up += (up * V - c.up) * q; c.side += (side * V * 0.85 - c.side) * q;
+    const going = Math.hypot(c.up, c.side), run = Math.hypot(1, s), steep = clamp((Math.atan(s) - 0.85) / 0.6, 0, 1); this.speed = going;
+    if (going > 0.03) {
+      let dx = ((c.n.x * c.up) / run + c.n.y * c.side) * dt, dz = ((c.n.y * c.up) / run - c.n.x * c.side) * dt; const far = Math.hypot(dx, dz, H(p.x + dx, p.z + dz) - p.y), lim = going * 1.25 * dt; if (far > lim) { dx *= lim / far; dz *= lim / far; }
+      const ox = p.x, oz = p.z; p.x = clamp(p.x + dx, -PLAY, PLAY); p.z = clamp(p.z + dz, -PLAY, PLAY); w.veg.collide(p, 0.2); w.landmarks.collide(p, 0.2); if (Math.hypot(p.x - ox, p.z - oz) > 0.2) { p.x = ox; p.z = oz; }
+    }
+    p.y = H(p.x, p.z); this.depth = w.data.waterLevel(p.x, p.z) - p.y; this.grounded = true; this.vy = 0;
+    this.stamina -= dt * lerp(3, 10.5, steep) * (going > 0.15 ? (fast ? 1.9 : 1) : 0.3); // the steeper the wall, the harder it is to hold on
+    if (this.stamina <= 0) { this.letGo(1.2); this.slide.set(-c.n.x * 1.5, -c.n.y * 1.5); this.events.push('slip'); return; }
+    if (c.t < 0.35) return;
+    if (s < 0.95) { this.letGo(0); this.speed = Math.max(0, up) * 1.6; this.events.push('ledge'); } // room to stand
+    else if (c.up < -0.2) { const a = w.data.gradient(p.x - c.n.x * 0.7, p.z - c.n.y * 0.7, this.g, 0.7); if (Math.hypot(a.x, a.y) < 0.75) { const from = this.model.position.clone(); p.x -= c.n.x * 0.5; p.z -= c.n.y * 0.5; p.y = H(p.x, p.z); this.ease.add(from.sub(p).multiplyScalar(0.5)); this.letGo(0.5); } else if (this.depth > 1.2) this.letGo(0.8); }
+  }
+
+  // --- health: never shown as a number, only on the hunter's body ---------------------------------
+  /** 0 = unhurt, 1 = about to collapse. */
+  get wounds() { return 1 - this.health / 100; }
+  hurt(n) {
+    if (n <= 0 || this.state === 'faint') return; this.health = Math.max(0, this.health - n); this.safe = 0; this.flash = 1; this.events.push('hurt', 'jolt'); this.cancelGather();
+    if (!this.health) { if (this.mount) this.dismount(); this.state = 'faint'; this.t = 0; this.speed = 0; this.events.push('faint'); }
+  }
+  /** Rest and food heal; starving slowly wears the hunter down but never kills. */
+  live(dt) {
+    this.safe += dt; this.flash = Math.max(0, this.flash - dt * 2.6);
+    if (this.state !== 'faint') { if (this.food <= 0) { if (this.health > 30) this.health = Math.max(30, this.health - dt * 0.7); } else if (this.safe > 6) this.health = Math.min(100, this.health + dt * (this.food > 50 ? 2.2 : 1.1)); }
+    const u = this.damage; u.uHurt.value += (this.wounds - u.uHurt.value) * damp(4, dt); u.uHit.value = this.flash * this.flash;
+  }
+  onSplash() { this.stance = 0; if (this.state === 'gather') { this.state = 'move'; this.node = null; } }
+  onLand(v) { if (this.state === 'climb') return; this.anim.land(v); if (v > 9.5) this.events.push('jolt'); this.hurt(fallDamage(v)); }
+
+  // --- riding ---------------------------------------------------------------------------------------
+  ride(pet) { this.cancelGather(); this.stance = 0; this.hop = { from: this.model.position.clone(), t: 0 }; this.mount = pet; pet.command('follow'); pet.rider = this; pet.idle = 0; this.state = 'ride'; this.t = 0; this.events.push('mount'); }
+  dismount() {
+    const m = this.mount, w = this.world; if (!m) return; this.hop = { from: this.model.position.clone(), t: 0 }; this.mount = null; m.rider = null; m.crumbs.length = 0; this.state = 'move'; this.events.push('mount'); let spot = [m.pos.x, m.pos.z];
+    for (const a of [Math.PI / 2, -Math.PI / 2, 2.4, -2.4, Math.PI, 0]) { const x = m.pos.x + Math.sin(m.yaw + a) * 1.2, z = m.pos.z + Math.cos(m.yaw + a) * 1.2, h = w.ground(x, z, m.pos.y + 0.5), q = { x, y: h, z }; w.veg.collide(q, 0.3); w.landmarks.collide(q, 0.3); if ((m.swimming || Math.abs(h - m.pos.y) < 0.9) && Math.hypot(q.x - x, q.z - z) < 0.02) { spot = [x, z]; break; } }
+    this.pos.x = spot[0]; this.pos.z = spot[1]; this.pos.y = m.swimming ? m.pos.y - 0.7 : w.ground(spot[0], spot[1], m.pos.y + 0.5); this.speed = 0; this.vy = 0; this.grounded = !m.swimming; this.swimming = false; this.slide.set(0, 0);
+  }
+  rideAlong(dt, input, camYaw) {
+    const m = this.mount; m.drive(dt, input, camYaw); if (!this.mount) return; // thrown off or knocked out
+    this.pos.copy(m.pos); this.yaw = m.yaw; this.speed = m.speed; this.grounded = true; this.swimming = false; this.depth = m.depth; this.turn = m.turn; this.accelF = 0; this.sprinting = false; this.t += dt; this.stamina = clamp(this.stamina + dt * 19, 0, this.maxStamina); if (this.stamina > 32) this.tired = false;
+    this.sync(dt); const q = m.seat.getWorldQuaternion(new THREE.Quaternion()), e = new THREE.Euler().setFromQuaternion(q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -this.yaw)), 'YXZ');
+    let ly = wrapAngle(camYaw + Math.PI - this.yaw); if (Math.abs(ly) > 1.9) ly = 0;
+    this.anim.update(dt, { speed: 0, accelF: 0, turn: 0, grounded: true, vy: 0, gather: null, swimming: false, tired: false, lookYaw: ly * 0.7, lookPitch: 0, wounds: this.wounds, ride: { rx: e.x, rz: e.z, turn: m.turn, fast: smooth(6, 11, m.speed), phase: m.rig.phase, go: smooth(0.3, 2, m.speed), air: m.rig.w.air } }, () => this.pos.y);
+  }
 
   startGather(node, item) {
     this.state = 'gather'; this.t = 0; this.node = node; this.item = item; this.speed = 0;
     const dx = node.x - this.pos.x, dz = node.z - this.pos.z; this.gYaw = Math.atan2(dx, dz);
     const d = Math.hypot(dx, dz) || 1, want = item.reach; this.gPos = [node.x - (dx / d) * want, node.z - (dz / d) * want];
   }
+  // --- big finds, carried in both arms. o: { pos, def } from the nests --------------------------------
+  startLift(o) { this.state = 'lift'; this.t = 0; this.cargo = o; this.speed = 0; this.stance = 0; this.face(o.pos, o.def.reach); }
+  /** Set it down at `at`, a spot within arm's reach. */
+  startDrop(at) { this.state = 'drop'; this.t = 0; this.speed = 0; this.stance = 0; this.dropAt = at; this.face(at, this.cargo.def.reach); }
+  face(q, want) { const dx = q.x - this.pos.x, dz = q.z - this.pos.z, d = Math.hypot(dx, dz) || 1; this.gYaw = Math.atan2(dx, dz); this.gPos = [q.x - (dx / d) * want, q.z - (dz / d) * want]; }
+  /** Arms empty at once: sold, broken or lost. */
+  release() { this.cargo = null; if (this.state === 'lift' || this.state === 'drop') this.state = 'move'; }
+  /** squat 0..1, lift 0 (on the ground) .. 1 (at the chest). */
+  get hold() {
+    if (!this.cargo) return null; const t = this.t, s = this.state;
+    if (s === 'lift') return { squat: smooth(0, 0.36, t) * (1 - smooth(0.5, LIFT_T, t)), lift: smooth(0.42, LIFT_T, t) };
+    if (s === 'drop') return { squat: smooth(0, 0.5, t) * (1 - smooth(0.68, DROP_T, t)), lift: 1 - smooth(0.04, 0.56, t) };
+    return { squat: 0, lift: 1 };
+  }
+  /** Level enough to push off from: nobody hops up a cliff face. */
+  firm() { const w = this.world, p = this.pos; if (w.landmarks.walkHeight(p.x, p.z) !== null) return true; const g = w.data.gradient(p.x, p.z, this.g, 1.4); return Math.hypot(g.x, g.y) < this.steep; }
   cancelGather() { if (this.state === 'gather') { this.state = 'move'; this.node = null; } }
 
-  /** Try a horizontal move; cliffs deflect it along their contour. */
-  step(dx, dz) {
-    const w = this.world, p = this.pos, d = Math.hypot(dx, dz);
-    if (d < 1e-6) return;
-    const onWalk = () => w.landmarks.walkHeight(p.x + dx, p.z + dz) !== null;
-    const blocked = (x, z) => { const len = Math.hypot(x, z); return w.ground(p.x + x, p.z + z, p.y) - p.y > STEEP * 1.12 * len + 0.06; };
-    if (!this.swimming && this.grounded && !onWalk() && blocked(dx, dz)) {
-      const g = w.data.gradient(p.x + dx, p.z + dz, this.g, 0.9), l = Math.hypot(g.x, g.y) || 1, nx = g.x / l, nz = g.y / l, into = Math.max(0, dx * nx + dz * nz);
-      dx -= nx * into; dz -= nz * into;
-      if (blocked(dx, dz)) { this.speed *= 0.8; return; }
-    }
-    p.x += dx; p.z += dz;
-    w.veg.collide(p, 0.3); w.landmarks.collide(p, 0.3);
-    const lim = PLAY; if (Math.abs(p.x) > lim || Math.abs(p.z) > lim) { p.x = clamp(p.x, -lim, lim); p.z = clamp(p.z, -lim, lim); this.events.push('edge'); }
+  /** What the animation needs to know about the load: how far it has been lifted and where it lies, relative to the hunter. */
+  carrying() {
+    const h = this.hold; if (!h) return null; const q = this.state === 'drop' ? this.dropAt : this.state === 'lift' ? this.cargo.pos : null, o = { ...h, def: this.cargo.def, free: this.state === 'drop' && this.t > 0.56, ground: null };
+    if (q) { const dx = q.x - this.pos.x, dz = q.z - this.pos.z, s = Math.sin(this.yaw), c = Math.cos(this.yaw); o.ground = [dx * c - dz * s, q.y - this.pos.y, dx * s + dz * c]; } return o;
   }
 
   update(dt, input, camYaw) {
+    this.live(dt); if (this.mount) { this.rideAlong(dt, input, camYaw); return; }
+    if (this.state === 'faint') input = { move: { x: 0, y: 0 }, hit: () => false };
     const w = this.world, p = this.pos, prevSpeed = this.speed, prevYaw = this.yaw;
     const mag = Math.hypot(input.move.x, input.move.y);
     let want = null;
@@ -62,76 +151,71 @@ export class Player {
     const level = w.data.waterLevel(p.x, p.z), g0 = w.ground(p.x, p.z, p.y); this.depth = level - g0;
     const canAct = this.grounded && !this.swimming;
     if (this.state === 'gather' && (mag > 0.35 && this.t > 0.25 || input.hit('dodge'))) this.cancelGather();
-    if (this.state === 'move' && input.hit('dodge') && canAct && this.stamina > 12 && !this.tired && this.depth < 0.9) {
-      this.state = 'roll'; this.t = 0; this.stamina -= 17; if (want !== null) this.yaw = want; this.events.push('roll');
+    // stance: sneak, lie flat, stand. Deep water, a full pair of arms and a throw all need more height.
+    const ready = this.state === 'move' && !this.hop && canAct;
+    if (ready && input.hit('sneak')) { this.stance = this.stance === 1 ? 0 : 1; this.events.push('stance'); }
+    if (ready && input.hit('crawl')) { if (this.cargo) this.events.push('laden'); else { this.stance = this.stance === 2 ? 1 : 2; this.events.push('stance'); } }
+    if (this.swimming || this.depth > 0.75) this.stance = 0; else if (this.stance === 2 && (this.depth > 0.22 || this.cargo || this.aiming || this.state !== 'move')) this.stance = 1;
+    // jump: forgiving by a tenth of a second on either side of the ground
+    this.jumpAsk = input.hit('dodge') ? 0.13 : this.jumpAsk - dt; this.footing = canAct ? (this.firm() ? 0.1 : 0) : this.footing - dt;
+    if (this.jumpAsk > 0 && this.state === 'move' && !this.hop && !this.aiming && !this.swimming && this.footing > 0 && this.vy <= 0) {
+      this.jumpAsk = 0;
+      if (this.stance) { this.stance = 0; this.events.push('stance'); } else if (this.cargo) this.events.push('laden');
+      else if (this.stamina > 8 && !this.tired && this.depth < 0.9) { this.vy = JUMP * (1 - 0.3 * smooth(0.6, 0.85, this.wounds)); this.grounded = false; this.footing = 0; p.y += 0.02; this.stamina -= 9; this.events.push('jump'); }
     }
 
-    let sprinting = false;
-    if (this.state === 'roll') {
-      const k = this.t / ROLL_T; this.speed = lerp(6.6, 1.6, smooth(0.35, 1, k));
-      if (k >= 1) { this.state = 'move'; this.speed = mag > 0.3 ? 3.2 : 0.8; }
-      this.step(Math.sin(this.yaw) * this.speed * dt, Math.cos(this.yaw) * this.speed * dt);
+    let sprinting = false; const c = this.wall; c.wait -= dt; if (this.state === 'move') this.grab(dt, want, mag);
+    c.k += ((this.state === 'climb' ? 1 : 0) - c.k) * damp(this.state === 'climb' ? 11 : 9, dt); if (c.k < 0.002) c.k = 0;
+    if (this.state === 'climb') this.climb(dt, input, want, mag);
+    else if (this.state === 'lift' || this.state === 'drop') {
+      const k = damp(11, dt); p.x += (this.gPos[0] - p.x) * k; p.z += (this.gPos[1] - p.z) * k; this.yaw += wrapAngle(this.gYaw - this.yaw) * k; this.speed = 0;
+      if (this.state === 'lift') { if (this.t - dt < 0.42 && this.t >= 0.42) this.events.push('lift'); if (this.t >= LIFT_T) this.state = 'move'; }
+      else { if (this.t - dt < 0.56 && this.t >= 0.56) this.events.push('set'); if (this.t >= DROP_T) this.release(); }
     } else if (this.state === 'gather') {
       const k = damp(11, dt); p.x += (this.gPos[0] - p.x) * k; p.z += (this.gPos[1] - p.z) * k; this.yaw += wrapAngle(this.gYaw - this.yaw) * k; this.speed = 0;
     } else {
       let target = 0;
       if (want !== null) {
-        const diff = wrapAngle(want - this.yaw), rate = this.swimming ? 4 : lerp(11, 6.2, smooth(2, 7, this.speed));
-        this.yaw += diff * damp(rate, dt);
-        target = this.swimming ? SWIM : this.walkMode || mag < 0.55 ? Math.max(0.8, WALK * Math.min(1, mag / 0.55)) : RUN;
-        if (input.sprint && mag > 0.5 && !this.tired && this.stamina > 0) { sprinting = true; target = this.swimming ? SWIM * 1.5 : SPRINT; }
+        const diff = wrapAngle(want - this.yaw), air = !this.grounded && !this.swimming, rate = (this.swimming ? 4 : this.stance === 2 ? 3 : lerp(11, 6.2, smooth(2, 7, this.speed))) * (air ? 0.35 : 1);
+        if (!this.aiming) this.yaw += diff * damp(rate, dt);
+        target = this.swimming ? SWIM : this.aiming ? WALK * 1.25 * Math.min(1, mag / 0.7) : this.walkMode || mag < 0.55 ? Math.max(0.8, WALK * Math.min(1, mag / 0.55)) : RUN;
+        const limp = smooth(0.6, 0.85, this.wounds); target *= 1 - 0.38 * limp;
+        if (this.stance && input.sprint && mag > 0.5 && !this.tired && ready) this.stance = 0; // dashing stands you up
+        if (input.sprint && !this.aiming && limp < 0.5 && mag > 0.5 && !this.tired && this.stamina > 0) { sprinting = true; target = this.swimming ? SWIM * 1.5 : SPRINT; }
         if (this.tired) target = Math.min(target, 2.4);
-        target *= 1 - 0.45 * smooth(0.6, 2.6, Math.abs(diff)); // ease off through hard turns
+        if (this.stance === 1) target = Math.min(target, SNEAK * Math.min(1, mag / 0.8)); else if (this.stance === 2) target = Math.min(target, CRAWL * Math.min(1, mag / 0.8));
+        if (this.anim.w.prone > 0.05 && this.anim.w.prone < 0.9) target *= 0.25; // getting down or up
+        if (this.cargo) target *= LADEN;
+        if (!this.aiming) target *= 1 - 0.45 * smooth(0.6, 2.6, Math.abs(diff)); // ease off through hard turns
         if (!this.swimming) target *= 1 - 0.55 * smooth(0.15, 1.15, this.depth);
         if (this.grounded && !this.swimming && w.landmarks.walkHeight(p.x, p.z) === null) {
           const g = w.data.gradient(p.x, p.z, this.g), up = g.x * Math.sin(this.yaw) + g.y * Math.cos(this.yaw);
           target *= up > 0 ? 1 - 0.62 * smooth(0.28, 1.1, up) : 1 + 0.06 * smooth(-0.1, -0.5, up);
         }
       }
-      const rate = target > this.speed ? 13 : this.swimming ? 5 : 19;
+      const rate = !this.grounded && !this.swimming ? 3.5 : target > this.speed ? 13 : this.swimming ? 5 : 19; // a jump keeps its run-up
       this.speed += clamp(target - this.speed, -rate * dt, rate * dt);
-      this.step(Math.sin(this.yaw) * this.speed * dt, Math.cos(this.yaw) * this.speed * dt);
+      if (this.aiming) this.yaw += wrapAngle(camYaw + Math.PI - this.yaw) * damp(14, dt); if (want !== null) this.heading = want; const go = this.aiming ? this.heading ?? this.yaw : this.yaw; // sidestep while aiming
+      this.step(Math.sin(go) * this.speed * dt, Math.cos(go) * this.speed * dt);
     }
 
-    // Slide down faces that are too steep to stand on.
-    if (this.grounded && !this.swimming && w.landmarks.walkHeight(p.x, p.z) === null) {
-      const g = w.data.gradient(p.x, p.z, this.g, 1.4), l = Math.hypot(g.x, g.y), k = smooth(STEEP * 1.02, STEEP * 1.5, l);
-      if (k > 0) { this.slide.x -= (g.x / l) * 15 * k * dt; this.slide.y -= (g.y / l) * 15 * k * dt; }
-      this.slide.multiplyScalar(1 - damp(k > 0 ? 1.4 : 9, dt));
-      if (this.slide.lengthSq() > 0.01) { p.x += this.slide.x * dt; p.z += this.slide.y * dt; w.veg.collide(p, 0.3); }
-    } else this.slide.multiplyScalar(0.9);
-
-    // Vertical motion
-    const ground = w.ground(p.x, p.z, p.y), lvl = w.data.waterLevel(p.x, p.z), depth = lvl - ground;
-    const wasSwim = this.swimming;
-    if (this.swimming) this.swimming = depth > FLOAT - 0.12; else if (depth > FLOAT && p.y < lvl - FLOAT + 0.1) this.swimming = true;
-    if (this.swimming) {
-      if (!wasSwim) { this.events.push('splash'); if (this.state !== 'move') { this.state = 'move'; this.node = null; } }
-      this.grounded = false; this.vy = 0; p.y += (lvl - FLOAT + Math.sin(performance.now() * 0.0016) * 0.035 - p.y) * damp(6, dt);
-    } else if (this.grounded || wasSwim) {
-      if (ground < p.y - 0.42 - this.speed * dt) { this.grounded = false; this.vy = 0; }
-      else { this.grounded = true; p.y += (ground - p.y) * (Math.abs(ground - p.y) < 0.02 ? 1 : damp(26, dt)); if (p.y < ground - 0.12) p.y = ground - 0.12; }
-    }
-    if (!this.grounded && !this.swimming) {
-      this.vy -= 19 * dt; p.y += this.vy * dt; this.slide.multiplyScalar(0.995); p.x += this.slide.x * dt; p.z += this.slide.y * dt;
-      if (p.y <= ground) { p.y = ground; this.grounded = true; this.anim.land(-this.vy); if (this.vy < -4) this.events.push('land'); if (this.vy < -13) { this.speed = 0; } this.vy = 0; }
-    }
+    if (this.state !== 'climb') this.settle(dt);
 
     // Stamina
-    if (sprinting && this.speed > 3 || (this.swimming && sprinting)) this.stamina -= dt * (this.swimming ? 9 : 8); else if (this.state !== 'roll') this.stamina += dt * (this.speed < 0.3 ? 30 : 19);
+    if (sprinting && this.speed > 3 || (this.swimming && sprinting)) this.stamina -= dt * (this.swimming ? 9 : 8); else if (this.state !== 'climb') this.stamina += dt * (this.speed < 0.3 ? 30 : 19);
     this.stamina = clamp(this.stamina, 0, this.maxStamina);
     if (this.stamina <= 0) this.tired = true; else if (this.stamina > 32) this.tired = false;
     this.sprinting = sprinting;
 
     const idt = 1 / Math.max(dt, 1e-3);
     this.accelF += ((this.speed - prevSpeed) * idt - this.accelF) * damp(10, dt); this.turn += (wrapAngle(this.yaw - prevYaw) * idt - this.turn) * damp(10, dt);
-    this.sync();
+    this.sync(dt);
     // Glance towards whatever the camera (or the nearest find) points at.
     let ly = wrapAngle(camYaw + Math.PI - this.yaw); if (Math.abs(ly) > 1.9) ly = 0;
     const tgt = this.interest; let lp = 0;
     if (tgt && this.state === 'move') { const a = wrapAngle(Math.atan2(tgt.x - p.x, tgt.z - p.z) - this.yaw); if (Math.abs(a) < 1.6) { ly = a; lp = 0.35; } }
-    this.anim.update(dt, { speed: this.state === 'gather' ? 0 : this.speed, accelF: this.accelF, turn: this.turn, grounded: this.grounded, vy: this.vy, rollK: this.state === 'roll' ? this.t / ROLL_T : -1,
-      gather: this.state === 'gather' ? { t: this.t / this.item.time, h: this.item.h + clamp(this.node.y - p.y, -0.25, 0.4), reach: this.item.reach } : null, swimming: this.swimming, tired: this.tired && this.speed < 3, lookYaw: ly * 0.8, lookPitch: lp }, (x, z) => w.ground(x, z, p.y + 0.5));
+    this.anim.update(dt, { speed: this.state === 'gather' ? 0 : this.speed, accelF: this.accelF, turn: this.turn, grounded: this.grounded && !this.hop, vy: this.vy, wounds: this.wounds, aim: this.aiming, aimUp: this.aimUp, faint: this.state === 'faint' ? this.t : 0, stance: this.stance, carry: this.carrying(), climb: this.state === 'climb' ? { up: c.up, side: c.side, strain: smooth(35, 5, this.stamina) } : null, off: OFF,
+      gather: this.state === 'gather' ? { t: this.t / this.item.time, h: this.item.h + clamp(this.node.y - p.y, -0.25, 0.4), reach: this.item.reach } : null, swimming: this.swimming, tired: this.tired && this.speed < 3, lookYaw: ly * 0.8, lookPitch: lp, dir: this.aiming && this.heading != null ? wrapAngle(this.heading - this.yaw) : 0 }, (x, z) => w.ground(x, z, p.y + 0.5));
     if (this.anim.footfall) this.events.push('step');
   }
 }

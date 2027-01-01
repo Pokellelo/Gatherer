@@ -5,6 +5,7 @@ import { WorldGen, PathField } from './worldgen.js';
 import * as layout from './layout.js';
 import { clamp, Noise } from '../core/math.js';
 import { cacheGet, cachePut } from '../core/cache.js';
+import { findNests, clearNests } from './nests.js';
 
 /** Changes whenever the generator or the layout does, so stale worlds are never loaded. */
 function worldKey() {
@@ -18,9 +19,12 @@ export class WorldData {
   async generate(onProgress) {
     const key = worldKey(), hit = await cacheGet(key);
     if (hit) { this.H = hit.H; this.normal = hit.normal; this.biome = hit.biome; onProgress?.(1); }
-    else { await this.compute(onProgress); cachePut(key, { H: this.H, normal: this.normal, biome: this.biome }); }
+    else { await this.compute(onProgress); await cachePut(key, { H: this.H, normal: this.normal, biome: this.biome }); }
+    this.nests = findNests(this); clearNests(this, this.nests); // after caching, so the stored world stays as generated
     this.upload();
   }
+  /** Is there a giant nest within r metres? */
+  nearNest(x, z, r) { return this.nests.some((n) => Math.abs(n.x - x) < r && Math.hypot(n.x - x, n.z - z) < r); }
 
   async compute(onProgress) {
     const n = clamp((navigator.hardwareConcurrency || 4) - 2, 2, 10);

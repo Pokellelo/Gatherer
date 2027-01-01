@@ -7,6 +7,7 @@ import { resample, PathField } from './worldgen.js';
 import { Builder } from './flora.js';
 import { T } from './atlas.js';
 import { foliageMaterial, foliageDepth } from './vegetation.js';
+import { Town } from '../town/town.js';
 import { rng, lerp, Noise, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -49,13 +50,15 @@ export class Landmarks {
       diffuse: 'diffuseColor.rgb *= 0.82 + 0.3 * texture2D(uNoiseTex, (vWPos.xz + vWPos.y) * 0.8).r + 0.12 * (texture2D(uNoiseTex, (vWPos.xy + vWPos.z) * 3.0).a - 0.5);',
     });
     this.r = rng(1234);
-    this.walkways(); this.camp(); this.roots();
+    this.walkways(); this.camp(); this.roots(); this.town = new Town(data); this.group.add(this.town.group);
   }
   add(geos, mat) {
     const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = m.receiveShadow = true;
     this.group.add(m); return m;
   }
-  walkHeight(x, z) { const d = this.walk.query(x, z); return d < this.walk.w ? this.walk.v : null; }
+  walkHeight(x, z) { const d = this.walk.query(x, z); this.stone = false; if (d < this.walk.w) return this.walk.v; const n = this.nests?.floor(x, z); if (n != null) return n; const f = this.town.floor(x, z); this.stone = f !== null && !!this.town.stone; return f; }
+  /** Buildings the camera must not pass through. */
+  blocks(x, y, z) { return this.town.blocks(x, y, z); }
 
   walkways() {
     const { gen } = this.data, r = this.r, spans = [];
@@ -232,6 +235,7 @@ export class Landmarks {
   }
 
   collide(p, rad) {
+    this.town.collide(p, rad); this.nests?.collide(p, rad);
     for (const s of this.solids) {
       const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + rad;
       if (d < m && d > 1e-4 && p.y < s.y1 && p.y > s.y0) { p.x = s.x + (dx / d) * m; p.z = s.z + (dz / d) * m; }
