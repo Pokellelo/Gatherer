@@ -35,7 +35,8 @@ The first load builds the world (roughly 10 to 25 seconds). It is then cached, s
 | Pet orders (then pick one) | N, or 1 to 4 directly | D-pad down | D-pad down |
 | Companion screen | V | D-pad right | D-pad right |
 | Craft | B | D-pad left | D-pad left |
-| Throw bait (hold to aim, let go to throw, jump to cancel) | T or right mouse | LT | L2 |
+| Use the tool in hand: throw a bait or dig a pit (hold to aim, let go to do it, jump to cancel) | T or right mouse | LT | L2 |
+| Switch between bait and trap kit | R | LB while holding LT | L1 while holding L2 |
 | Map and markers | M | View | Create |
 | Pause and settings | Esc | Menu | Options |
 
@@ -103,6 +104,16 @@ Nests with tiger-striped eggs have an owner. It sleeps curled round its nest, wa
 - **It can go for your pet** as well: one that lures it, strays too close, or is the only one in reach while you sit in a tree. Pets dodge most charges, less surely each time. A red `!` means yours has frozen: whistle, and it jumps aside and comes back.
 - It cannot follow up a wall or a tree or into deep water, and gives up far from its nest. It charges in a straight line, so step aside late.
 
+### Pit trap
+
+With a trap kit in hand, aim at open, fairly level ground and let go. Digging, laying bamboo and covering it with leaves take seven rounds, about ten seconds in all; hitting the bright mark on the ring makes each round faster. You can walk away and carry on later.
+
+- You and your pets can walk across the cover. The drake is too heavy: it falls in and is stuck for about 30 seconds, long enough to empty its nest. It learns, so further pits soon after hold it for 22, 16 and then 11 seconds.
+- A **bait on the cover** brings it there, and so does standing behind the pit while it hunts you.
+- Once it has clawed its way out it hunts whoever it can see, or searches the place.
+- You can keep three pits at a time. They are marked on both maps and survive a reload. Stand at the edge of a finished one to take the kit up again.
+- Not near nests, trees, paths of planks or water, and not in the village, the camp or at home.
+
 ## Nests and big finds
 
 Fifteen giant nests are hidden around the map, five of them on top of towers. Each holds two or three eggs or scales too big for the basket: you carry one in both arms, at about three quarters of your usual speed. You cannot jump, climb, crawl, ride, throw or gather meanwhile, but you can sneak and dash.
@@ -117,6 +128,16 @@ Fifteen giant nests are hidden around the map, five of them on top of towers. Ea
 
 Eggs break if you are hurt or land hard; scales only drop. Put a find down anywhere dry and it stays there, marked on the minimap. An emptied place in a nest fills again after about 15 minutes, while you are away. Nests you have found are on the map.
 
+A pet can carry one for you, if its kind is broad enough and it has grown big enough for a saddle. Stand at its side with the find in your arms and press the gather button: it is laid on a cloth on the saddle and tied down with a sash and ropes. The same button takes it down again.
+
+- The pet is slower meanwhile, and you cannot ride it or send it to lure. It can swim with the load, which you cannot.
+- If it is knocked over, an egg breaks. A scale stays tied.
+- The owner of a nest notices a pet with an egg from farther away, and goes for it first.
+- A stall buys the find straight from the pet's back.
+- Travelling from the pause menu leaves it behind, like one you carry yourself.
+
+Whether a kind of pet can do this is the `hauls` line in `src/pets/species.js`.
+
 ## Food and the basket
 
 The food bar drains over about 14 minutes, and 2.5 times faster while dashing. Below half, the stamina bar shrinks with it, down to half length. Eat anything edible from the pouch screen.
@@ -129,14 +150,14 @@ There is no health bar. Damage shows on the hunter: a red flash and flinch, then
 
 ## Crafting
 
-Open the bench anywhere and perform the recipe as a key combination. Berry Bait takes 3 berries and 2 climbing vines:
+Open the bench anywhere, pick a recipe with left and right, and perform it as a key combination. The last step is a press of Space (A / Cross) when the ring closes.
 
-1. Toss the berries in: up, up
-2. Crush them: down, down
-3. Wind the vine: left, right, left, right
-4. Tie: press Space (A / Cross) when the ring closes
+| Recipe | Needs | Combination | Rough, good, perfect | You can carry |
+| --- | --- | --- | --- | --- |
+| Berry Bait | 3 berries, 2 Climbing Vine | Up up, down down, left right left right, tie | 1, 2, 3 | 12 |
+| Pit Trap Kit | 4 Climbing Vine, 3 herbs | Left left up up, down down, right up left, tie | 1, 1, 2 | 3 |
 
-No slips and a tight knot make 3 baits, a good job 2, a rough one 1. You can carry 12. Stopping halfway uses nothing up. Vines grow on dead stumps nearly everywhere, and the rarest berries are used last.
+Stopping halfway uses nothing up. Vines grow on dead stumps nearly everywhere, and the rarest berries and herbs are used last.
 
 Thrown bait floats, bounces and keeps its scent for 75 seconds. Nim runs to it and eats it unless full, and so does the drake; whistling calls Nim off.
 
@@ -177,13 +198,14 @@ To add a pet, write a model builder like `src/pets/armadillo.js` and add an entr
 - `src/world/items.js`: every gatherable, its rarity, price, picking time, food value and description.
 - `src/world/gatherables.js`: models and habitat tables for those items. `hanging.js` has what grows on trees, `underwater.js` the lake beds, fish and caves.
 - `src/world/nests.js`, `towers.js`, `trunks.js`: giant nests and big finds, the climbable towers, climbing trees.
+- `src/world/pits.js`, `src/player/digging.js`: the pit trap, and the spade, bamboo and leaves in the hunter's hands.
 - `src/creatures/`: the Hill Drake. `drake.js` is its body, `beast.js` what it does and notices.
 - `src/player/hunter.js`, `skin.js`, `head.js`, `clothes.js`, `outfits.js`, `specials.js`: the character and everything it can wear. `wardrobe.js` lists clothes and baskets, what they cost and do.
 - `src/player/animator.js`, `player.js`, `camera.js`: animation, movement, camera. `gear.js` and `basket.js`: pouches, basket and what shows inside it.
 - `src/core/walker.js`: movement physics shared by the hunter, pets and the drake.
 - `src/town/`: village and home. `buildings.js` holds the houses, `town.js` and `home.js` place them, `villagers.js` the people and their hours, `market.js` prices, stock and demand, `garden.js` the beds.
 - `src/pets/`: species data, the armadillo model, four-legged animation, pet behaviour and injuries, expeditions.
-- `src/craft/`: `recipes.js` lists recipes and their key combinations, `craft.js` runs them, `bench.js` draws the bench, `throwing.js` handles thrown bait.
+- `src/craft/`: `recipes.js` lists recipes and their key combinations, `craft.js` runs them, `bench.js` draws the bench, `net.js` the making of the trap kit, `throwing.js` handles thrown bait.
 - `src/render/`: shared shader code, mountain shadows, the final picture.
 - `src/core/input.js`: key and button bindings.
 

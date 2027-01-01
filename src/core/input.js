@@ -2,7 +2,7 @@
 import { clamp } from './math.js';
 
 const KEYS = {
-  KeyE: 'gather', KeyF: 'gather', Space: 'dodge', KeyQ: 'recenter', KeyR: 'recenter', KeyX: 'walk', KeyZ: 'crawl', Tab: 'pouch', KeyI: 'pouch', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'hints', KeyG: 'ride', KeyV: 'pet', KeyB: 'craft', KeyN: 'order', KeyL: 'lamp', Digit1: 'order1', Digit2: 'order2', Digit3: 'order3', Digit4: 'order4',
+  KeyE: 'gather', KeyF: 'gather', Space: 'dodge', KeyQ: 'recenter', KeyR: 'swap', KeyX: 'walk', KeyZ: 'crawl', Tab: 'pouch', KeyI: 'pouch', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'hints', KeyG: 'ride', KeyV: 'pet', KeyB: 'craft', KeyN: 'order', KeyL: 'lamp', Digit1: 'order1', Digit2: 'order2', Digit3: 'order3', Digit4: 'order4',
   Enter: 'confirm', Backspace: 'back', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
 };
 const MENU_KEYS = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'confirm', KeyE: 'confirm', KeyC: 'take', KeyF: 'feed', KeyQ: 'prev', KeyR: 'next' };
@@ -11,9 +11,9 @@ const PAD = { 0: ['dodge', 'confirm'], 1: ['gather', 'back'], 2: ['take'], 3: ['
 const PAD_PLAY = { 12: 'ride', 13: 'order', 14: 'craft', 15: 'pet' }; // the d-pad steers menus, so these only count outside them
 
 const GLYPH = {
-  kb: { gather: 'E', dodge: 'Space', sprint: 'Shift', recenter: 'Q', pouch: 'Tab', map: 'M', pause: 'Esc', move: 'WASD', look: 'Mouse', zoom: 'Wheel', walk: 'X', sneak: 'C', crawl: 'Z', confirm: 'Enter', back: 'Esc', hints: 'H', ride: 'G', pet: 'V', order: 'N', order1: '1', order2: '2', order3: '3', order4: '4', craft: 'B', aim: 'T', lamp: 'L', take: 'C', feed: 'F', prev: 'Q', next: 'R' },
-  xbox: { gather: 'B', dodge: 'A', sprint: 'RB', recenter: 'LB', pouch: 'Y', map: 'View', pause: 'Menu', move: 'L', look: 'R', zoom: 'R3', walk: '', sneak: 'X', crawl: 'X', confirm: 'A', back: 'B', hints: '', ride: '▲', order: '▼', order1: '▲', order2: '▼', order3: '▶', order4: '◀', pet: '▶', craft: '◀', aim: 'LT', lamp: 'L3', take: 'X', feed: 'Y', prev: 'LB', next: 'RB' },
-  ps: { gather: '○', dodge: '✕', sprint: 'R1', recenter: 'L1', pouch: '△', map: 'Create', pause: 'Options', move: 'L', look: 'R', zoom: 'R3', walk: '', sneak: '□', crawl: '□', confirm: '✕', back: '○', hints: '', ride: '▲', order: '▼', order1: '▲', order2: '▼', order3: '▶', order4: '◀', pet: '▶', craft: '◀', aim: 'L2', lamp: 'L3', take: '□', feed: '△', prev: 'L1', next: 'R1' },
+  kb: { gather: 'E', dodge: 'Space', sprint: 'Shift', recenter: 'Q', pouch: 'Tab', map: 'M', pause: 'Esc', move: 'WASD', look: 'Mouse', zoom: 'Wheel', walk: 'X', sneak: 'C', crawl: 'Z', confirm: 'Enter', back: 'Esc', hints: 'H', ride: 'G', pet: 'V', order: 'N', order1: '1', order2: '2', order3: '3', order4: '4', craft: 'B', aim: 'T', swap: 'R', lamp: 'L', take: 'C', feed: 'F', prev: 'Q', next: 'R', left: '←', right: '→' },
+  xbox: { gather: 'B', dodge: 'A', sprint: 'RB', recenter: 'LB', pouch: 'Y', map: 'View', pause: 'Menu', move: 'L', look: 'R', zoom: 'R3', walk: '', sneak: 'X', crawl: 'X', confirm: 'A', back: 'B', hints: '', ride: '▲', order: '▼', order1: '▲', order2: '▼', order3: '▶', order4: '◀', pet: '▶', craft: '◀', aim: 'LT', swap: 'LB', lamp: 'L3', take: 'X', feed: 'Y', prev: 'LB', next: 'RB', left: '◀', right: '▶' },
+  ps: { gather: '○', dodge: '✕', sprint: 'R1', recenter: 'L1', pouch: '△', map: 'Create', pause: 'Options', move: 'L', look: 'R', zoom: 'R3', walk: '', sneak: '□', crawl: '□', confirm: '✕', back: '○', hints: '', ride: '▲', order: '▼', order1: '▲', order2: '▼', order3: '▶', order4: '◀', pet: '▶', craft: '◀', aim: 'L2', swap: 'L1', lamp: 'L3', take: '□', feed: '△', prev: 'L1', next: 'R1', left: '◀', right: '▶' },
 };
 
 export class Input {
@@ -66,12 +66,12 @@ export class Input {
       const stick = (x, y, dz) => { const m = Math.hypot(x, y); if (m < dz) return [0, 0]; const q = Math.min(1, (m - dz) / (0.95 - dz)) / m; return [x * q, y * q]; };
       const [lx, ly] = stick(pad.axes[0] || 0, pad.axes[1] || 0, 0.16), [rx, ry] = stick(pad.axes[2] || 0, pad.axes[3] || 0, 0.14);
       const btn = pad.buttons.map((b) => b.pressed || b.value > 0.5);
-      if (lx || ly || rx || ry || btn.some(Boolean)) this.setDevice(/054c|dualsense|dualshock|playstation|wireless controller/i.test(pad.id) ? 'ps' : 'xbox');
+      if (lx || ly || rx || ry || btn.some(Boolean)) this.setDevice(!/xbox|xinput|045e/i.test(pad.id) && /054c|dualsense|dualshock|playstation|wireless controller/i.test(pad.id) ? 'ps' : 'xbox');
       if (lx || ly) { mx = lx; my = -ly; }
       if (rx || ry) { const c = (v) => Math.sign(v) * Math.abs(v) ** 1.6; this.look.x += c(rx) * 3.0 * dt * this.sens; this.look.y += c(ry) * 1.9 * dt * this.sens; this.padLook = true; }
       if (!this.menu && btn[6]) this.aim = true; if (btn[2]) low = 1;
       this.sprint ||= btn[5] || btn[7];
-      btn.forEach((b, i) => { if (b && !this.padPrev[i]) { this.any = true; for (const a of PAD[i] || []) this.pressed.add(a); if (!this.menu && PAD_PLAY[i]) this.pressed.add(PAD_PLAY[i]); } });
+      btn.forEach((b, i) => { if (b && !this.padPrev[i]) { this.any = true; for (const a of PAD[i] || []) this.pressed.add(a === 'recenter' && this.aim ? 'swap' : a); if (!this.menu && PAD_PLAY[i]) this.pressed.add(PAD_PLAY[i]); } });
       this.padPrev = btn;
       // Left stick drives menus too, with auto-repeat.
       if (this.menu) {

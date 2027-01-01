@@ -10,6 +10,7 @@ export const SPECIES = {
     hunger: 100 / (26 * 60), // food lost per second at rest: a full belly lasts about 26 minutes
     likes: 'Mushroom', // favourite food counts half again
     ride: 0.8, // growth needed before it can be ridden
+    hauls: true, // broad enough to have one big find (an egg, a scale) strapped onto its back. Leave it out for pets that are not
     radius: 0.55, float: 0.62, steep: 1.25, jump: 7.4,
   },
 };

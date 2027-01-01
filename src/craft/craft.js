@@ -6,17 +6,20 @@ import { Bench } from './bench.js';
 const DIRS = ['up', 'down', 'left', 'right'], BEAT = 0.4; // the ring closes on the fourth beat
 const SNUG = 0.17, TIGHT = 0.075; // seconds either side of the beat
 const ARROW = '<svg viewBox="0 0 40 40"><path d="M20 5 34 20h-8v14H14V20H6z"/></svg>';
-const PRAISE = ['', '', 'Nice', '', 'Smooth', '', '', 'Ready'];
+const ANY = { Berry: 'mao', Herb: 'kaphrao' }; // shown while nothing of that kind is at hand
 
 export class Craft {
   /** bag: { count(id), take(id), tools, full(recipe), give(recipe, ids), face(sheet tabs html) } */
   constructor(hud, input, sound, bag) {
-    Object.assign(this, { hud, input, sound, bag }); this.recipe = RECIPES[0]; this.phase = 'pick'; this.root = hud.el.craft;
-    this.root.innerHTML = `<div class="sheet"><h2></h2><div id="bench"><canvas></canvas><div class="call"></div><svg class="knot" viewBox="-60 -60 120 120"><circle class="goal" r="20"/><circle class="close" r="20"/></svg><div class="won"><b></b><span></span></div><div id="recipe"></div></div><div id="combo"></div><div class="ft"></div></div>`;
-    const $ = (s) => this.root.querySelector(s); this.$ = { head: $('h2'), stage: $('#bench'), call: $('.call'), knot: $('.knot'), goal: $('.goal'), close: $('.close'), won: $('.won'), info: $('#recipe'), combo: $('#combo'), ft: $('.ft') };
+    Object.assign(this, { hud, input, sound, bag }); this.phase = 'pick'; this.root = hud.el.craft;
+    this.root.innerHTML = `<div class="sheet"><h2></h2><div id="bench"><canvas></canvas><div class="call"></div><svg class="knot" viewBox="-60 -60 120 120"><circle class="goal" r="20"/><circle class="close" r="20"/></svg><div class="won"><b></b><span></span></div><div id="picks"></div><div id="recipe"></div></div><div id="combo"></div><div class="ft"></div></div>`;
+    const $ = (s) => this.root.querySelector(s); this.$ = { head: $('h2'), stage: $('#bench'), call: $('.call'), knot: $('.knot'), goal: $('.goal'), close: $('.close'), won: $('.won'), info: $('#recipe'), picks: $('#picks'), combo: $('#combo'), ft: $('.ft') };
     const b = (this.bench = new Bench($('canvas'))); b.onPlop = (n) => sound.plop(n); b.onThud = (i) => { sound.mash(i); input.rumble(0.9, 0.3, 120 + i * 60); }; b.onLeaf = () => sound.rustle(); b.onLand = (i) => sound.pop(i);
-    this.keys = this.recipe.steps.flatMap((s, g) => s.keys.map((k, i) => ({ k, i, g, s })));
+    this.use(RECIPES[0]);
   }
+  use(r) { this.recipe = r; this.tiles = null; this.keys = r.steps.flatMap((s, g) => s.keys.map((k, i) => ({ k, i, g, s }))); }
+  /** Look at another recipe. */
+  choose(r) { if (r === this.recipe && this.phase === 'pick') return; this.use(r); this.sound.ui(true); this.toPick(); }
 
   // --- what is at hand
   /** Items a recipe would use up, commonest first, or null if something is missing. */
@@ -27,14 +30,15 @@ export class Craft {
     } return out;
   }
   has(n) { return n.item ? this.bag.count(n.item) : ITEMS.reduce((a, i) => a + (i.kind === n.kind ? this.bag.count(i.id) : 0), 0); }
-  berries(plan) { const b = (plan || []).filter((id) => ITEM[id].kind === 'Berry'); return b.length === 3 ? b : ['mao', 'mao', 'mao']; }
+  /** The three berries or herbs about to be used. */
+  parts(plan, r = this.recipe) { const b = (plan || []).filter((id) => ITEM[id].kind === r.keeps); return b.length === 3 ? b : Array(3).fill(ANY[r.keeps]); }
 
   open() { this.toPick(); }
   close() { this.input.single = false; this.phase = 'pick'; }
-  toPick() { this.phase = 'pick'; this.input.single = false; this.ids = this.plan(); this.bench.reset(this.berries(this.ids)); this.draw(); }
+  toPick() { this.phase = 'pick'; this.input.single = false; this.ids = this.plan(); this.bench.reset(this.parts(this.ids), this.recipe.id); this.draw(); }
   start() {
     this.ids = this.plan(); if (!this.ids || this.bag.full(this.recipe)) { this.sound.ui(false); return; }
-    this.bench.reset(this.berries(this.ids)); this.bench.view = 'toss'; this.phase = 'play'; this.input.single = true; this.at = 0; this.misses = 0; this.ring = -1; this.t = 0; this.sound.ui(true); this.draw(); this.say(this.keys[0].s.call);
+    this.bench.reset(this.parts(this.ids), this.recipe.id); this.bench.view = this.recipe.id === 'trap' ? 'lay' : 'toss'; this.phase = 'play'; this.input.single = true; this.at = 0; this.misses = 0; this.ring = -1; this.t = 0; this.sound.ui(true); this.draw(); this.say(this.keys[0].s.call);
   }
   say(t, cls = '') { const c = this.$.call; c.textContent = t; c.className = 'call ' + cls; void c.offsetWidth; c.classList.add('in'); }
 
@@ -44,15 +48,15 @@ export class Craft {
     if (want.k === 'confirm') { if (k === 'confirm' && this.ring > BEAT * 1.2) this.pull(Math.abs(this.ring - BEAT * 3)); return; }
     if (k === 'confirm') return; const tile = this.tiles[this.at];
     if (k !== want.k) { this.misses++; this.bench.wrong(); this.sound.wrong(); this.input.rumble(0.3, 0.1, 90); tile.classList.remove('bad'); void tile.offsetWidth; tile.classList.add('bad'); this.say('Oops', 'bad'); return; }
-    this.bench[want.s.act](want.i); this.sound.note(this.at); if (want.s.act === 'wrap') this.sound.twist(want.i); if (want.s.act !== 'mash') this.input.rumble(0.25, 0.5, 70);
+    this.bench.work(want.s.act, want.i); this.sound.note(this.at); if (want.s.act === 'wrap' || want.s.act === 'lay') this.sound.twist(want.i); if (want.s.act === 'pull') this.sound.cinch(want.i); if (want.s.act !== 'mash') this.input.rumble(0.25, 0.5, 70);
     tile.classList.remove('next', 'bad'); tile.classList.add('ok'); this.at++; const next = this.keys[this.at]; this.tiles[this.at]?.classList.add('next');
-    if (next.g !== want.g) { this.groups[want.g].classList.add('ok'); this.say(next.s.call); } else if (PRAISE[this.at]) this.say(PRAISE[this.at]);
+    if (next.g !== want.g) { this.groups[want.g].classList.add('ok'); this.say(next.s.call); } else if (this.recipe.words[this.at]) this.say(this.recipe.words[this.at]);
     if (next.k === 'confirm') { this.ring = -0.45; this.beat = 0; }
   }
   pull(off) {
     const q = off < TIGHT ? 2 : off < SNUG ? 1 : 0, r = this.recipe; this.knot = q; this.at++; this.ring = -1; this.grade = grade(this.misses, q); this.$.knot.classList.remove('on'); this.tiles[this.keys.length - 1].className = `tile ${q ? 'ok' : 'bad'}`; this.groups[this.groups.length - 1].classList.add('ok');
-    this.bench.tie(q); this.sound.tie(q); this.input.rumble(0.5 + q * 0.25, 0.5 + q * 0.25, 120 + q * 60); this.say(['Loose knot', 'Snug', 'Tight!'][q], q > 1 ? 'gold' : ''); this.$.stage.classList.toggle('flash', q === 2);
-    for (const id of this.ids) this.bag.take(id); this.made = this.bag.give(r, r.yields[this.grade], this.ids.find((id) => ITEM[id].kind === 'Berry')); this.phase = 'tied'; this.t = 0; this.$.ft.innerHTML = '<span>&nbsp;</span>';
+    this.bench.work('tie', q); this.sound.tie(q); this.input.rumble(0.5 + q * 0.25, 0.5 + q * 0.25, 120 + q * 60); this.say(['Loose knot', 'Snug', 'Tight!'][q], q > 1 ? 'gold' : ''); this.$.stage.classList.toggle('flash', q === 2);
+    for (const id of this.ids) this.bag.take(id); this.made = this.bag.give(r, r.yields[this.grade], this.ids.find((id) => ITEM[id].kind === r.keeps)); this.phase = 'tied'; this.t = 0; this.$.ft.innerHTML = '<span>&nbsp;</span>';
   }
 
   /** Reads the keys of this frame. Returns what the menu should do: 'close', 'prev', 'next' or nothing. */
@@ -64,6 +68,7 @@ export class Craft {
       return null;
     }
     if (hit('back') || hit('pause') || hit('craft')) return 'close';
+    const d = hit('right') - hit('left'); if (d) { const n = RECIPES.length; this.choose(RECIPES[(RECIPES.indexOf(this.recipe) + d + n) % n]); return null; }
     if (hit('confirm')) this.phase === 'done' && !this.canMake() ? this.toPick() : this.start(); else if (hit('prev')) return 'prev'; else if (hit('next')) return 'next';
     return null;
   }
@@ -83,6 +88,8 @@ export class Craft {
     }
   }
   render() { this.bench.render(); }
+  /** Small picture of something made here. of: what went into it. */
+  icon(kind, of) { return this.bench.icon(of, kind); }
 
   draw() {
     const { hud, recipe: r } = this, $ = this.$, K = (a) => hud.key(a), play = this.phase === 'play' || this.phase === 'tied', done = this.phase === 'done'; this.root.dataset.phase = this.phase; if (!done && this.phase !== 'tied') $.stage.classList.remove('flash');
@@ -93,10 +100,11 @@ export class Craft {
     } else this.tiles[this.keys.length - 1].innerHTML = K('dodge');
     $.knot.classList.remove('on'); if (!play) $.call.className = 'call';
     const have = this.bag.held(r), full = this.bag.full(r), can = this.canMake();
-    if (done) { $.won.className = 'won g' + this.grade; $.won.innerHTML = `<b>${GRADES[this.grade]}</b><span>${this.made} ${this.made === 1 ? 'bait' : 'baits'}</span><small>${this.misses ? `${this.misses} slip${this.misses > 1 ? 's' : ''}` : 'No slips'}, ${['loose', 'snug', 'tight'][this.knot]} knot</small>`; void $.won.offsetWidth; $.won.classList.add('in'); } else $.won.className = 'won';
-    const plan = this.plan(), icons = (n) => { const ids = plan ? [...new Set(plan.filter((id) => (n.item ? id === n.item : ITEM[id].kind === n.kind)))] : [n.item || 'mao']; return ids.slice(0, 2).map((id) => `<img src="${hud.icons[id]}" alt="">`).join(''); };
-    $.info.innerHTML = `<h3><img src="${this.bench.icon(this.berries(plan)[0])}" alt="">${r.name}</h3><p>${r.desc}</p><ul>${r.needs.map((n) => `<li class="${this.has(n) >= n.n ? '' : 'short'}"><span class="ic">${icons(n)}</span>${n.label}<b>${this.has(n)} / ${n.n}</b></li>`).join('')}</ul><p class="dim">A clean job makes ${r.yields[2]}, a rough one ${r.yields[0]}. You carry ${have} of ${r.max}.</p><button class="eat on" ${can ? '' : 'disabled'}>${full ? 'Nothing more fits' : can ? `${K('confirm')} Start` : 'Gather what is missing'}</button>`;
+    if (done) { $.won.className = 'won g' + this.grade; $.won.innerHTML = `<b>${GRADES[this.grade]}</b><span>${this.made} ${r.made[this.made === 1 ? 0 : 1]}</span><small>${this.misses ? `${this.misses} slip${this.misses > 1 ? 's' : ''}` : 'No slips'}, ${['loose', 'snug', 'tight'][this.knot]} knot</small>`; void $.won.offsetWidth; $.won.classList.add('in'); } else $.won.className = 'won';
+    const plan = this.plan(), icons = (n) => { const ids = plan ? [...new Set(plan.filter((id) => (n.item ? id === n.item : ITEM[id].kind === n.kind)))] : [n.item || ANY[n.kind]]; return ids.slice(0, 2).map((id) => `<img src="${hud.icons[id]}" alt="">`).join(''); };
+    $.picks.innerHTML = play ? '' : K('left') + RECIPES.map((q, i) => `<a class="${q === r ? 'on' : ''}" data-i="${i}"><img src="${this.icon(q.id, this.parts(this.plan(q), q)[0])}" alt=""><span>${q.name}<small>${this.bag.held(q)} of ${q.max}</small></span></a>`).join('') + K('right'); for (const a of $.picks.querySelectorAll('a')) a.onclick = () => this.choose(RECIPES[a.dataset.i]);
+    $.info.innerHTML = `<h3>${r.name}</h3><p>${r.desc}</p><ul>${r.needs.map((n) => `<li class="${this.has(n) >= n.n ? '' : 'short'}"><span class="ic">${icons(n)}</span>${n.label}<b>${this.has(n)} / ${n.n}</b></li>`).join('')}</ul><p class="dim">A perfect job makes ${r.yields[2]}, a rough one ${r.yields[0]}. You carry ${have} of ${r.max}.</p><button class="eat on" ${can ? '' : 'disabled'}>${full ? 'Nothing more fits' : can ? `${K('confirm')} Start` : 'Gather what is missing'}</button>`;
     const b = $.info.querySelector('button'); b.onclick = () => this.start();
-    $.ft.innerHTML = play ? `<span>${K('back')} Stop, nothing is used up</span>` : done ? `<span>${K('confirm')} ${can ? 'Make more' : 'Done'}</span><span>${K('back')} Close</span>` : `<span>${K('back')} Close</span><span>${hud.input.device === 'kb' ? 'Arrow keys or WASD' : 'D-pad or left stick'} for the combination</span>`;
+    $.ft.innerHTML = play ? `<span>${K('back')} Stop, nothing is used up</span>` : done ? `<span>${K('confirm')} ${can ? 'Make more' : 'Done'}</span><span>${K('left')} ${K('right')} Other recipe</span><span>${K('back')} Close</span>` : `<span>${K('back')} Close</span><span>${hud.input.device === 'kb' ? 'Arrow keys or WASD' : 'D-pad or left stick'} for the combination</span>`;
   }
 }

@@ -10,6 +10,7 @@ import { clamp, damp, lerp, smooth, wrapAngle } from '../core/math.js';
 
 const WALK = 1.75, RUN = 4.7, SPRINT = 7.3, SWIM = 2.3, SNEAK = 1.6, CRAWL = 0.7, JUMP = 6.5, FLOAT = 1.28;
 const LADEN = 0.78, LIFT_T = 1.0, DROP_T = 1.05; // pace with both arms full; seconds to pick up and set down
+const STOW = [0.8, 1.2, 1.75, 2.4], UNSTOW = [0.4, 0.75, 1.1, 1.75]; // onto a pet: the find lies on its back, sash over it, ropes tied, done. Off again: ropes off, sash off, lifted, in both arms
 const CLIMB = 1.35, OFF = 0.34; // metres of rock per second; gap between the body and the wall
 const BREATH = 42, DIVE = 1.75; // seconds of air in the lungs; metres down or up per second
 const HUNGER = 100 / (14 * 60); // food lost per second at an easy pace: a full bar lasts about 14 minutes
@@ -28,7 +29,7 @@ export class Player extends Walker {
     this.turn = 0; this.accelF = 0; this.look = { yaw: 0, pitch: 0 }; this.warp(CAMP.x + 1.5, CAMP.z + 7, 0.35);
   }
   warp(x, z, yaw = this.yaw) {
-    if (this.mount) { this.mount.rider = null; this.mount = null; } this.hop = null; this.place(x, z, yaw); this.state = 'move'; this.node = null; this.stance = 0; this.wall.k = 0; this.ease.set(0, 0, 0); this.sync();
+    if (this.mount) { this.mount.rider = null; this.mount = null; } this.hop = null; if (this.aloft) this.quit(); this.place(x, z, yaw); this.state = 'move'; this.node = null; this.stance = 0; this.wall.k = 0; this.ease.set(0, 0, 0); this.sync();
   }
   /** Below half food the stamina bar itself shrinks, down to half length when starving. */
   get maxStamina() { return 50 + Math.min(50, this.food); }
@@ -105,7 +106,7 @@ export class Player extends Walker {
   /** 0 = unhurt, 1 = about to collapse. */
   get wounds() { return 1 - this.health / 100; }
   hurt(n) {
-    if (n <= 0 || this.state === 'faint') return; this.health = Math.max(0, this.health - n); this.safe = 0; this.flash = 1; this.events.push('hurt', 'jolt'); this.cancelGather();
+    if (n <= 0 || this.state === 'faint') return; this.health = Math.max(0, this.health - n); this.safe = 0; this.flash = 1; this.events.push('hurt', 'jolt'); this.cancelGather(); if (this.aloft) this.quit();
     if (!this.health) { if (this.mount) this.dismount(); this.state = 'faint'; this.t = 0; this.speed = 0; this.events.push('faint'); }
   }
   /** Rest and food heal; starving slowly wears the hunter down but never kills. */
@@ -118,7 +119,7 @@ export class Player extends Walker {
   onLand(v) { if (this.state === 'climb') return; this.anim.land(v); if (v > 9.5) this.events.push('jolt'); this.hurt(fallDamage(v)); }
 
   /** Thrown off one's feet, whatever one was doing. */
-  knock(x, z, up) { if (this.mount) this.dismount(); this.cancelGather(); if (this.state === 'climb') this.letGo(1); this.stance = 0; this.speed = 0; this.slide.set(x, z); this.vy = up; this.grounded = false; this.pos.y += 0.05; this.hop = null; }
+  knock(x, z, up) { if (this.mount) this.dismount(); this.cancelGather(); if (this.aloft) this.quit(); if (this.state === 'climb') this.letGo(1); this.stance = 0; this.speed = 0; this.slide.set(x, z); this.vy = up; this.grounded = false; this.pos.y += 0.05; this.hop = null; }
 
   // --- riding ---------------------------------------------------------------------------------------
   ride(pet) { this.cancelGather(); this.stance = 0; this.hop = { from: this.model.position.clone(), t: 0 }; this.mount = pet; pet.command('follow'); pet.rider = this; pet.idle = 0; this.state = 'ride'; this.t = 0; this.events.push('mount'); }
@@ -145,20 +146,35 @@ export class Player extends Walker {
     this.rush = 0; if (this.state === 'climb' || this.mount || this.swimming) { this.pick = { node, item, t: 0 }; return; }
     this.state = 'gather'; this.t = 0; this.node = node; this.item = item; this.speed = 0;
     const dx = node.x - this.pos.x, dz = node.z - this.pos.z; this.gYaw = Math.atan2(dx, dz);
-    const d = Math.hypot(dx, dz) || 1, want = node.reach || item.reach; this.gPos = [node.x - (dx / d) * want, node.z - (dz / d) * want];
+    const d = Math.hypot(dx, dz) || 1, want = node.reach || item.reach; this.gPos = [node.x - (dx / d) * want, node.z - (dz / d) * want]; if (node.stand) { const [x, z, a] = node.stand; this.gPos = [x, z]; this.gYaw = a; }
   }
   // --- big finds, carried in both arms. o: { pos, def } from the nests --------------------------------
   startLift(o) { this.state = 'lift'; this.t = 0; this.cargo = o; this.speed = 0; this.stance = 0; this.face(o.pos, o.def.reach); }
   /** Set it down at `at`, a spot within arm's reach. */
   startDrop(at) { this.state = 'drop'; this.t = 0; this.speed = 0; this.stance = 0; this.dropAt = at; this.face(at, this.cargo.def.reach); }
+  /** Onto the back of a pet, and tied down there. side: 1 standing at its left, -1 at its right. */
+  startStow(pet, side) { this.state = 'stow'; this.t = 0; this.speed = 0; this.stance = 0; this.aloft = pet; this.side = side; }
+  startUnstow(pet, side) { this.startStow(pet, side); this.state = 'unstow'; }
+  /** Beside the pet, both hands on its load. The pet may shift a little meanwhile, so the spot is worked out anew each frame. */
+  tying(dt) {
+    const a = this.aloft, p = this.pos, s = Math.sin(a.yaw), c = Math.cos(a.yaw), m = a.model.scale.x, d = this.side * (0.5 * m + 0.25), f = -0.06 * m, k = damp(11, dt), up = this.state === 'stow', T = up ? STOW : UNSTOW, was = this.t - dt;
+    a.attend = 1; p.x += (a.pos.x + c * d + s * f - p.x) * k; p.z += (a.pos.z - s * d + c * f - p.z) * k; this.yaw += wrapAngle(a.yaw - (this.side * Math.PI) / 2 - this.yaw) * k; this.speed = 0;
+    if (!a.steady) { this.quit(); return; } const past = (i) => was < T[i] && this.t >= T[i];
+    if (up) { if (past(0)) this.events.push('stow'); else if (past(1)) { a.bind(2); this.events.push('wrap'); } else if (past(2)) { a.bind(3); this.events.push('tied'); } if (this.t >= T[3]) { this.cargo = null; this.quit(); } }
+    else { if (past(0)) { a.bind(2); this.events.push('wrap'); } else if (past(1)) { a.bind(1); this.events.push('wrap'); } else if (past(2)) { this.cargo = a.haul; this.events.push('unstow'); } if (this.t >= T[3]) this.quit(); }
+  }
+  /** Done, or disturbed: whatever lies on the pet stays there, tied. */
+  quit() { const a = this.aloft; this.aloft = null; if (this.state === 'stow' || this.state === 'unstow') this.state = 'move'; if (a?.haul) { a.bind(3); if (this.cargo === a.haul) this.cargo = null; } }
   face(q, want) { const dx = q.x - this.pos.x, dz = q.z - this.pos.z, d = Math.hypot(dx, dz) || 1; this.gYaw = Math.atan2(dx, dz); this.gPos = [q.x - (dx / d) * want, q.z - (dz / d) * want]; }
   /** Arms empty at once: sold, broken or lost. */
-  release() { this.cargo = null; if (this.state === 'lift' || this.state === 'drop') this.state = 'move'; }
+  release() { this.cargo = null; this.quit(); if (this.state === 'lift' || this.state === 'drop') this.state = 'move'; }
   /** squat 0..1, lift 0 (on the ground) .. 1 (at the chest). */
   get hold() {
     if (!this.cargo) return null; const t = this.t, s = this.state;
     if (s === 'lift') return { squat: smooth(0, 0.36, t) * (1 - smooth(0.5, LIFT_T, t)), lift: smooth(0.42, LIFT_T, t) };
     if (s === 'drop') return { squat: smooth(0, 0.5, t) * (1 - smooth(0.68, DROP_T, t)), lift: 1 - smooth(0.04, 0.56, t) };
+    if (s === 'stow') return { squat: 0, lift: 1 - smooth(0.14, STOW[0], t), push: smooth(0.25, 0.7, t) * (1 - smooth(0.9, 1.25, t)) };
+    if (s === 'unstow') return { squat: 0, lift: smooth(UNSTOW[2], UNSTOW[3] - 0.05, t), push: smooth(0.7, 1.05, t) * (1 - smooth(1.2, 1.6, t)) };
     return { squat: 0, lift: 1 };
   }
   /** Level enough to push off from: nobody hops up a cliff face. */
@@ -180,9 +196,12 @@ export class Player extends Walker {
 
   /** What the animation needs to know about the load: how far it has been lifted and where it lies, relative to the hunter. */
   carrying() {
-    const h = this.hold; if (!h) return null; const q = this.state === 'drop' ? this.dropAt : this.state === 'lift' ? this.cargo.pos : null, o = { ...h, def: this.cargo.def, free: this.state === 'drop' && this.t > 0.56, ground: null };
+    const h = this.hold; if (!h) return null; const a = this.aloft, q = a ? a.berth(this.cargo.def) : this.state === 'drop' ? this.dropAt : this.state === 'lift' ? this.cargo.pos : null, o = { ...h, def: this.cargo.def, free: (this.state === 'drop' && this.t > 0.56) || (this.state === 'stow' && this.t > STOW[0]), ground: null, aloft: a ? 1 - h.lift : 0 }; if (a) q.y -= this.cargo.def.mid;
     if (q) { const dx = q.x - this.pos.x, dz = q.z - this.pos.z, s = Math.sin(this.yaw), c = Math.cos(this.yaw); o.ground = [dx * c - dz * s, q.y - this.pos.y, dx * s + dz * c]; } return o;
   }
+
+  /** Hands busy with cloth and ropes at the saddle. */
+  knots() { const t = this.t, m = this.aloft?.model.scale.x; return this.state === 'stow' && t > STOW[0] + 0.1 && t < STOW[3] - 0.12 ? { t: (t - STOW[0]) / 0.62, h: 1.2 * m, reach: 0.34, both: true } : this.state === 'unstow' && t < UNSTOW[1] + 0.1 ? { t: 0.08 + t / 0.5, h: 1.2 * m, reach: 0.34, both: true } : null; }
 
   update(dt, input, camYaw, camPitch = 0.16) {
     this.live(dt); this.breathe(dt); if (this.mount) { this.rideAlong(dt, input, camYaw); return; }
@@ -217,8 +236,8 @@ export class Player extends Walker {
       const k = damp(11, dt); p.x += (this.gPos[0] - p.x) * k; p.z += (this.gPos[1] - p.z) * k; this.yaw += wrapAngle(this.gYaw - this.yaw) * k; this.speed = 0;
       if (this.state === 'lift') { if (this.t - dt < 0.42 && this.t >= 0.42) this.events.push('lift'); if (this.t >= LIFT_T) this.state = 'move'; }
       else { if (this.t - dt < 0.56 && this.t >= 0.56) this.events.push('set'); if (this.t >= DROP_T) this.release(); }
-    } else if (this.state === 'gather') {
-      const k = damp(11, dt); p.x += (this.gPos[0] - p.x) * k; p.z += (this.gPos[1] - p.z) * k; this.yaw += wrapAngle(this.gYaw - this.yaw) * k; this.speed = 0;
+    } else if (this.aloft) this.tying(dt); else if (this.state === 'gather') {
+      const k = damp(this.item.act ? 5 : 11, dt); p.x += (this.gPos[0] - p.x) * k; p.z += (this.gPos[1] - p.z) * k; this.yaw += wrapAngle(this.gYaw - this.yaw) * k; this.speed = 0;
     } else {
       let target = 0;
       if (want !== null) {
@@ -261,8 +280,8 @@ export class Player extends Walker {
     let ly = wrapAngle(camYaw + Math.PI - this.yaw); if (Math.abs(ly) > 1.9) ly = 0;
     const tgt = this.interest; let lp = 0;
     if (tgt && this.state === 'move') { const a = wrapAngle(Math.atan2(tgt.x - p.x, tgt.z - p.z) - this.yaw); if (Math.abs(a) < 1.6) { ly = a; lp = 0.35; } }
-    this.anim.update(dt, { speed: this.state === 'gather' ? 0 : this.speed, accelF: this.accelF, turn: this.turn, grounded: this.grounded && !this.hop, vy: this.vy, wounds: this.wounds, aim: this.aiming, aimUp: this.aimUp, faint: this.state === 'faint' ? this.t : 0, stance: this.stance, carry: this.carrying(), climb: this.state === 'climb' ? { up: c.up, side: c.side, strain: smooth(35, 5, this.stamina), ...(c.tree ? { solid: (x, y, z) => c.tree.inside(x, y, z), wide: clamp(c.tree.at(c.h + 0.8)[2] * 3.1, 0.34, 1) } : null) } : null, off: OFF,
-      gather: this.state === 'gather' ? { t: this.t / this.item.time, h: this.node.hang ? this.node.y - p.y : this.item.h + clamp(this.node.y - p.y, -0.25, 0.4), reach: this.node.reach || this.item.reach } : null, pluck: this.pluck(), swimming: this.swimming, dive: this.under > 0.01 ? { k: this.under, pitch: clamp(Math.atan2(this.sinkV, Math.max(0.25, this.speed)), -1.15, 1.15), v: Math.hypot(this.speed, this.sinkV) } : null, tired: this.tired && this.speed < 3, lookYaw: ly * 0.8, lookPitch: lp, dir: this.aiming && this.heading != null ? wrapAngle(this.heading - this.yaw) : 0 }, (x, z) => w.ground(x, z, p.y + 0.5));
+    this.anim.update(dt, { speed: this.state === 'gather' ? 0 : this.speed, accelF: this.accelF, turn: this.turn, grounded: this.grounded && !this.hop, vy: this.vy, wounds: this.wounds, aim: this.aiming === true, aimUp: this.aimUp, faint: this.state === 'faint' ? this.t : 0, stance: this.stance, carry: this.carrying(), climb: this.state === 'climb' ? { up: c.up, side: c.side, strain: smooth(35, 5, this.stamina), ...(c.tree ? { solid: (x, y, z) => c.tree.inside(x, y, z), wide: clamp(c.tree.at(c.h + 0.8)[2] * 3.1, 0.34, 1) } : null) } : null, off: OFF,
+      gather: this.state === 'gather' ? { t: this.t / this.item.time, h: this.node.hang ? this.node.y - p.y : this.item.h + clamp(this.node.y - p.y, -0.25, 0.4), reach: this.node.reach || this.item.reach, act: this.item.act } : this.knots(), spade: this.aiming === 'trap', pluck: this.pluck(), swimming: this.swimming, dive: this.under > 0.01 ? { k: this.under, pitch: clamp(Math.atan2(this.sinkV, Math.max(0.25, this.speed)), -1.15, 1.15), v: Math.hypot(this.speed, this.sinkV) } : null, tired: this.tired && this.speed < 3, lookYaw: ly * 0.8, lookPitch: lp, dir: this.aiming && this.heading != null ? wrapAngle(this.heading - this.yaw) : 0 }, (x, z) => w.ground(x, z, p.y + 0.5));
     if (this.anim.footfall) this.events.push('step');
   }
 }

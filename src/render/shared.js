@@ -30,6 +30,7 @@ export const U = {
   uUnder: { value: new THREE.Vector4() }, // camera under water (0/1), height of that surface, loss of sight per metre
   uWaterCol: { value: new THREE.Color(0.05, 0.37, 0.33) },
   uCamRight: { value: new THREE.Vector3() },
+  uPit: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1e6, 1e6, 0, 0)) }, uPits: { value: 0 }, // pitfalls, see world/pits.js: middle, radius, grass left on the cover (from 2 on: filled in again, 2 bare earth, 3 grown over)
 };
 
 /** Tileable 4-channel noise: R soft fbm, G blotches, B cracks, A fine grain. */
@@ -94,6 +95,15 @@ float groundHeight(vec2 xz) {
 vec3 groundNormal(vec4 nm, vec2 xz) {
   vec2 n = (nm.xy * 2.0 - 1.0) * mapFlip(xz);
   return normalize(vec3(n.x, sqrt(max(0.02, 1.0 - dot(n, n))), n.y));
+}
+// Pitfalls: where the ground is cut away, and how much grass is left standing. The outline is the one in world/pits.js.
+uniform vec4 uPit[4]; uniform float uPits;
+bool inPit(vec2 xz) {
+  if (uPits > 0.5) for (int i = 0; i < 4; i++) { vec2 d = xz - uPit[i].xy; float r = uPit[i].z, q = dot(d, d); if (uPit[i].w > 1.5 || q > r * r * 1.14) continue; float a = atan(d.y, d.x); if (sqrt(q) < r * (1.0 + 0.035 * sin(a * 3.0 + 1.0) + 0.025 * sin(a * 7.0 + 2.0))) return true; }
+  return false;
+}
+float pitGrass(vec2 xz) {
+  float k = 1.0; if (uPits > 0.5) for (int i = 0; i < 4; i++) { vec2 d = xz - uPit[i].xy; float r = uPit[i].z * 1.17; if (dot(d, d) < r * r) k = min(k, uPit[i].w > 1.5 ? uPit[i].w - 2.0 : uPit[i].w); } return k;
 }
 // How much of the sun or moon reaches wp past the mountains. uShadeTex: the height up to which each spot lies in shade.
 float bakedSun(vec3 wp) { return smoothstep(-1.0, -0.08, (wp.y - texture2D(uShadeTex, mapCoord(wp.xz)).r - uShade.x) * uShade.y); }

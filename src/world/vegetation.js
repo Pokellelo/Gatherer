@@ -64,7 +64,7 @@ export class Vegetation {
     this.atlas = makeAtlas(renderer.capabilities.getMaxAnisotropy());
     this.q = quality;
     this.noise = new Noise(404);
-    this.last = new THREE.Vector3(1e9, 0, 0);
+    this.last = new THREE.Vector3(1e9, 0, 0); this.bare = []; // bare: round patches where no undergrowth stands, { x, z, r }
     this.place();
     this.buildTrees(renderer);
     this.buildPlants();
@@ -383,6 +383,7 @@ export class Vegetation {
         float dens = smoothstep(0.50, 0.15, gb.a) * smoothstep(0.55, 0.25, gb.b) * smoothstep(0.64, 0.76, vGN.y) * step(0.45, gy);
         dens *= mix(1.0, smoothstep(0.50, 0.66, patchF) * 0.55, smoothstep(0.35, 0.8, gb.r));
         dens *= 1.0 - smoothstep(${(R * 0.62).toFixed(1)}, ${(R * 0.98).toFixed(1)}, gd);
+        dens *= pitGrass(gp);
         float keep = step(h2.x, dens);
         float gh = mix(0.20, 0.56, smoothstep(0.3, 0.75, patchN)) * (0.55 + 0.75 * h2.y);
         gh = mix(gh, gh * 1.25 + 0.16, gb.g) * keep * (1.0 - 0.5 * smoothstep(0.05, 0.15, gb.a));
@@ -441,14 +442,14 @@ export class Vegetation {
     const R = this.q.plants + 6, pc = this.plantMeshes.map(() => 0);
     for (let j = Math.floor((focus.z - R) / 16); j <= Math.floor((focus.z + R) / 16); j++) for (let i = Math.floor((focus.x - R) / 16); i <= Math.floor((focus.x + R) / 16); i++) {
       for (const p of this.plantCell(i, j)) {
-        if ((p[1] - focus.x) ** 2 + (p[3] - focus.z) ** 2 > R * R || pc[p[0]] >= 2400) continue;
+        if ((p[1] - focus.x) ** 2 + (p[3] - focus.z) ** 2 > R * R || pc[p[0]] >= 2400 || this.bare.some((b) => (p[1] - b.x) ** 2 + (p[3] - b.z) ** 2 < b.r * b.r)) continue;
         put(this.plantMeshes[p[0]], pc[p[0]]++, p[1], p[2], p[3], p[4], p[4], p[5], p[6], p[7], p[8]);
       }
     }
     this.plantMeshes.forEach((m, i) => flush(m, pc[i]));
     const rc = [0, 0, 0];
     for (const r of this.rocks) {
-      if ((r[0] - focus.x) ** 2 + (r[2] - focus.z) ** 2 > 225 * 225 || rc[r[4]] >= 500) continue;
+      if ((r[0] - focus.x) ** 2 + (r[2] - focus.z) ** 2 > 225 * 225 || rc[r[4]] >= 500 || this.bare.some((b) => (r[0] - b.x) ** 2 + (r[2] - b.z) ** 2 < b.r * b.r)) continue;
       put(this.rockMeshes[r[4]], rc[r[4]]++, r[0], r[1] + r[3] * 0.12, r[2], r[3], r[3] * 0.95, r[0] * 7.7);
     }
     this.rockMeshes.forEach((m, i) => flush(m, rc[i]));

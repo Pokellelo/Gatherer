@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Skin, M as HM, creatureMaterial } from '../player/skin.js';
 import { C as HC } from '../player/hunter.js';
 import { weave } from '../player/gear.js';
+import { BIG, eggAt, scaleAt } from '../world/nests.js';
 import { clamp01, lerp, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
@@ -171,6 +172,34 @@ function buildTack(s) {
   s.sheet(g); for (const x of [-0.15, 0.15]) s.lock(Array.from({ length: 21 }, (_, i) => V(x, y + Math.cos((i / 20) * TAU) * 0.079, -0.6 + Math.sin((i / 20) * TAU) * 0.079)), () => [0.004, 0.012], { col: C2.leatherD, mat: L, b: rb, n: 30, seg: 6, up: V(1, 0, 0) });
 }
 
+/** What holds a big find on its back: cloth to lie in, a checkered sash or two over it, and crossed ropes down to the saddle. k: one metre of the world in the pet's own measure. */
+function buildLash(s, kind, k) {
+  const b = [['body', 1]], red = new THREE.Color('#b3261e'), white = new THREE.Color('#efe6d2'), pink = red.clone().lerp(white, 0.55), pad = '#cbb78c', egg = kind === 'egg', def = egg ? BIG.tiger : BIG.scale, up = S(-0.06, 0, 0.145).y + def.back[0] * k, zc = -0.06 - def.back[1] * k;
+  // a point on the find, o above its surface. Egg: a round it from the top, t along it from the blunt end in front. Scale: a 0..1 across, t from tip to root
+  const on = (a, t, o) => { let p; if (egg) { const [h, c] = eggAt(t); p = V(Math.sin(a) * (c + o), h + o * Math.sin(t), Math.cos(a) * (c + o)); } else { p = scaleAt(1 - a, t, 1).clone(); p.z += o; } return p.applyQuaternion(def.back[2]).multiplyScalar(k).add(V(0, up, zc)); };
+  /** Checkered cloth from flank to flank. row(v): the points its thread v (0..1 across the width) runs through. */
+  const sash = (row, nu, nv) => {
+    const g = Array.from({ length: nv + 1 }, (_, j) => new THREE.CatmullRomCurve3(row(j / nv)).getSpacedPoints(nu * 2));
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const p = i % 2, q = j % 2, c = p && q ? red : p || q ? pink : white; s.sheet([0, 1].map((dj) => [0, 1, 2].map((di) => s.v(g[j + dj][i * 2 + di], c, M.cloth, b)))); }
+  };
+  const cord = (pts, r = 0.0115, n = 46) => s.lock(pts, () => [r * k, r * k], { col: '#c9a768', col2: '#b8935a', mat: M.wicker, b, n, seg: 6, up: V(0.3, 0, 1) });
+  const knot = (p, out, col, c2, mat, r) => { s.ball(p.clone().addScaledVector(out, 0.012 * k), r * k, col, mat, b, 7); for (const [dx, l] of [[-0.6, 0.16], [0.5, 0.125]]) s.lock([p, p.clone().addScaledVector(out, 0.035 * k).add(V(0, -0.02 * k, dx * 0.07 * k)), p.clone().addScaledVector(out, 0.045 * k).add(V(0, -l * k, dx * 0.15 * k))], (t) => (mat === M.cloth ? [0.004 * k, lerp(0.013, 0.024, t) * k] : [r * 0.45 * k, r * 0.45 * k]), { col, col2: c2, mat, b, n: 8, seg: 6, up: V(0, 0, 1) }); };
+  const mirror = (pts) => pts.map((p) => V(-p.x, p.y, p.z)), cuts = []; // cuts: how much of the mesh there is after the cloth to lie in, after the sash, and with the ropes
+  if (egg) {
+    s.lock(Array.from({ length: 33 }, (_, i) => { const q = (i / 32) * TAU; return V(Math.sin(q) * 0.19 * k, up - 0.27 * k + 0.012 * Math.sin(q * 5), zc + Math.cos(q) * 0.275 * k); }), (t) => [(0.052 + 0.004 * Math.sin(t * 90)) * k, (0.05 + 0.004 * Math.sin(t * 90)) * k], { col: pad, mat: M.cloth, b, n: 64, seg: 10, up: V(0, 1, 0) }); cuts.push(s.idx.length);
+    sash((v) => { const t = lerp(-0.56, 0.2, v), o = 0.013 + 0.005 * Math.cos(v * TAU * 2), z = lerp(on(0, t, 0).z, -0.05, 0.5); return [S(z, -1.2, 0.05), S(z, -0.86, 0.075), ...Array.from({ length: 13 }, (_, i) => on(lerp(-1.95, 1.95, i / 12), t, o)), S(z, 0.86, 0.075), S(z, 1.2, 0.05)]; }, 43, 7); cuts.push(s.idx.length);
+    const x = [S(0.19, 1.08, 0.06), S(0.2, 0.74, 0.115), ...[1.8, 1.3, 0.85, 0.42, 0, -0.42, -0.85, -1.3, -1.8].map((a) => on(a, -a * 0.38 + 0.02, 0.034)), S(-0.27, -0.74, 0.115), S(-0.26, -1.08, 0.06)]; cord(x); cord(mirror(x));
+    cord([S(0.232, 0, 0.13), ...[-1.32, -1.05, -0.75, -0.45, 0, 0.4, 0.8, 1.1, 1.33].map((t) => on(0, t, t > -0.7 && t < 0.35 ? 0.038 : 0.014)), S(-0.345, 0, 0.11)], 0.0105, 54);
+    knot(on(1.25, -0.2, 0.014), V(0.95, 0.3, 0), red, white, M.cloth, 0.027); knot(on(0, 0.0, 0.04), V(0.1, 1, 0), '#c9a768', '#a8834a', M.wicker, 0.024);
+  } else {
+    for (const sd of [1, -1]) s.lock([-0.3, -0.24, 0, 0.24, 0.3].map((z) => V(sd * 0.25 * k, up - 0.085 * k, zc + z * k)), (t) => { const r = 0.082 * k * Math.sqrt(Math.max(0.02, 1 - Math.max(0, Math.abs(t - 0.5) * 2 - 0.82) ** 2 * 30)); return [r, r]; }, { col: pad, mat: M.cloth, b, n: 30, seg: 12, up: V(0, 1, 0) }); cuts.push(s.idx.length);
+    for (const t0 of [0.76, 0.36]) sash((v) => { const t = t0 + (v - 0.5) * 0.14, o = 0.012 + 0.004 * Math.cos(v * TAU), z = lerp(on(0.5, t, 0).z, -0.05, 0.25); return [S(z, -1.22, 0.05), S(z, -1.0, 0.07), ...Array.from({ length: 13 }, (_, i) => on(lerp(0.985, 0.015, i / 12), t, o)), S(z, 1.0, 0.07), S(z, 1.22, 0.05)]; }, 41, 3); cuts.push(s.idx.length);
+    const x = [S(0.27, 1.12, 0.05), S(0.3, 0.98, 0.1), ...Array.from({ length: 11 }, (_, i) => on(lerp(0.02, 0.98, i / 10), lerp(0.86, 0.24, i / 10), 0.03)), S(-0.3, -0.98, 0.1), S(-0.29, -1.12, 0.05)]; cord(x); cord(mirror(x));
+    knot(on(0.5, 0.555, 0.034), V(0.1, 1, 0), '#c9a768', '#a8834a', M.wicker, 0.026); knot(on(0.06, 0.76, 0.012), V(0.9, 0.4, 0), red, white, M.cloth, 0.026);
+  }
+  return [...cuts, Infinity];
+}
+
 export function buildArmadillo(env) {
   const index = Object.fromEntries(NAMES.map((n, i) => [n, i])), bones = {}, list = [];
   for (const n of NAMES) { const [p, x, y, z] = BONES[n], b = new THREE.Bone(); b.name = n; if (p) { const q = BONES[p]; b.position.set(x - q[1], y - q[2], z - q[3]); bones[p].add(b); } else b.position.set(x, y, z); bones[n] = b; list.push(b); }
@@ -178,5 +207,7 @@ export function buildArmadillo(env) {
   const mesh = (fn) => { const s = new Skin(index); fn(s); const m = new THREE.SkinnedMesh(s.geometry(), mat.material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); return m; };
   const beast = mesh(buildBeast), tack = mesh(buildTack), bare = mesh(buildBare); root.updateMatrixWorld(true); skeleton.calculateInverses(); const wraps = [0, 1, 2, 3, 4].map((i) => { const m = mesh((s) => buildWrap(s, i)); m.visible = false; return m; }); for (const m of [beast, tack, bare, ...wraps]) m.bind(skeleton, new THREE.Matrix4());
   const seat = new THREE.Object3D(); seat.position.set(0, S(-0.06, 0, 0.145).y - BONES.body[2], -0.06 - BONES.body[3]); bones.body.add(seat);
-  return { root, bones, rest: BONES, tack, bare, wraps, seat, damage: mat.damage, packs: { bone: bones.rump, origin: V(...BONES.rump.slice(1)), shapes: [PANNIER(1), PANNIER(-1)], each: 30 }, legs: [['thigh', 'shin', 'foot', 1, 0], ['arm', 'fore', 'paw', -1, 1]], tail: ['tail1', 'tail2', 'tail3', 'tail4'] };
+  /** Cloth and ropes for a find of this kind; the caller takes the mesh away again. */
+  const lash = (kind, k) => { let cuts; const m = mesh((s) => { cuts = buildLash(s, kind, k); }); m.cuts = cuts; m.bind(skeleton, new THREE.Matrix4()); return m; };
+  return { root, bones, rest: BONES, tack, bare, wraps, lash, seat, damage: mat.damage, packs: { bone: bones.rump, origin: V(...BONES.rump.slice(1)), shapes: [PANNIER(1), PANNIER(-1)], each: 30 }, legs: [['thigh', 'shin', 'foot', 1, 0], ['arm', 'fore', 'paw', -1, 1]], tail: ['tail1', 'tail2', 'tail3', 'tail4'] };
 }

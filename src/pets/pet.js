@@ -24,13 +24,25 @@ export class Pet extends Walker {
     this.name = save.name || sp.pet; this.growth = clamp(save.growth ?? 1, 0, 1); this.food = clamp(save.food ?? 85, 0, 100); this.inv = { ...save.inv }; this.health = Number.isFinite(save.health) ? clamp(save.health, 0, this.maxHealth) : this.maxHealth;
     this.wound = clamp(+save.wound || 0, 0, 100); this.leg = clamp(Math.round(+save.leg || 0), 0, 3); this.dressed = !!save.dressed && this.wound > 0; // an injury: 0 none .. 100. It limps on that leg, and heals far quicker once dressed
     this.daze = 0; this.strain = 0; this.plan = 0; this.spin = 1; this.jink = 0; this.quick = true; this.frozen = false; this.rush = 0; this.roll = { t: 1, side: 1 };
-    const m = sp.build(world.env); this.model = m.root; this.seat = m.seat; this.tack = m.tack; this.bare = m.bare; this.damage = m.damage; this.bones = m.bones; this.wraps = m.wraps || []; this.rig = new QuadRig(m); this.model.rotation.order = 'YXZ';
+    const m = sp.build(world.env); this.model = m.root; this.seat = m.seat; this.tack = m.tack; this.bare = m.bare; this.lash = m.lash; this.haul = null; this.attend = 0; // haul: the big find strapped onto its back. attend: seconds it stands still to be loaded
+    this.damage = m.damage; this.bones = m.bones; this.wraps = m.wraps || []; this.rig = new QuadRig(m); this.model.rotation.order = 'YXZ';
     this.load = new Basket(m.packs.bone, m.packs.shapes.map((s) => slotsFor(s, m.packs.origin, { inset: 0.045, each: m.packs.each, layers: 0.16 })).reduce((a, b) => a.flatMap((x, i) => [x, b[i]]))); this.load.group.visible = true;
     this.crumbs = []; this.moving = false; this.rider = null; this.turn = 0; this.stuck = 0; this.idle = 0; this.safe = 99; this.hit = 0; this.down = this.health <= 0;
     this.order = ORDERS[save.order] && save.order !== 'lure' ? save.order : 'follow'; this.post = Array.isArray(save.post) && save.post.every(Number.isFinite) ? save.post : null; this.home = !!save.home; if (!this.post) this.order = 'follow'; if (this.home) this.lodge(); this.noise = 0; // noise: how far its calls carry right now, in metres
     this.applyGrowth(); this.load.fill(this.inv);
   }
-  data() { const { species, name, growth, food, health, inv, order, home, wound, leg, dressed } = this; return { species, name, growth, food, health, inv, home, wound: Math.round(wound * 10) / 10, leg, dressed, order: order === 'lure' ? 'follow' : order, post: this.post }; }
+  /** A big find goes onto its back, or null takes it off; cloth and ropes are cut to fit. */
+  bear(o) { this.haul = o; this.fitted = undefined; this.bound = 3; this.lashing(); }
+  /** How far the tying has got: 1 it lies on the cloth, 2 the sash is over it, 3 the ropes hold it. */
+  bind(n) { this.bound = n; this.bands?.geometry.setDrawRange(0, this.bands.cuts[n - 1]); }
+  lashing() { const s = this.model.scale.x, k = this.haul && `${this.haul.def.fragile ? 'egg' : 'scale'}${Math.round(s * 40)}`; if (k === this.fitted) return; this.fitted = k; this.bands?.removeFromParent(); this.bands?.geometry.dispose(); this.bands = k ? this.lash(this.haul.def.fragile ? 'egg' : 'scale', 1 / s) : null; this.bind(this.bound); }
+  /** Where a find lies when it is strapped on: fills in position and turn of its middle. */
+  berth(def, p = new THREE.Vector3(), q = new THREE.Quaternion()) { const s = this.seat, k = this.model.scale.x; s.updateWorldMatrix(true, false); p.set(0, def.back[0] / k, -def.back[1] / k).applyMatrix4(s.matrixWorld); s.getWorldQuaternion(q).multiply(def.back[2]); return p; }
+  /** Which side of it p stands at, close enough to load it: 1 left, -1 right, 0 neither. */
+  flank(p) { const s = this.model.scale.x, dx = p.x - this.pos.x, dz = p.z - this.pos.z, a = Math.sin(this.yaw), c = Math.cos(this.yaw), x = dx * c - dz * a, z = dx * a + dz * c; return Math.abs(p.y - this.pos.y) < 0.8 && Math.abs(z) < 0.95 * s && Math.abs(x) > 0.35 * s && Math.abs(x) < 1.7 * s ? Math.sign(x) : 0; }
+  /** Calm enough to have something put on its back or taken off it. */
+  get steady() { return !this.rider && !this.threat && this.daze <= 0 && this.grounded && !this.swimming && this.speed < 1.6; }
+  data() { const { species, name, growth, food, health, inv, order, home, wound, leg, dressed } = this; return { species, name, growth, food, health, inv, home, haul: this.haul?.kind, wound: Math.round(wound * 10) / 10, leg, dressed, order: order === 'lure' ? 'follow' : order, post: this.post }; }
   /** Left at the shelter at home: it roams the yard, eats hay and rests until somebody takes it along. */
   lodge() { this.order = 'wander'; this.home = true; this.post = [HOME.x + 7, HOME.z + 4]; this.goal = null; this.rests = 1; this.mark = null; this.crumbs.length = 0; this.called = this.moving = false; this.noise = 0; }
 
@@ -49,18 +61,20 @@ export class Pet extends Walker {
   /** An angry beast close by, whoever it is after: nothing to stand beside. */
   get threat() { const b = this.world.landmarks.beast; if (!b?.active || b.mood !== 'angry' || this.down || this.home) return null; return b.prey === this || Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z) < (this.shy ? 18 : 13) ? b : null; }
   /** Changes whenever it looks different enough for a new picture. */
-  get looks() { return `${Math.round(this.growth * 20)}${this.dressed ? this.leg : ''}${Math.round((1 - this.health / this.maxHealth) * 4)}${this.down}`; }
+  get looks() { return `${Math.round(this.growth * 20)}${this.dressed ? this.leg : ''}${Math.round((1 - this.health / this.maxHealth) * 4)}${this.down}${this.haul?.kind || ''}`; }
   /** Top speed right now; hunger and injuries slow it down. */
-  get top() { return this.by(this.sp.speed) * (this.food <= 0 ? 0.55 : lerp(0.8, 1, smooth(0, 30, this.food))) * lerp(0.6, 1, smooth(0, 0.45, this.health / this.maxHealth)) * lerp(1, 0.62, this.wound / 100); }
+  get top() { return this.by(this.sp.speed) * (this.food <= 0 ? 0.55 : lerp(0.8, 1, smooth(0, 30, this.food))) * lerp(0.6, 1, smooth(0, 0.45, this.health / this.maxHealth)) * lerp(1, 0.62, this.wound / 100) * (this.haul ? 0.82 : 1); }
   get stage() { return STAGES.find(([g]) => this.growth < g)[1]; }
   /** Big enough for saddle and panniers. */
   get tacked() { return this.growth >= this.sp.ride; }
-  get rideable() { return this.tacked && !this.down && !this.lame; }
+  get rideable() { return this.tacked && !this.down && !this.lame && !this.haul; }
+  /** Why it cannot take a big find onto its back, or nothing if it can. */
+  get unfit() { return !this.sp.hauls ? `${this.name} cannot carry anything this big` : !this.tacked ? `${this.name} is still too small to carry it` : this.haul ? `${this.name} already carries the ${this.haul.def.name}` : this.down || this.lame ? `${this.name} is too badly hurt to carry it` : ''; }
   /** Returns true when it reaches a new stage. */
   grow(amount) { const was = this.stage, ride = this.tacked, k = this.health / this.maxHealth; this.growth = clamp(this.growth + amount, 0, 1); this.health = k * this.maxHealth; this.applyGrowth(); if (this.stage === was) return false; this.events.push(!ride && this.tacked ? 'ridable' : 'stage'); return true; }
   applyGrowth() {
     const s = this.by(this.sp.size); this.model.scale.setScalar(s); this.bones.head.scale.setScalar(lerp(1.3, 1, this.growth)); this.radius = this.sp.radius * s; this.float = this.sp.float * s;
-    this.tack.visible = this.load.group.visible = this.growth >= this.sp.ride; if (this.bare) this.bare.visible = !this.tack.visible;
+    if (this.haul) this.lashing(); this.tack.visible = this.load.group.visible = this.growth >= this.sp.ride; if (this.bare) this.bare.visible = !this.tack.visible;
   }
   feed(item) { this.food = Math.min(100, this.food + item.food * (item.kind === this.sp.likes ? 1.5 : 1)); this.health = Math.max(this.health, Math.min(this.cap, this.health + item.food * 0.5)); this.sniffT = 1.6; }
   /** n: health lost. wound: how bad an injury it leaves, on the side the blow came from (from: the way it was going). */
@@ -74,7 +88,7 @@ export class Pet extends Walker {
   /** Fully rested. */
   mend() { this.wound = 0; this.dressed = false; this.health = this.maxHealth; this.down = false; this.daze = 0; }
   /** Thrown off its feet; it rolls over and needs a moment. */
-  knock(x, z, up) { this.slide.set(x, z); this.vy = up; this.grounded = false; this.pos.y += 0.05; this.speed = 0; this.daze = 1.1; const s = Math.cos(this.yaw) * x - Math.sin(this.yaw) * z; this.roll.t = 0; this.roll.side = s > 0 ? -1 : 1; }
+  knock(x, z, up) { if (this.haul) this.events.push('jolt'); this.slide.set(x, z); this.vy = up; this.grounded = false; this.pos.y += 0.05; this.speed = 0; this.daze = 1.1; const s = Math.cos(this.yaw) * x - Math.sin(this.yaw) * z; this.roll.t = this.haul ? 1 : 0; this.roll.side = s > 0 ? -1 : 1; }
   /** Put one unit in or take one out; the panniers show it. */
   put(id) { this.inv[id] = (this.inv[id] || 0) + 1; this.load.add(id); }
   take(id) { if (--this.inv[id] <= 0) delete this.inv[id]; this.load.remove(id, this.inv[id] || 0); }
@@ -91,7 +105,7 @@ export class Pet extends Walker {
     if (this.down && this.health > this.maxHealth * 0.25) { this.down = false; this.events.push('up'); }
     const u = this.damage; u.uHurt.value += (1 - this.health / this.maxHealth - u.uHurt.value) * damp(5, dt); u.uHit.value = this.hit * this.hit;
   }
-  onLand(v) { this.rig.land(v); const d = fallDamage(v); if (d) { this.hurt(d * 0.7, Math.max(0, d - 25) * 0.5); this.rider?.hurt(d * 0.45); } }
+  onLand(v) { this.rig.land(v); if (this.haul && v > 12) this.events.push('jolt'); const d = fallDamage(v); if (d) { this.hurt(d * 0.7, Math.max(0, d - 25) * 0.5); this.rider?.hurt(d * 0.45); } }
 
   // --- ridden -----------------------------------------------------------------------------------
   drive(dt, input, camYaw) {
@@ -132,7 +146,7 @@ export class Pet extends Walker {
   open(x, z) { const d = this.world.data; return Math.max(Math.abs(x), Math.abs(z)) < PLAY - 5 && d.height(x, z) > d.waterLevel(x, z) + 0.15 && d.slope(x, z) < 0.6; }
   /** One frame of whatever it was told to do. */
   act(dt, player, camYaw) { 
-    const b = this.threat, l = this.world.landmarks.beast; if (!b) this.frozen = false; this.shy = !!b; if (this.daze > 0) this.daze -= dt; if (this.called) this.brave = 3; else this.brave = Math.max(0, (this.brave || 0) - dt); // having come at a whistle it holds out beside the hunter for a moment
+    const b = this.threat, l = this.world.landmarks.beast; this.attend = b ? 0 : Math.max(0, this.attend - dt); if (!b) this.frozen = false; this.shy = !!b; if (this.daze > 0) this.daze -= dt; if (this.called) this.brave = 3; else this.brave = Math.max(0, (this.brave || 0) - dt); // having come at a whistle it holds out beside the hunter for a moment
     if (b && !(this.brave > 0 && b.state !== 'charge')) this.flee(dt, b, player); else if (!this.brave && !this.down && !this.home && l?.active && l.mood === 'angry' && this.keepOff(dt, l, player)) return; else if (this.order === 'follow' || this.down) { this.noise = 0; this.follow(dt, player, camYaw); } else this.errand(dt, player); }
   /** Calling while it lures. Returns true once it has had enough. */
   calling(dt) {
@@ -176,6 +190,7 @@ export class Pet extends Walker {
     else if (this.home) { if (!this.goal && (this.rests -= dt) <= 0) this.goal = [HOME.x + lerp(YARD[0], YARD[1], Math.random()), HOME.z + lerp(YARD[2], YARD[3], Math.random())]; } else if (!this.goal && (this.rests -= dt) <= 0 && this.order !== 'follow') for (let i = 0; i < 12 && !this.goal; i++) {
       const lure = this.order === 'lure', a = lure ? (this.lap += 0.75 + Math.random() * 0.3) : Math.random() * 6.283, r = lure ? 9 + Math.random() * 7 : 3 + Math.random() * 15, x = this.post[0] + Math.sin(a) * r, z = this.post[1] + Math.cos(a) * r; const b = this.world.landmarks.beast; if (this.open(x, z) && !(!lure && b?.active && Math.hypot(x - b.pos.x, z - b.pos.z) < 20)) this.goal = [x, z];
     }
+    if (this.attend > 0) { this.goal = this.mark = null; this.idle = 0; this.rests = Math.max(this.rests || 0, 1); }
     if (this.goal) {
       const gx = this.goal[0] - p.x, gz = this.goal[1] - p.z, d = Math.hypot(gx, gz), diff = wrapAngle(this.skirt(Math.atan2(gx, gz)) - this.yaw), lure = this.order === 'lure'; this.yaw += clamp(diff * 5, -3.4, 3.4) * dt; look = 0; this.idle = 0;
       target = this.terrain(Math.min(this.swimming ? this.by(this.sp.swim) : this.top, lure ? this.top * 0.86 : this.by([1.1, 1.9])) * (1 - 0.75 * smooth(0.6, 2, Math.abs(diff))));
@@ -190,7 +205,7 @@ export class Pet extends Walker {
     if (!last || Math.hypot(last[0] - t.x, last[1] - t.z) > 1.6) { c.push([t.x, t.z]); if (c.length > 90) c.shift(); }
     for (let i = c.length - 1; i >= 0; i--) if (Math.hypot(c[i][0] - p.x, c[i][1] - p.z) < 2.2) { c.splice(0, i + 1); break; }
     this.depth = this.world.data.waterLevel(p.x, p.z) - this.world.ground(p.x, p.z, p.y); this.sprinting = false;
-    const aloft = player.state === 'climb'; if (this.daze > 0) this.moving = false; else if (aloft) { c.length = 0; this.moving = this.called = false; } // waits below while the hunter climbs
+    const aloft = player.state === 'climb'; if (this.attend > 0) this.idle = 0; if (this.daze > 0 || this.attend > 0) this.moving = false; else if (aloft) { c.length = 0; this.moving = this.called = false; } // waits below while the hunter climbs
     else if (this.down) this.moving = this.called = false; else if (d > 5.2) this.moving = true; else if (d < (this.called ? 2.1 : 2.9)) this.moving = this.called = false;
     let target = 0, look = wrapAngle(Math.atan2(t.x - p.x, t.z - p.z) - this.yaw);
     if (this.moving) {
@@ -225,9 +240,9 @@ export class Pet extends Walker {
   portrait(renderer) { return studio(() => this.picture(renderer)); }
   picture(renderer) {
     const W = 420, Hh = 300, rt = new THREE.WebGLRenderTarget(W, Hh, { samples: 4, colorSpace: THREE.SRGBColorSpace }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, W / Hh, 0.1, 40), px = new Uint8Array(W * Hh * 4), home = this.model.parent, s = this.model.scale.x, p = this.model.position, a = this.yaw + 0.85;
-    const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(p.x + Math.sin(a - 0.5) * 3, p.y + 4, p.z + Math.cos(a - 0.5) * 3); sun.target.position.copy(p); scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 1.9), this.model);
+    const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(p.x + Math.sin(a - 0.5) * 3, p.y + 4, p.z + Math.cos(a - 0.5) * 3); sun.target.position.copy(p); scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 1.9), this.model); const cargo = this.haul?.mesh, hold = cargo?.parent; if (cargo) { this.berth(this.haul.def, cargo.position, cargo.quaternion); scene.add(cargo); }
     cam.position.set(p.x + Math.sin(a) * 6.2 * s, p.y + 1.75 * s, p.z + Math.cos(a) * 6.2 * s); cam.lookAt(p.x, p.y + 0.72 * s, p.z); const old = renderer.getClearColor(new THREE.Color()).clone(), oa = renderer.getClearAlpha();
-    renderer.setClearColor(0, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, W, Hh, px); renderer.setRenderTarget(null); renderer.setClearColor(old, oa); home?.add(this.model); rt.dispose();
+    renderer.setClearColor(0, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, W, Hh, px); renderer.setRenderTarget(null); renderer.setClearColor(old, oa); home?.add(this.model); if (cargo) hold?.add(cargo); rt.dispose();
     const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh; const x = cv.getContext('2d'), im = x.createImageData(W, Hh); for (let y = 0; y < Hh; y++) im.data.set(px.subarray((Hh - 1 - y) * W * 4, (Hh - y) * W * 4), y * W * 4); x.putImageData(im, 0, 0); return cv.toDataURL();
   }
 }

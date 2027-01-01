@@ -1,15 +1,27 @@
 // What can be made, and the key combination that makes it. Each step is one part of the work at the bench.
 // needs: an item id, or a kind of item (any berry will do). yields: how many come out of a rough, good and perfect job.
+// keeps: the kind of ingredient the finished thing remembers. words: praise after so many right keys. made: one, several.
 export const RECIPES = [
   {
     id: 'bait', name: 'Berry Bait', desc: 'Crushed berries in a banana leaf, tied with vine. Throw it and whatever has a nose comes to look.',
     needs: [{ kind: 'Berry', n: 3, label: 'Berries' }, { item: 'thao', n: 2, label: 'Climbing Vine' }],
-    yields: [1, 2, 3], max: 12,
+    yields: [1, 2, 3], max: 12, keeps: 'Berry', words: { 7: 'Ready' }, made: ['bait', 'baits'],
     steps: [
       { act: 'toss', name: 'Toss', call: 'Toss the berries in', keys: ['up', 'up'] },
       { act: 'mash', name: 'Crush', call: 'Crush them', keys: ['down', 'down'] },
       { act: 'wrap', name: 'Wrap', call: 'Wind the vine', keys: ['left', 'right', 'left', 'right'] },
       { act: 'tie', name: 'Tie', call: 'Pull when the ring closes', keys: ['confirm'] },
+    ],
+  },
+  {
+    id: 'trap', name: 'Pit Trap Kit', desc: 'A net of vine with leaves woven in, and a small spade. Spread over a deep hole it looks like solid ground.',
+    needs: [{ item: 'thao', n: 4, label: 'Climbing Vine' }, { kind: 'Herb', n: 3, label: 'Herbs' }],
+    yields: [1, 1, 2], max: 3, keeps: 'Herb', words: { 2: 'Nice', 8: 'Nearly' }, made: ['trap kit', 'trap kits'],
+    steps: [
+      { act: 'lay', name: 'Lay', call: 'Lay the vines crosswise', keys: ['left', 'left', 'up', 'up'] },
+      { act: 'pull', name: 'Pull', call: 'Pull the net tight', keys: ['down', 'down'] },
+      { act: 'leaf', name: 'Weave', call: 'Weave the leaves in', keys: ['right', 'up', 'left'] },
+      { act: 'tie', name: 'Roll up', call: 'Tie it when the ring closes', keys: ['confirm'] },
     ],
   },
 ];

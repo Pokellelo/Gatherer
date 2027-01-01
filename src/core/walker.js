@@ -30,7 +30,7 @@ export class Walker {
       if (blocked(dx, dz)) { this.speed *= 0.8; return; }
     }
     p.x += dx; p.z += dz;
-    w.veg.collide(p, this.radius); w.landmarks.collide(p, this.radius);
+    w.veg.collide(p, this.radius); w.landmarks.collide(p, this.radius); w.pits?.collide(p, this.radius, this);
     const lim = PLAY; if (Math.abs(p.x) > lim || Math.abs(p.z) > lim) { p.x = clamp(p.x, -lim, lim); p.z = clamp(p.z, -lim, lim); this.events.push('edge'); }
   }
 

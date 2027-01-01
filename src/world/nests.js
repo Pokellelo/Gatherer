@@ -8,13 +8,14 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2
 
 // price: in baht at any stall. at: [height, distance] of the middle while carried. mid: height of the middle when lying down.
 // hand: where the hands hold, from the middle (x mirrored). reach: distance to lift from. tilt: how it leans while carried.
-const EGG = { at: [1.1, 0.42], mid: 0.315, hand: [0.295, -0.1, 0.05], reach: 0.7, r: 0.28, fragile: true, tilt: -0.1, lie: 0.55 };
+// back: how it lies on a pet: height of the middle above the saddle, distance behind it, turn that lays it down.
+const EGG = { at: [1.1, 0.42], mid: 0.315, hand: [0.295, -0.1, 0.05], reach: 0.7, r: 0.28, fragile: true, tilt: -0.1, lie: 0.55, back: [0.245, 0.0, new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2)] };
 export const BIG = {
   tiger: { ...EGG, name: 'Tiger-stripe Egg', price: 320, color: '#f2b53a' },
   speckled: { ...EGG, name: 'Speckled Egg', price: 240, color: '#c08a4e' },
   ember: { ...EGG, name: 'Ember Egg', price: 480, color: '#ff7a2a' },
   cloud: { ...EGG, name: 'Cloud Egg', price: 560, color: '#8fc6ef' },
-  scale: { name: 'Giant Scale', price: 280, color: '#35b39a', at: [0.97, 0.335], mid: 0.15, hand: [0.345, -0.03, 0.02], reach: 0.72, r: 0.34, fragile: false, tilt: -0.16, lie: 1.38 },
+  scale: { name: 'Giant Scale', price: 280, color: '#35b39a', at: [0.97, 0.335], mid: 0.15, hand: [0.345, -0.03, 0.02], reach: 0.72, r: 0.34, fragile: false, tilt: -0.16, lie: 1.38, back: [0.012, 0.0, new THREE.Quaternion(0.045, 0, 0, 1).normalize().multiply(new THREE.Quaternion(0, Math.SQRT1_2, Math.SQRT1_2, 0))] },
 };
 const KINDS = Object.keys(BIG);
 // Roughly where each nest is; the exact spot is the flattest clearing nearby.
@@ -91,16 +92,18 @@ function buildNest(seed, kinds, h) {
   return [wood.build(), soft.build()];
 }
 
+const FIT = 1.18;
+/** Outline of an egg at t, from -PI/2 at the blunt end to PI/2: [along its axis, half width]. */
+export const eggAt = (t) => { const y = Math.sin(t); return [y * 0.325 * FIT, Math.cos(t) * 0.24 * (1 - 0.15 * y - 0.05 * y * y) * FIT]; };
+/** A point of the great scale: u across, v from the tip to the root, o: 1 the outside, -1 the inside. Broad at the root, drawn to a point below, domed, with a keel down the middle. */
+export const scaleAt = (u, v, o) => { const q = u * 2 - 1, w = 0.37 * Math.min(1, 0.05 + 1.45 * Math.pow(v, 0.62)) * Math.sqrt(Math.max(0.004, 1 - Math.max(0, (v - 0.52) / 0.485) ** 2.6)), y = lerp(-0.5, 0.42, v) + 0.05 * (1 - q * q) * smooth(0.8, 1, v), rim = Math.min(1, Math.min(1 - Math.abs(q), v, 1 - v) * 9); return V(q * w, y, 0.13 * (1 - q * q) * Math.sin(Math.PI * clamp01(0.15 + v * 0.75)) + 0.022 * Math.exp(-((q / 0.13) ** 2)) * (1 - v * 0.6) + o * (0.006 + 0.016 * Math.sqrt(rim)) - 0.07).multiplyScalar(FIT); };
+
 /** The find itself, centred on its middle. An egg stands on its blunt end; a scale is upright, its outside facing +z. */
 function buildBig(kind) {
   const p = [], uv = [], ix = [], put = (nu, nv, f) => { const b = p.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = f(i / nu, j / nv); p.push(q.x, q.y, q.z); uv.push(i / nu, j / nv); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = b + j * (nu + 1) + i; ix.push(a, a + 1, a + nu + 2, a, a + nu + 2, a + nu + 1); } };
-  if (kind !== 'scale') put(56, 44, (u, v) => { const t = (v - 0.5) * Math.PI, y = Math.sin(t), c = Math.cos(t) * 0.24 * (1 - 0.15 * y - 0.05 * y * y), a = u * TAU, lump = kind === 'ember' ? 1 + 0.012 * Math.sin(a * 7 + y * 9) * Math.sin(y * 13 - a * 3) : 1; return V(-Math.cos(a) * c * lump, y * 0.325, Math.sin(a) * c * lump); });
-  else {
-    // broad at the root, drawn to a point below, domed, with a keel down the middle
-    const S = (u, v, o) => { const q = u * 2 - 1, w = 0.37 * Math.min(1, 0.05 + 1.45 * Math.pow(v, 0.62)) * Math.sqrt(Math.max(0.004, 1 - Math.max(0, (v - 0.52) / 0.485) ** 2.6)), y = lerp(-0.5, 0.42, v) + 0.05 * (1 - q * q) * smooth(0.8, 1, v), rim = Math.min(1, Math.min(1 - Math.abs(q), v, 1 - v) * 9); return V(q * w, y, 0.13 * (1 - q * q) * Math.sin(Math.PI * clamp01(0.15 + v * 0.75)) + 0.022 * Math.exp(-((q / 0.13) ** 2)) * (1 - v * 0.6) + o * (0.006 + 0.016 * Math.sqrt(rim)) - 0.07); };
-    put(36, 44, (u, v) => S(u, v, 1)); put(36, 44, (u, v) => S(1 - u, v, -1));
-  }
-  const g = new THREE.BufferGeometry(), big = 1.18; g.setAttribute('position', new THREE.Float32BufferAttribute(p.map((v) => v * big), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aK', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3).fill(KINDS.indexOf(kind)), 1)); g.setIndex(ix); g.computeVertexNormals();
+  if (kind !== 'scale') put(56, 44, (u, v) => { const t = (v - 0.5) * Math.PI, y = Math.sin(t), [h, c] = eggAt(t), a = u * TAU, lump = kind === 'ember' ? 1 + 0.012 * Math.sin(a * 7 + y * 9) * Math.sin(y * 13 - a * 3) : 1; return V(-Math.cos(a) * c * lump, h, Math.sin(a) * c * lump); });
+  else { put(36, 44, (u, v) => scaleAt(u, v, 1)); put(36, 44, (u, v) => scaleAt(1 - u, v, -1)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aK', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3).fill(KINDS.indexOf(kind)), 1)); g.setIndex(ix); g.computeVertexNormals();
   if (kind !== 'scale') { const n = g.attributes.normal; for (let j = 0; j <= 44; j++) { const a = j * 57, b = a + 56, q = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, q.x, q.y, q.z); n.setXYZ(b, q.x, q.y, q.z); } } // no seam
   return g;
 }
@@ -158,7 +161,7 @@ export class Nests {
   /** Lies at o.pos, leaning a little with the ground. */
   rest(o) { o.pos.y = this.world.ground(o.pos.x, o.pos.z, o.pos.y || Infinity); o.q = this.lying(o); o.mesh.position.copy(o.pos); o.mesh.position.y += o.def.mid; o.mesh.quaternion.copy(o.q); }
   lying(o) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(-o.def.lie, o.yaw, 0, 'YXZ')); }
-  drop(o) { this.group.remove(o.mesh); this.items = this.items.filter((q) => q !== o); }
+  drop(o) { this.unstrap(o); this.group.remove(o.mesh); this.items = this.items.filter((q) => q !== o); }
 
   /** Best one to pick up from a position and facing. */
   target(p, yaw) { let best = null, bs = 1e9; for (const o of this.items) { if (o.held) continue; const dx = o.pos.x - p.x, dz = o.pos.z - p.z, d = Math.hypot(dx, dz); if (d > 1.55 || Math.abs(o.pos.y - p.y) > 1) continue; const a = Math.cos(Math.atan2(dx, dz) - yaw), s = d - a * 0.6; if ((a > -0.1 || d < 0.8) && s < bs) { bs = s; best = o; } } return best; }
@@ -167,7 +170,10 @@ export class Nests {
   spot(p, yaw, def) {
     const w = this.world; for (const a of [0, 0.5, -0.5, 1, -1, 1.7, -1.7]) { const x = p.x + Math.sin(yaw + a) * def.reach, z = p.z + Math.cos(yaw + a) * def.reach, y = w.ground(x, z, p.y + 0.6), q = { x, y, z }; if (Math.abs(y - p.y) > 0.5 || w.data.waterLevel(x, z) > y + 0.02) continue; w.veg.collide(q, def.r); w.landmarks.collide(q, def.r); if (Math.hypot(q.x - x, q.z - z) < 0.03) return V(x, y, z); } return null;
   }
-  put(o, at, yaw) { o.held = false; o.yaw = yaw; o.pos.copy(at); this.rest(o); const loose = this.items.filter((q) => !q.home && !q.held); if (loose.length > LOOSE) this.drop(loose[0]); }
+  /** Onto a pet's back, and off it again. It settles in from wherever it was. */
+  strap(o, pet) { o.held = true; o.on = pet; o.home = null; o.from = { p: o.mesh.position.clone(), q: o.mesh.quaternion.clone(), t: 0 }; this.world.scene.add(o.mesh); pet.bear(o); }
+  unstrap(o) { const p = o.on; if (!p) return; o.on = null; this.group.add(o.mesh); p.bear(null); }
+  put(o, at, yaw) { this.unstrap(o); o.held = false; o.yaw = yaw; o.pos.copy(at); this.rest(o); const loose = this.items.filter((q) => !q.home && !q.held); if (loose.length > LOOSE) this.drop(loose[0]); }
 
   /** A dropped egg bursts into shell and yolk. */
   smash(o) {
@@ -181,7 +187,7 @@ export class Nests {
   }
 
   /** Saved with the game: which places are empty, what was left where, which nests are known. */
-  data(held, p) { return { taken: this.list.flatMap((n) => n.slots.map((s, j) => (s.t > 0 ? [n.id, j, Math.round(s.t)] : null)).filter(Boolean)), loose: this.items.filter((o) => !o.home && o !== held).map((o) => [o.kind, +o.pos.x.toFixed(2), +o.pos.z.toFixed(2), +o.yaw.toFixed(2)]).concat(held ? [[held.kind, +p.x.toFixed(2), +p.z.toFixed(2), 0]] : []), found: [...this.found] }; }
+  data(held, p) { return { taken: this.list.flatMap((n) => n.slots.map((s, j) => (s.t > 0 ? [n.id, j, Math.round(s.t)] : null)).filter(Boolean)), loose: this.items.filter((o) => !o.home && !o.held).map((o) => [o.kind, +o.pos.x.toFixed(2), +o.pos.z.toFixed(2), +o.yaw.toFixed(2)]).concat(held ? [[held.kind, +p.x.toFixed(2), +p.z.toFixed(2), 0]] : []), found: [...this.found] }; }
   restore(s) {
     for (const [i, j, t] of s?.taken || []) { const q = this.list[i]?.slots[j]; if (!q || !(t > 0)) continue; q.t = Math.min(REFILL, t); const o = this.items.find((k) => k.home && k.home[0] === i && k.home[1] === j); if (o) this.drop(o); }
     for (const [k, x, z, yaw] of (s?.loose || []).slice(-LOOSE)) if (BIG[k] && Number.isFinite(x) && Number.isFinite(z)) this.add(k, x, z, +yaw || 0);
@@ -198,9 +204,12 @@ export class Nests {
       if (n.mesh) n.mesh.visible = on; if (d < 16 && !this.found.has(n.id)) { this.found.add(n.id); this.events.push('nest'); }
       n.slots.forEach((s, j) => { if (s.t > 0) { s.t = Math.max(0.01, s.t - dt); if (s.t <= 0.01 && d > 90) { s.t = 0; this.add(s.kind, s.x, s.z, s.yaw, [n.id, j]); this.events.push('refill'); } } });
     }
-    for (const o of this.items) o.mesh.visible = o.held || Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < 150;
+    for (const o of this.items) {
+      if (!o.on) { o.mesh.visible = o.held || Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < 150; continue; }
+      const f = o.from, m = o.mesh; o.on.berth(o.def, m.position, m.quaternion); o.pos.copy(o.on.pos); m.visible = o.on.model.visible; if (f) { f.t += dt; const k = smooth(0, 0.22, f.t); if (k >= 1) o.from = null; else { m.position.lerp(f.p, 1 - k); m.quaternion.slerp(f.q, 1 - k); } }
+    }
     if (!hold) return; const { o, at, k } = hold, a = model.anim.loadAt, q = new THREE.Quaternion(), e = new THREE.Euler(o.def.tilt, 0, 0);
-    if (!a) return; model.model.updateMatrixWorld(); o.mesh.position.copy(a); model.model.localToWorld(o.mesh.position); q.setFromEuler(e); q.premultiply(model.model.quaternion); if (at) o.q = this.lying({ ...o, yaw: hold.yaw }); o.mesh.quaternion.copy(o.q).slerp(q, smooth(0, 0.85, k)); if (k >= 1) o.pos.copy(p);
+    if (!a) return; model.model.updateMatrixWorld(); o.mesh.position.copy(a); model.model.localToWorld(o.mesh.position); q.setFromEuler(e); q.premultiply(model.model.quaternion); if (hold.rest) o.q = hold.rest; else if (at) o.q = this.lying({ ...o, yaw: hold.yaw }); o.mesh.quaternion.copy(o.q).slerp(q, smooth(0, 0.85, k)); if (k >= 1) o.pos.copy(p);
   }
 
   /** Small pictures for the HUD. */

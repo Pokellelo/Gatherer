@@ -1,12 +1,12 @@
 # Gatherer: what is left to do
 
-Handover of 1 January 2027, for the agent that continues this work. It assumes you know nothing about the earlier session. Read it to the end before you change anything, then carry on with task 1.
+Handover of 1 January 2027, for the agent that continues this work. It assumes you know nothing about the earlier session. Read it to the end before you change anything, then carry on with task 2. The desert map (task 3) is paused: do not start it unless the user asks.
 
 Gatherer is a browser game in `d:\DEVELOP4Fun\Gatherer` (Three.js 0.188, Vite 8, all art and sound made in code). Third person, keyboard and mouse or controller. The player lives among enormous creatures that are too strong to hunt, so the game is about planning, sneaking, luring, trapping, gathering and getting home again.
 
 ## Rules from the user
 
-- **Never commit or push.** In their words: "leave the commits on me". Everything since commit `110bdb5` is uncommitted on purpose.
+- **Never commit or push.** In their words: "leave the commits on me". Whatever shows up in `git status` is uncommitted on purpose.
 - **Do not edit `src` in the project while you build.** The user plays on the project's dev server (http://localhost:5173) and every saved file reloads their game. Work in a copy, test there, then bring over one whole tested step (see "Set-up").
 - The user plays with a controller. Every new action needs a pad button, a key and a hint on screen.
 - Tell the user in a line or two when a playable step is live, and give short progress notes during long work.
@@ -14,68 +14,26 @@ Gatherer is a browser game in `d:\DEVELOP4Fun\Gatherer` (Three.js 0.188, Vite 8,
 
 ## Where things stand
 
-Live in the project, tested, not committed: the Hill Drake and its nest, climbable stone towers with nests on top, tree climbing, hanging fruit, diving with oxygen, underwater plants, caves and fish, the new character, the second press on the ring to pick faster, map markers, the home plot with warehouse, garden, pets and wardrobe (outfits and baskets).
+The user committed everything up to day and night and the pet's injuries as `333adc9`. Live in the project, tested, not committed yet: eggs and scales strapped onto a pet, and the pit trap.
 
-Not live: **day and night**. It is partly built, and only in the archive `handoff/gatherer-work.tar.gz`.
+Everything else in the README is finished and live. What is left is below.
 
 ## Tasks, in this order
 
-### 1. Finish day and night
+### 1. Pit trap: done
 
-The user: "also add a day and night cicle, at night and day different stuff happens, lets put some fireflyes at night"
+Live in the project and tested, not committed yet. Code: `src/world/pits.js`, `src/player/digging.js`, `src/craft/trap.js`, `src/craft/net.js`, the states `trapped` and `scramble` in `src/creatures/beast.js`. The README describes it.
 
-Built in the copy and checked in pictures:
+### 2. Game mechanics (current)
 
-- `src/world/clock.js`: a whole day takes about 23 minutes of play and a new game starts at 8:30. The time is saved.
-- Sun and moon that move, sky colours for every hour, stars, Milky Way (`sky.js`), mountain shadows that turn with the light (`src/render/shade.js`).
-- Lanterns that light the village, the home and the camp, and windows that glow (`src/world/lamps.js`, `kit.js`).
+The user, on 1 January 2027: "pause the desert map, maybe for later, right now i want to focus on the mechanics of the game". They did not name any. The list below comes from comparing the game with the vision they wrote earlier: plan a trip, sneak, lure, trap, gather, get home, with equipment for each kind of land.
 
-Written last and **never run**:
+- [ ] **More to prepare at the bench.** Smoke ball (thrown, breaks the line of sight so a chase ends), noise maker (starts after a delay and draws a creature away from its nest, also out of its sleep), sleeping bait (puts it to sleep for a while). The tool button goes through all of them.
+- [ ] **Camouflage and scent.** Each outfit blends into its own kind of land instead of one number everywhere. Wind has a direction that can be seen, and carries the smell of the hunter and of baits.
+- [ ] **Requests in the village.** Goals with a deadline and a reward, so that a trip has a purpose.
+- [ ] **More dangerous creatures** with other senses than the drake. Today only the three nests with tiger-striped eggs are guarded, the rest of the world is safe.
 
-- `Torch` in `src/world/lamps.js`: the hunter's own lantern on a bamboo stick from the basket. Nothing creates it yet.
-- `src/world/fireflies.js` (`Fireflies`: `.mesh`, `.update(clock)`) and `src/world/flyers.js` (`Flyers(world)`: `.group`, `.update(dt, clock, p)`; bats leaving a stone tower at dusk, egrets by day). Neither is connected yet.
-- `src/core/input.js`: key L and pad L3 send the action `lamp`. L3 no longer sprints. `main.js` does not handle `lamp` yet.
-- Corrections to look at in pictures: one on/off value per window and less white glow, stronger camp fire light, two more lanterns at home, a dimmer Milky Way, the moon's disc.
-
-Still to build:
-
-- [ ] Connect the lantern: switch it with L / L3, off under water, a message at the first dusk, a hint only when it is dark. A lit lantern makes the hunter visible from farther away.
-- [ ] Connect fireflies and flyers in `src/world/index.js`.
-- [ ] Night finds: two new items at the end of `ITEMS` (fireflies to catch, a white night flower), only at night. The Blue Lotus (`bua`) is closed at night. The Moon Mussel (`hoi`) gives one more at night.
-- [ ] The drake sleeps long and deeply at night beside its nest (hearing about ×0.45) and roams by day. It sees worse in the dark (×0.55), better if the lantern is lit (×1.45, cover counts half).
-- [ ] Villagers go home around 20:30 and come back in the morning. Stall keepers hold a night market from about 18:30 to 23:00 that pays about 15% more, then the stalls are closed until 6 and say so.
-- [ ] Rest at home and at the inn: "Rest until evening" by day, "Sleep until morning" at night (`clock.skip`). The skipped time also counts for garden, market and pets, and costs a little hunger. Fainting passes a few hours.
-- [ ] Sounds: crickets, frogs near water and an owl at night; birds and a rooster at dawn; a temple gong at 6 and 18.
-- [ ] A small sun and moon dial at the minimap, and the time of day in the pause screen.
-
-Check before it goes live: sunset (could be more orange), brightness just after dusk, menus, portraits and icons at night, under water at night, forest and ravine at night, save and reload of the time, old and damaged saves, Low quality, frame rate, a long unattended run, production build.
-
-### 2. Creatures attack the pet
-
-The user: "the creatures can attack the pet, and injury it too"
-
-- [ ] The drake can go for the pet, above all when the pet is luring it. The pet loses health, shows the wound, limps, and cannot be ridden while badly hurt.
-- [ ] It recovers with rest and care at home. Nothing breaks when it goes down far from home.
-- Useful: `src/pets/pet.js` already has `hurt(n)`, `hit`, `down` and `damage.uHurt/uHit`. `src/creatures/beast.js` already hurts the pet while it is ridden (`strike`, 34 points).
-
-### 3. Pit trap
-
-The user: "add a pit tramp that takes time to set up pit trap, and if a creature falls under it will get trapped in the ground for a while"
-
-- [ ] Craft a kit at the bench (planned: 4 climbing vines and 3 herbs). The craft screen only knows `RECIPES[0]`, so it needs a choice of recipes.
-- [ ] Setting up takes about 7 seconds in three steps (dig, frame, cover), with the ring and its timing mark. It can be interrupted and continued, and it makes some noise. Reuse `toil` and `work` in `main.js`.
-- [ ] A real hole in the ground with a cover. Only on dry, fairly level ground, away from village, home, camp, nest and trees. At most two at a time.
-- [ ] A creature that steps on it falls in, struggles for about 20 seconds (less each time) without doing harm, then climbs out angry. The pit is used up.
-
-### 4. Big finds on the pet
-
-The user: "make that you can put the big items such as the egg or scale on top of the pet, but just on some, not all the pets to have that in mind, add a wrap around it when it's on top so it makes sense that it's secure on top of the pet, and the player cannot mount the pet like that"
-
-- [ ] A flag per species in `src/pets/species.js`, and the pet must be grown enough.
-- [ ] Strap the egg or scale on with cloth and ropes around it, and take it off again. No riding while loaded, and the game says why.
-- [ ] Saved, can be sold from the pet, and behaves sensibly when the pet faints or swims.
-
-### 5. Desert map
+### 3. Desert map (paused by the user, "maybe for later")
 
 The user: "make another map which you can only travel to it from they port, the place won't have a town but an small camp, and the look alike will be a big dessert"
 
@@ -96,11 +54,21 @@ The user: "make another map which you can only travel to it from they port, the 
   - `image-5d3b1c1f…png`: orange sandstone cliff with yuccas
   - `image-b4e3e43e…png`: cliff top with Joshua trees, thorn trees and dry grass
 
-### 6. Smaller things
+Design worked out before the pause, no code written:
 
+- `world/layout.js` becomes a switch between a valley file and a desert file with the same exports. The page reads `save.map`, the worker gets the id through its name. Town and home do not exist over there: give them a place far outside the map and empty lists, so that distance checks simply fail.
+- `core/cache.js` empties the whole store on every write. Keep one world per map, or every trip costs 10 to 25 seconds again.
+- A second generator class with the interface of `WorldGen`. The four channels of the land map mean: cactus and bush density, dry grass, pale sand, roads.
+- Sea in the west, so that the sun sets over it. Camp and jetty on that coast, cactus plain inland, red mesas in the east, snowy peak in the north, grassland with the round spring in the south-east, cliffs with Joshua trees in the south.
+- Ground, rock, water, grass tint and the colours of the clock need a desert variant each. The plant sheet has 16 tiles, all used: paint a second sheet with the same numbers.
+- The desert keeps its own nests, markers, pits and position in one branch of the save. The valley's fields stay as they are, so old saves keep working.
+- The drake's behaviour can be reused with another body. Bighorn sheep are a small herd that flees.
+
+### 4. Final pass
+
+- [ ] Full test run, frame times, old and damaged saves, production build, README.
 - [ ] Look at the finds on top of the stone towers in pictures.
-- [ ] README: new controls (climbing trees, diving, timing mark, markers, lantern, trap, loading the pet), the creature (replace "Nothing in the world reacts to the noise yet"), towers and nests, underwater, home, outfits and baskets, day and night, the desert, and the list of files.
-- [ ] Never tested so far: a real controller, and the real frame rate with the new character.
+- [ ] Never tested so far: a real controller.
 
 ## Set-up
 

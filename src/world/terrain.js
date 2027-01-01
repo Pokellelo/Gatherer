@@ -1,9 +1,9 @@
 // Quadtree terrain (CDLOD): one 32x32 grid instanced per node, displaced and morphed on the GPU.
 import * as THREE from 'three';
 import { HALF, SIZE, RES } from './layout.js';
-import { patch } from '../render/shared.js';
+import { patch, U } from '../render/shared.js';
 
-const LEAF = 64, GRID = 32, LEVELS = 7, RANGE0 = 230, MAX_NODES = 1400;
+const LEAF = 64, GRID = 32, LEVELS = 7, RANGE0 = 230, MAX_NODES = 1400, CUTS = 16;
 
 export class Terrain {
   constructor(data) {
@@ -25,8 +25,11 @@ export class Terrain {
     this.geo = g;
     this.lod = { uLodCam: { value: new THREE.Vector2() } };
     this.mesh = new THREE.Mesh(g, this.material());
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
+    // Squares with a pitfall in them are drawn apart: a shader that can cut holes is slower on every pixel it touches.
+    const g2 = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal']) g2.setAttribute(k, g.getAttribute(k)); g2.setIndex(g.index);
+    this.holed = new THREE.InstancedBufferAttribute(new Float32Array(CUTS * 4), 4); this.holed.setUsage(THREE.DynamicDrawUsage); g2.setAttribute('aNode', this.holed); g2.instanceCount = 0;
+    this.cut = new THREE.Mesh(g2, this.material('if (inPit(vWPos.xz)) discard;')); this.cut.visible = false;
+    for (const m of [this.mesh, this.cut]) { m.frustumCulled = false; m.receiveShadow = true; }
     this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.box = new THREE.Box3();
   }
 
@@ -58,8 +61,8 @@ export class Terrain {
     this.lod.uLodCam.value.set(lodPos.x, lodPos.z);
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pm);
-    let count = 0;
-    const arr = this.nodes.array, { box, frustum, bounds } = this;
+    let count = 0, cuts = 0;
+    const arr = this.nodes.array, { box, frustum, bounds } = this, pits = U.uPits.value ? U.uPit.value.filter((q) => q.z > 0 && q.w <= 1.5) : [];
     const visit = (x, z, size, level) => {
       const b = bounds[level];
       // Mirror node index back into the map for bounds lookup.
@@ -73,6 +76,7 @@ export class Terrain {
       if (level > 0 && d < RANGE0 * 2 ** (level - 1)) {
         const h = size / 2;
         visit(x, z, h, level - 1); visit(x + h, z, h, level - 1); visit(x, z + h, h, level - 1); visit(x + h, z + h, h, level - 1);
+      } else if (pits.length && level === 0 && cuts < CUTS && pits.some((q) => q.x + q.z * 1.1 > x && q.x - q.z * 1.1 < x + size && q.y + q.z * 1.1 > z && q.y - q.z * 1.1 < z + size)) { this.holed.array.set([x, z, size, RANGE0], cuts * 4); cuts++;
       } else if (count < MAX_NODES) {
         arr[count * 4] = x; arr[count * 4 + 1] = z; arr[count * 4 + 2] = size; arr[count * 4 + 3] = RANGE0 * 2 ** level; count++;
       }
@@ -81,9 +85,10 @@ export class Terrain {
     this.geo.instanceCount = count;
     this.nodes.clearUpdateRanges(); this.nodes.addUpdateRange(0, count * 4);
     this.nodes.needsUpdate = true;
+    this.cut.visible = cuts > 0; if (cuts) { this.cut.geometry.instanceCount = cuts; this.holed.needsUpdate = true; }
   }
 
-  material() {
+  material(first = '') {
     return patch(new THREE.MeshLambertMaterial(), {
       extra: this.lod,
       vertexPars: 'attribute vec4 aNode; uniform vec2 uLodCam;',
@@ -114,6 +119,7 @@ export class Terrain {
           return c;
         }`,
       diffuse: /* glsl */ `
+        ${first}
         vec2 muv = mapUv(vWPos.xz);
         vec4 nm = texture2D(uNormalTex, muv);
         vec4 bio = texture2D(uBiomeTex, muv);
