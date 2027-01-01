@@ -24,9 +24,12 @@ export class Market {
   update(dt) { this.t += dt; if (this.t < ROUND) return false; this.t = 0; this.round++; this.bought = {}; this.demand(); return true; }
   /** night: set while the lanterns of the night market are lit; every stall then pays the better price for anything. */
   night = false;
+  /** More than 1 for somebody the village thinks well of. */
+  favour = 1;
   get minutes() { return Math.max(1, Math.ceil((ROUND - this.t) / 60)); }
 
-  pays(stall, item) { return Math.round(item.price * (this.night || STALLS[stall].deals(item) ? OWN : 1) * (this.wanted.includes(item.id) ? WANTED : 1)); }
+  /** Never as much as the stall would charge, or finds could be passed round for a profit. */
+  pays(stall, item) { return Math.min(item.price * CHARGE - 1, Math.round(item.price * (this.night || STALLS[stall].deals(item) ? OWN : 1) * (this.wanted.includes(item.id) ? WANTED : 1) * this.favour)); }
   charges(item) { return item.price * CHARGE; }
   stock(stall, item) {
     if (!STALLS[stall].deals(item)) return 0; const [lo, hi] = [[], [6, 10], [2, 4], [0, 1]][item.rare];

@@ -1,6 +1,6 @@
 # Gatherer: what is left to do
 
-Handover of 1 January 2027, for the agent that continues this work. It assumes you know nothing about the earlier session. Read it to the end before you change anything, then carry on with task 2. The desert map (task 3) is paused: do not start it unless the user asks.
+Handover of 1 January 2027, for the agent that continues this work. It assumes you know nothing about the earlier session. Read it to the end before you change anything. Every box of task 2 is ticked: ask the user what comes next, or offer the ideas listed there. The desert map (task 3) is paused: do not start it unless the user asks.
 
 Gatherer is a browser game in `d:\DEVELOP4Fun\Gatherer` (Three.js 0.188, Vite 8, all art and sound made in code). Third person, keyboard and mouse or controller. The player lives among enormous creatures that are too strong to hunt, so the game is about planning, sneaking, luring, trapping, gathering and getting home again.
 
@@ -14,7 +14,7 @@ Gatherer is a browser game in `d:\DEVELOP4Fun\Gatherer` (Three.js 0.188, Vite 8,
 
 ## Where things stand
 
-The user committed everything up to day and night and the pet's injuries as `333adc9`. Live in the project, tested, not committed yet: eggs and scales strapped onto a pet, and the pit trap.
+Live, tested and committed by the user (latest commit when the work was paused: `f209e8d pre changes 2`): everything up to eggs and scales strapped onto a pet, and the pit trap.
 
 Everything else in the README is finished and live. What is left is below.
 
@@ -22,16 +22,23 @@ Everything else in the README is finished and live. What is left is below.
 
 ### 1. Pit trap: done
 
-Live in the project and tested, not committed yet. Code: `src/world/pits.js`, `src/player/digging.js`, `src/craft/trap.js`, `src/craft/net.js`, the states `trapped` and `scramble` in `src/creatures/beast.js`. The README describes it.
+Live in the project, tested and committed. Code: `src/world/pits.js`, `src/player/digging.js`, `src/craft/trap.js`, `src/craft/net.js`, the states `trapped` and `scramble` in `src/creatures/beast.js`. The README describes it.
 
 ### 2. Game mechanics (current)
 
 The user, on 1 January 2027: "pause the desert map, maybe for later, right now i want to focus on the mechanics of the game". They did not name any. The list below comes from comparing the game with the vision they wrote earlier: plan a trip, sneak, lure, trap, gather, get home, with equipment for each kind of land.
 
-- [ ] **More to prepare at the bench.** Smoke ball (thrown, breaks the line of sight so a chase ends), noise maker (starts after a delay and draws a creature away from its nest, also out of its sleep), sleeping bait (puts it to sleep for a while). The tool button goes through all of them.
-- [ ] **Camouflage and scent.** Each outfit blends into its own kind of land instead of one number everywhere. Wind has a direction that can be seen, and carries the smell of the hunter and of baits.
-- [ ] **Requests in the village.** Goals with a deadline and a reward, so that a trip has a purpose.
-- [ ] **More dangerous creatures** with other senses than the drake. Today only the three nests with tiger-striped eggs are guarded, the rest of the world is safe.
+- [x] **More to prepare at the bench: live, not committed yet.** Lotus Bait, Smoke Ball and Coconut Clapper, and the drake's light sleep by day: it stirs about twice a minute, notices a missing egg and smells bait in its sleep. Without that, an egg could be taken empty-handed beside the sleeping drake and no tool was needed. The README describes all of it. Nobody has heard the new sounds, they were only checked in code.
+- [x] **Camouflage and scent: live, not committed yet.** `src/world/wind.js` (direction, strength, drifting seeds, `stretch` and `carry` for smells), `src/player/traces.js` (how well the clothes blend in, scent, washing it off), `smell()` and `range()` in `beast.js`, patches and chevrons on the minimap. `world.wind.fix = { a, s }` holds the wind still for tests. After biting a clapper the drake now stays with the pieces for 17 seconds.
+- [x] **Requests in the village: live, not committed yet.** `src/town/requests.js` (six kinds, stars, names), the board in `town.js` (`square()`), `boardAct`, `thanks` and `errands` in `main.js`, `drawBoard` and `quests` in `hud.js`. Saved as `asked`. A notice is rebuilt from its day and slot, so changing `make()` changes what is asked in open requests.
+- [x] **A second dangerous creature: live, not committed yet.** The Boulder Crab at the three ground nests with ember eggs: blind, feels steps, buried by day. `src/creatures/crab.js` (body, `CrabRig` with six legs that find their own footing, lights coloured by temper), `src/creatures/lurker.js` (`extends Beast`, overrides the senses, `pose`, `floor` and `block`), species data `DRAKE` and `CRAB` (speeds, seconds in a pit, noses). `main.js` has `guards = [drake, crab]` and `beast` is whichever is near the hunter: their nests are at least 780 m apart, so only one is ever awake. A third species needs its own data object, body and, for other senses, a subclass. Sounds: `voice(id)` in `audio.js`, never heard by anybody, only checked in code.
+
+- [x] **Asked for by the user: live, not committed yet.** Footsteps that match the ground (`src/core/steps.js`, `src/world/ground.js`, `tread` in `landmarks.js`), for paws and landings too. In the village and at home (`HAVEN` in `main.js`, `player.haven`) stamina and food are not used up, and coming back heals the hunter. Nobody has heard the new steps, they were measured: about 7 dB louder than the old ones.
+
+#### Ideas for the next one
+
+- **More creatures:** something that watches the five nests on the stone towers (nobody guards them), and a herd that flees.
+- Not told to the user yet: prise a loose scale off the drake's back while it sleeps, is drugged or trapped.
 
 ### 3. Desert map (paused by the user, "maybe for later")
 
@@ -66,8 +73,8 @@ Design worked out before the pause, no code written:
 
 ### 4. Final pass
 
-- [ ] Full test run, frame times, old and damaged saves, production build, README.
-- [ ] Look at the finds on top of the stone towers in pictures.
+- [x] Full test run, frame times, old and damaged saves, production build, README: done after the Boulder Crab. Repeat after every larger step.
+- [x] Finds on top of the stone towers: all five nests look right in pictures.
 - [ ] Never tested so far: a real controller.
 
 ## Set-up
@@ -84,6 +91,7 @@ Scripts, all run from the scratch folder:
 - `python ctx.py "regex" 80 200` lists every match in `work/src` with that many characters around it.
 - `subst.py`: `sub('src/x.js', [(old, new), …])` replaces text that must occur exactly once. Run it from inside `work`.
 - `cd t && bash gw.sh d2 "1:moon,home" "2:camp"` runs the test script `d2.js` in up to four browser profiles at once. Pictures go to `s/d2/`, logs to `t/d2_1.log`. Helpers inside test scripts: `__look(ex,ey,ez,tx,ty,tz,fov)`, `__in(frames,x,y,{sprint,low,rise,hit})`, `pic(name)`, `ev(code)`, `log(…)`. `d1` shows one place at several hours, `d2` shows named views at night, `ns77` is the long unattended run, `u3` measures the gait.
+- `bash gp.sh j3 "1:a" "2:b"` is the same with helpers for pits and throwing (`__do`, `__flat`). `j2` plays the new recipes, `j3` tries the tools on the drake, `j4` takes close-ups, `j5` covers controller, saves, frame times and special cases, `j6` throws at trees, `j8` plays the theft of an egg in four ways, `j9` checks the sleeping drake.
 - `python sheet.py out.jpg 3 620 pictures…` puts pictures on one sheet.
 - `bash save.sh` renews this archive.
 

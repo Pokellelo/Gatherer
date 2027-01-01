@@ -35,8 +35,8 @@ The first load builds the world (roughly 10 to 25 seconds). It is then cached, s
 | Pet orders (then pick one) | N, or 1 to 4 directly | D-pad down | D-pad down |
 | Companion screen | V | D-pad right | D-pad right |
 | Craft | B | D-pad left | D-pad left |
-| Use the tool in hand: throw a bait or dig a pit (hold to aim, let go to do it, jump to cancel) | T or right mouse | LT | L2 |
-| Switch between bait and trap kit | R | LB while holding LT | L1 while holding L2 |
+| Use the tool in hand: throw it or dig a pit (hold to aim, let go to do it, jump to cancel) | T or right mouse | LT | L2 |
+| Next tool | R, or the wheel while aiming | LB, or D-pad left and right, while holding LT | L1, or D-pad left and right, while holding L2 |
 | Map and markers | M | View | Create |
 | Pause and settings | Esc | Menu | Options |
 
@@ -67,13 +67,13 @@ Ban Suan is your own plot between the village and the lake. "Return home" in the
 | Clothes | What they do | Needs |
 | --- | --- | --- |
 | Trail Tunic | Nothing badly | From the start |
-| Moss Cloak | Creatures notice you from little more than half the distance, soft steps | 8 Climbing Vine, 4 Lemongrass, 2 Red Reishi, 320 baht |
-| Pearl Diver | Swim 40% faster, a breath lasts almost twice as long | 6 Sea Grapes, 3 Moon Mussel, 4 Climbing Vine, 420 baht |
-| Wind Runner | Fast, tireless, a good climber, but easy to see and hear | 2 Wild Orchid, 8 Doi Raspberry, 6 Lemongrass, 480 baht |
+| Moss Cloak | Blends into woods and green grass, soft steps, covers part of your scent | 8 Climbing Vine, 4 Lemongrass, 2 Red Reishi, 320 baht |
+| Pearl Diver | Swim 40% faster, a breath lasts almost twice as long, hard to see in water | 6 Sea Grapes, 3 Moon Mussel, 4 Climbing Vine, 420 baht |
+| Wind Runner | Fast, tireless, a good climber, blends into golden grass, sand and rock, but easy to hear | 2 Wild Orchid, 8 Doi Raspberry, 6 Lemongrass, 480 baht |
 
 | Basket | Holds | Needs |
 | --- | --- | --- |
-| Light Basket | 60, and makes you quick and quiet | 6 Climbing Vine, 2 Lemongrass, 120 baht |
+| Light Basket | 60, and makes you quick, quiet and harder to smell | 6 Climbing Vine, 2 Lemongrass, 120 baht |
 | Pack Basket | 100 | From the start |
 | Great Basket | 150, and weighs you down | 14 Climbing Vine, 3 Torch Ginger, 560 baht |
 
@@ -83,6 +83,21 @@ Ban Rim Nong sits on the west shore of Nong Kaeo lake, beside the trail from the
 
 - **Market** (the five striped stalls by the west gate): sell any find, or buy more. Each stall pays a quarter extra for its own trade and keeps it in stock: mushrooms, herbs and flowers, berries and fruit, vines at the weaver, shells and rare curiosities at the potter. Two finds are wanted at any time and pay half as much again. Demand and stock change every ten minutes of play. Buying always costs more than selling earns.
 - **Guest house** (green roof): rest here as you would at home.
+- **Notice board** (in the square, left of where you arrive): what the village needs, see below.
+
+### Requests
+
+Four new notices go up every morning. Two can be taken on at a time, and each has a deadline that starts when you take it. What you have taken on is listed under the bars, with what you carry and the minutes left. Hand things in at the board.
+
+| Request | What to do |
+| --- | --- |
+| Finds | Bring so many of one kind, from the basket or the panniers. Pays well above the market. |
+| A giant egg or scale | Bring it whole, in your arms or on a pet. |
+| A place | Go there, look around and report back. It is marked on your map. |
+| Watch the drake | Stay within 18 m of a sleeping drake for 30 seconds. If it turns on you, you start again. |
+| Trap the drake | Let it fall into a pit once. |
+
+Each one earns one to three stars, and the stars earn you a name: Helping Hand (4, three requests at a time), Trusted Gatherer (10, stalls pay 5% more), Pathfinder (20, requests pay 20% more) and Friend of the Village (36, stalls pay 10% more). Giving a request up or being late costs a star.
 
 ## Moving about
 
@@ -93,22 +108,64 @@ Ban Rim Nong sits on the west shore of Nong Kaeo lake, beside the trail from the
 
 Fruit, orchids and honey hang in the trees. Climb to them, or ride up and pick what is in reach from the saddle.
 
+## Wind, scent and hiding
+
+The wind turns slowly all day. Chevrons at the rim of the minimap show where it comes from and which way it blows, and so do the grass, the trees and the seeds drifting past.
+
+- **Your scent** travels with it: about 20 m in still air, nearly twice as far downwind, and only 5 to 10 m against a good breeze. Near a drake you have met, the yellow patch on the minimap shows how far it reaches right now. Come from the side the wind blows to.
+- **Water washes it off.** After a swim nothing smells you at first, and the scent is back after about two minutes.
+- **Bait works the same way**: the pink patch shows who can smell it. Throw it where the wind carries it to the drake.
+- **Clothes blend into some kinds of land and stand out in others.** In the right place creatures notice you from about half as far. The wardrobe lists both.
+- While you sneak, or while an awake drake is near, "Seen from" beside the minimap says from how far away you can be made out. Green means well hidden, orange that your clothes give you away.
+
 ## The Hill Drake
 
 Nests with tiger-striped eggs have an owner. It sleeps curled round its nest, wanders and feeds nearby, and cannot be fought.
 
+- **By day its sleep is light.** About twice a minute it stirs: a sigh, and a moment later it lifts its head and looks to both sides. Lie flat behind the nest, or stay behind its back, until the head goes down again.
+- **It notices a missing egg**: after about ten seconds in its sleep by day, after about half a minute at night, and at once when it comes home.
+- **It smells bait**, by day even in its sleep from up to 30 m, and gets up to eat it. At night only within 14 m. The wind stretches or shrinks that, see above.
+- **It smells you** when the wind blows from you to it. Awake it comes to look for you, in its light sleep by day it stirs much sooner. At night it does not notice.
 - **It sees** ahead: about 44 m if you stand, 25 m if you sneak, 11 m if you crawl, less in cover. Your clothes, darkness and a lit lantern change that.
 - **It hears** how loud you are. Dashing, jumping, splashing and galloping carry farthest.
 - The eye above it fills as it grows suspicious and turns red when it hunts you.
-- **Bait** and a pet told to **lure** draw it away for a while. A missing egg enrages it.
+- A pet told to **lure** draws it away for a while, and so do the tools from the bench.
 - **It can go for your pet** as well: one that lures it, strays too close, or is the only one in reach while you sit in a tree. Pets dodge most charges, less surely each time. A red `!` means yours has frozen: whistle, and it jumps aside and comes back.
 - It cannot follow up a wall or a tree or into deep water, and gives up far from its nest. It charges in a straight line, so step aside late.
+
+## The Boulder Crab
+
+Nests with ember eggs belong to somebody else. By day you see a mossy boulder beside the nest. At night the boulder gets up and walks. It is blind and has no nose: clothes, darkness, smoke and wind make no difference to it. It feels steps through the ground.
+
+- **How you move is all that counts.** "Felt from" beside the minimap and the ring round you on it show how far your last step carried. While it is up, running is felt from about 45 m, walking from 35 m, sneaking from 4 m, and crawling not at all. Buried by day it feels you from half as far or less.
+- **Stand still and you do not exist**, unless it bumps into you. It hunts the place where it felt your last step, and the farther away it was, the less exactly it knows. So steal a few metres to the side and freeze.
+- **It feels best while it stands still** and poorly while it walks. Move when it moves.
+- **It notices a missing egg within seconds**, day or night, and searches round the nest. It does not know where you are.
+- **Noise draws it**: a clapper from far away, even out of its sleep, and the thud of anything you throw. Bait it only smells from about 10 m, so throw it close. Lotus works on it as well.
+- **Smoke does nothing**, and it digs itself out of a pit in 15 seconds, then 11, then 8.
+- Galloping shakes the ground most, and a pet on the move gives itself away. Tell it to stay, or to lure.
+- In the dark the caps on its shell and the tips of its feelers glow: blue while it is calm, amber while it listens, red while it hunts.
+- Asleep you can crawl over it like over any rock. Do not get up.
+
+### Tools from the bench
+
+These are the effects on the drake; the crab takes some of them differently, see above.
+
+| Tool | What it does |
+| --- | --- |
+| Berry Bait | Draws whatever has a nose, for 75 seconds. |
+| Lotus Bait | Like the berry bait, but the drake that eats it lies down and sleeps like a stone for 75 seconds. Soon after, another one lasts 52, then 36 and 24 seconds. Pets leave it alone. |
+| Smoke Ball | Bursts where it lands. For about 15 seconds nothing sees into, out of or through the cloud, and the drake chokes on it for a few seconds. Throw it between you and run. |
+| Coconut Clapper | Lies still for 10 seconds, then clatters for 18. The drake goes there and bites it to pieces, sniffs at them for a while, and stays off its nest for a good half minute. Awake it hears it from 72 m, asleep from about 45 m by day and 30 m at night. |
+| Pit Trap Kit | Holds it in the ground, see below. |
+
+Smoke balls and clappers are no use once they get wet.
 
 ### Pit trap
 
 With a trap kit in hand, aim at open, fairly level ground and let go. Digging, laying bamboo and covering it with leaves take seven rounds, about ten seconds in all; hitting the bright mark on the ring makes each round faster. You can walk away and carry on later.
 
-- You and your pets can walk across the cover. The drake is too heavy: it falls in and is stuck for about 30 seconds, long enough to empty its nest. It learns, so further pits soon after hold it for 22, 16 and then 11 seconds.
+- You and your pets can walk across the cover. The drake and the crab are too heavy. The drake is stuck for about 30 seconds, long enough to empty its nest. It learns, so further pits soon after hold it for 22, 16 and then 11 seconds.
 - A **bait on the cover** brings it there, and so does standing behind the pit while it hunts you.
 - Once it has clawed its way out it hunts whoever it can see, or searches the place.
 - You can keep three pits at a time. They are marked on both maps and survive a reload. Stand at the edge of a finished one to take the kit up again.
@@ -140,13 +197,13 @@ Whether a kind of pet can do this is the `hauls` line in `src/pets/species.js`.
 
 ## Food and the basket
 
-The food bar drains over about 14 minutes, and 2.5 times faster while dashing. Below half, the stamina bar shrinks with it, down to half length. Eat anything edible from the pouch screen.
+The food bar drains over about 14 minutes, and 2.5 times faster while dashing. In the village and at home neither food nor stamina is used up. Below half, the stamina bar shrinks with it, down to half length. Eat anything edible from the pouch screen.
 
 Everything you carry shows up in the basket on the hunter's back, one model per item.
 
 ## Health
 
-There is no health bar. Damage shows on the hunter: a red flash and flinch, then dirt and scratches, a hunched limp with a hand on the ribs, and finally collapse. Falls over about 4 m hurt. Rest and food heal. Starving wears you down but never kills.
+There is no health bar. Damage shows on the hunter: a red flash and flinch, then dirt and scratches, a hunched limp with a hand on the ribs, and finally collapse. Falls over about 4 m hurt. Coming back to the village or home heals you completely within a moment; out there, rest and food heal. Starving wears you down but never kills.
 
 ## Crafting
 
@@ -155,11 +212,14 @@ Open the bench anywhere, pick a recipe with left and right, and perform it as a 
 | Recipe | Needs | Combination | Rough, good, perfect | You can carry |
 | --- | --- | --- | --- | --- |
 | Berry Bait | 3 berries, 2 Climbing Vine | Up up, down down, left right left right, tie | 1, 2, 3 | 12 |
+| Lotus Bait | 3 berries, 2 Blue Lotus, 1 Climbing Vine | Up up, left down right up, right left right, tie | 1, 1, 2 | 4 |
+| Smoke Ball | 3 mushrooms, 1 herb, 1 Climbing Vine | Up up, right down left up, down down, tie | 1, 2, 3 | 6 |
+| Coconut Clapper | 1 Young Coconut, 2 Climbing Vine | Up down, left right, up up, right right right, tie | 1, 1, 2 | 4 |
 | Pit Trap Kit | 4 Climbing Vine, 3 herbs | Left left up up, down down, right up left, tie | 1, 1, 2 | 3 |
 
 Stopping halfway uses nothing up. Vines grow on dead stumps nearly everywhere, and the rarest berries and herbs are used last.
 
-Thrown bait floats, bounces and keeps its scent for 75 seconds. Nim runs to it and eats it unless full, and so does the drake; whistling calls Nim off.
+Thrown bait floats, bounces and keeps its scent for 75 seconds. Nim runs to it and eats it unless full, and so does the drake; whistling calls Nim off. What each tool does to the drake is listed under [The Hill Drake](#the-hill-drake).
 
 ## Companions
 
@@ -194,18 +254,19 @@ To add a pet, write a model builder like `src/pets/armadillo.js` and add an entr
 - `src/main.js`: puts everything together, menus, prompts, saving, the frame loop.
 - `src/world/layout.js`: the map. Lakes, rivers, trails, limestone towers, camp, village and home plan, region names.
 - `src/world/worldgen.js`: turns the layout into terrain (runs in workers).
-- `src/world/clock.js`: the hours, where sun and moon stand, and the colours of the light. `sky.js` draws the sky, `lamps.js` the lantern light, `fireflies.js` and `flyers.js` what is in the air.
+- `src/world/clock.js`: the hours, where sun and moon stand, and the colours of the light. `sky.js` draws the sky, `lamps.js` the lantern light, `fireflies.js` and `flyers.js` what is in the air. `wind.js` is the wind, its drifting seeds and how far a smell carries.
 - `src/world/items.js`: every gatherable, its rarity, price, picking time, food value and description.
 - `src/world/gatherables.js`: models and habitat tables for those items. `hanging.js` has what grows on trees, `underwater.js` the lake beds, fish and caves.
 - `src/world/nests.js`, `towers.js`, `trunks.js`: giant nests and big finds, the climbable towers, climbing trees.
-- `src/world/pits.js`, `src/player/digging.js`: the pit trap, and the spade, bamboo and leaves in the hunter's hands.
-- `src/creatures/`: the Hill Drake. `drake.js` is its body, `beast.js` what it does and notices.
-- `src/player/hunter.js`, `skin.js`, `head.js`, `clothes.js`, `outfits.js`, `specials.js`: the character and everything it can wear. `wardrobe.js` lists clothes and baskets, what they cost and do.
+- `src/world/pits.js`, `src/player/digging.js`: the pit trap, and the spade, bamboo and leaves in the hunter's hands. `smoke.js` draws the clouds of smoke balls.
+- `src/creatures/`: the guardians of the nests. `drake.js` is the Hill Drake's body, `beast.js` what a guardian does and notices. `crab.js` is the Boulder Crab's body and its walking legs, `lurker.js` its own senses on top of `beast.js`.
+- `src/player/hunter.js`, `skin.js`, `head.js`, `clothes.js`, `outfits.js`, `specials.js`: the character and everything it can wear. `wardrobe.js` lists clothes and baskets, what they cost and do, `traces.js` works out how well they blend in and how strongly the hunter smells.
 - `src/player/animator.js`, `player.js`, `camera.js`: animation, movement, camera. `gear.js` and `basket.js`: pouches, basket and what shows inside it.
-- `src/core/walker.js`: movement physics shared by the hunter, pets and the drake.
-- `src/town/`: village and home. `buildings.js` holds the houses, `town.js` and `home.js` place them, `villagers.js` the people and their hours, `market.js` prices, stock and demand, `garden.js` the beds.
+- `src/core/audio.js`: every sound, made in code. `steps.js` makes the footsteps for twelve kinds of ground, `src/world/ground.js` decides which one the hunter stands on.
+- `src/core/walker.js`: movement physics shared by the hunter, pets and guardians.
+- `src/town/`: village and home. `buildings.js` holds the houses, `town.js` and `home.js` place them, `villagers.js` the people and their hours, `market.js` prices, stock and demand, `requests.js` what hangs on the notice board and the names one earns, `garden.js` the beds.
 - `src/pets/`: species data, the armadillo model, four-legged animation, pet behaviour and injuries, expeditions.
-- `src/craft/`: `recipes.js` lists recipes and their key combinations, `craft.js` runs them, `bench.js` draws the bench, `net.js` the making of the trap kit, `throwing.js` handles thrown bait.
+- `src/craft/`: `recipes.js` lists recipes and their key combinations, `craft.js` runs them, `bench.js` draws the bench, `net.js` and `nut.js` the making of the trap kit and the clapper, `throwing.js` handles whatever is thrown.
 - `src/render/`: shared shader code, mountain shadows, the final picture.
 - `src/core/input.js`: key and button bindings.
 

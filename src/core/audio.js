@@ -1,5 +1,6 @@
 // All sound is synthesised: wind, birds, cicadas, water, footsteps, rustles and chimes.
 import { clamp01, lerp } from './math.js';
+import { Steps } from './steps.js';
 export class Sound {
   constructor() { this.ctx = null; this.vol = 0.7; this.next = 1; }
   start() {
@@ -13,7 +14,7 @@ export class Sound {
     this.verb = c.createConvolver(); this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = 0.35; this.verb.connect(vg).connect(this.master);
     const loop = (type, f, q, g) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const gn = c.createGain(); gn.gain.value = g; s.connect(fl).connect(gn).connect(this.master); s.start(0, Math.random() * 2); return { f: fl, g: gn }; };
     this.wind = loop('lowpass', 420, 0.3, 0); this.water = loop('bandpass', 700, 0.5, 0); this.cic = loop('bandpass', 5200, 16, 0);
-    const lfo = c.createOscillator(), lg = c.createGain(); lfo.type = 'triangle'; lfo.frequency.value = 23; lg.gain.value = 0.02; this.cicL = lg; lfo.connect(lg).connect(this.cic.g.gain); lfo.start();
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.type = 'triangle'; lfo.frequency.value = 23; lg.gain.value = 0.02; this.cicL = lg; lfo.connect(lg).connect(this.cic.g.gain); lfo.start(); this.steps = new Steps(c); this.steps.warm();
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
@@ -27,20 +28,19 @@ export class Sound {
     o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + a + d); this.env(gn, t, a, g, d); o.connect(gn).connect(p).connect(this.master);
     if (wet) { const w = c.createGain(); w.gain.value = wet; p.connect(w).connect(this.verb); } o.start(t); o.stop(t + a + d + 0.05);
   }
-  step(surface, hard) {
-    const g = 0.10 + hard * 0.09, j = 0.85 + Math.random() * 0.3;
-    if (surface === 'water') { this.burst({ f: 900 * j, to: 380, d: 0.2, g: g * 1.5, q: 0.7 }); return; }
-    if (surface === 'wood') { this.tone({ f: 130 * j, to: 75, d: 0.09, g: g * 1.5, wet: 0.2 }); this.burst({ f: 700 * j, d: 0.05, g: g * 0.8 }); }
-    else if (surface === 'sand') this.burst({ f: 1500 * j, to: 700, a: 0.015, d: 0.13, g: g * 0.85, q: 0.5 });
-    else { this.burst({ f: 210 * j, type: 'lowpass', d: 0.07, g: g * 1.9 }); this.burst({ f: (surface === 'dirt' ? 1700 : 3300) * j, a: 0.01, d: 0.09, g: g * 0.5, q: 0.6, delay: 0.012 }); }
-    this.burst({ f: 5200 * j, q: 9, d: 0.035, g: g * 0.16, delay: 0.02 }); // armour
+  /** A foot coming down. kind: see steps.js, hard: 0 walking to 1 running, below 0 sneaking. heavy: louder and deeper, for paws and landings. k: loudness by distance. */
+  step(kind, hard, heavy = 0, k = 1) {
+    if (!this.ctx || k < 0.03) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), soft = hard < 0; this.foot = -(this.foot || 1);
+    s.buffer = this.steps.pick(kind, hard > 0.35 ? 1 : 0); s.playbackRate.value = (0.95 + 0.11 * Math.random()) * (1 + 0.015 * this.foot) * (1 - 0.04 * Math.max(0, hard)) * (1 - 0.2 * heavy); g.gain.value = (soft ? 0.16 + 0.13 * hard : 0.15 + 0.15 * hard) * (1 + 0.6 * heavy) * k; p.pan.value = 0.09 * this.foot;
+    if (soft) { const l = c.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = 3000; l.Q.value = 0.3; s.connect(l).connect(g); } else s.connect(g); g.connect(p).connect(this.master); if (kind === 'stone' || kind === 'wood') { const w = c.createGain(); w.gain.value = 0.3; p.connect(w).connect(this.verb); } s.start(t);
+    if (!soft && !heavy) this.burst({ f: 5200 * (0.85 + Math.random() * 0.3), q: 9, d: 0.035, g: 0.013 + hard * 0.012, delay: 0.02 }); // what hangs from the belt
   }
   rustle() { for (let i = 0; i < 3; i++) this.burst({ f: 2400 + Math.random() * 2400, a: 0.03, d: 0.1, g: 0.07, q: 0.8, delay: i * 0.07 + Math.random() * 0.03 }); }
   pick(rare) { const s = [523.25, 659.25, 783.99, 1046.5, 1318.5]; this.burst({ f: 900, d: 0.04, g: 0.2 }); for (let i = 0; i <= rare + 1; i++) { this.tone({ f: s[i], type: 'triangle', d: 0.4, g: 0.09, delay: 0.04 + i * 0.07, wet: 0.8 }); this.tone({ f: s[i] * 2.01, d: 0.25, g: 0.025, delay: 0.04 + i * 0.07, wet: 0.8 }); } }
   /** A carrying, two-note honk. k: loudness by distance. */
   call(k = 1) { if (k < 0.02) return; for (const [f, to, delay, d] of [[330, 470, 0, 0.2], [500, 360, 0.2, 0.34]]) { this.tone({ f, to, type: 'sawtooth', a: 0.03, d, g: 0.07 * k, delay, wet: 0.9 }); this.tone({ f: f * 1.5, to: to * 1.5, type: 'triangle', a: 0.03, d, g: 0.1 * k, delay, wet: 0.9 }); } this.burst({ f: 900, to: 600, a: 0.02, d: 0.3, g: 0.12 * k, q: 1.5 }); }
   whistle() { this.tone({ f: 1250, to: 1900, a: 0.02, d: 0.16, g: 0.07, wet: 0.9 }); this.tone({ f: 1500, to: 2350, a: 0.02, d: 0.24, g: 0.08, delay: 0.2, wet: 0.9 }); }
-  paw(hard) { this.burst({ f: 95 + Math.random() * 30, type: 'lowpass', d: 0.1, g: 0.3 + 0.35 * hard }); this.burst({ f: 1500 + Math.random() * 500, d: 0.05, g: 0.05 + 0.05 * hard, delay: 0.01 }); }
+  paw(hard, kind, k = 1) { if (kind) this.step(kind, hard, 0.7, k); this.burst({ f: 95 + Math.random() * 30, type: 'lowpass', d: 0.1, g: 0.3 + 0.35 * hard }); this.burst({ f: 1500 + Math.random() * 500, d: 0.05, g: 0.05 + 0.05 * hard, delay: 0.01 }); }
   tack() { this.burst({ f: 700, to: 1300, a: 0.03, d: 0.16, g: 0.16, q: 1.4 }); this.burst({ f: 3600, q: 7, d: 0.09, g: 0.06, delay: 0.16 }); }
   snort() { for (let i = 0; i < 2; i++) this.burst({ f: 520 - i * 120, to: 260, a: 0.02, d: 0.13, g: 0.26, q: 2.2, delay: i * 0.17 }); }
   /** A frightened squeal. k: loudness by distance. */
@@ -48,12 +48,25 @@ export class Sound {
   hurt(hard) { this.burst({ f: 190, type: 'lowpass', d: 0.16, g: 0.5 + 0.3 * hard }); this.burst({ f: 900, to: 300, a: 0.01, d: 0.14, g: 0.2 }); this.tone({ f: 190, to: 110, type: 'sawtooth', a: 0.01, d: 0.16, g: 0.05, wet: 0.2 }); }
   eat() { for (let i = 0; i < 3; i++) this.burst({ f: 1500 - i * 250, a: 0.005, d: 0.07, g: 0.22, q: 1.2, delay: i * 0.13 }); this.tone({ f: 440, to: 587, type: 'triangle', d: 0.25, g: 0.06, delay: 0.4, wet: 0.4 }); }
   // --- crafting: every right key climbs the scale
-  note(i) { const f = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5][i] || 1046.5; this.tone({ f, type: 'triangle', d: 0.32, g: 0.11, wet: 0.7 }); this.tone({ f: f * 2, d: 0.16, g: 0.035, wet: 0.7 }); this.tone({ f: f * 3.01, d: 0.07, g: 0.02, wet: 0.3 }); }
+  note(i) { const f = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5][i] || 1318.5; this.tone({ f, type: 'triangle', d: 0.32, g: 0.11, wet: 0.7 }); this.tone({ f: f * 2, d: 0.16, g: 0.035, wet: 0.7 }); this.tone({ f: f * 3.01, d: 0.07, g: 0.02, wet: 0.3 }); }
   plop(n) { this.tone({ f: 300 + n * 60, to: 130, d: 0.1, g: 0.2, wet: 0.2 }); this.burst({ f: 1100, d: 0.04, g: 0.12 }); }
   mash(i) { this.tone({ f: 120, to: 48, d: 0.2, g: 0.5, wet: 0.25 }); this.burst({ f: 260, type: 'lowpass', d: 0.1, g: 0.8 }); this.burst({ f: 2600, q: 5, d: 0.045, g: 0.16 }); this.burst({ f: 900, to: 320, a: 0.02, d: 0.2, g: 0.3 + i * 0.1, q: 2, delay: 0.03 }); }
   twist(i) { this.burst({ f: 900 + i * 220, to: 2600 + i * 300, a: 0.03, d: 0.12, g: 0.24, q: 2.5 }); this.burst({ f: 3200, q: 9, d: 0.05, g: 0.12, delay: 0.14 }); }
   tick(i) { this.tone({ f: 659.25, type: 'triangle', d: 0.07, g: 0.08 + i * 0.02, wet: 0.3 }); this.burst({ f: 2400, q: 8, d: 0.03, g: 0.1 }); }
   cinch(i) { this.burst({ f: 420 + i * 140, to: 1500 + i * 500, a: 0.05, d: 0.2, g: 0.34, q: 3 }); this.tone({ f: 150 + i * 40, to: 95, d: 0.16, g: 0.26, delay: 0.1, wet: 0.2 }); this.burst({ f: 2700, q: 6, d: 0.05, g: 0.16, delay: 0.13 }); }
+  grind(i) { this.burst({ f: 620 + i * 90, to: 380, a: 0.06, d: 0.2, g: 0.36, q: 1.1 }); this.burst({ f: 2500, to: 1900, q: 2.5, a: 0.05, d: 0.14, g: 0.11, delay: 0.02 }); this.tone({ f: 98 + i * 8, to: 76, a: 0.03, d: 0.16, g: 0.17, wet: 0.2 }); }
+  pack(i) { this.tone({ f: 135 + i * 20, to: 58, d: 0.17, g: 0.42, wet: 0.2 }); this.burst({ f: 320, type: 'lowpass', d: 0.1, g: 0.7 }); this.burst({ f: 1900, to: 700, a: 0.02, d: 0.22, g: 0.2, q: 0.7, delay: 0.02 }); }
+  /** The blade going through a coconut. */
+  chop() { this.burst({ f: 3300, q: 4, d: 0.035, g: 0.4 }); this.tone({ f: 420, to: 180, type: 'triangle', d: 0.09, g: 0.3, wet: 0.3 }); this.tone({ f: 130, to: 52, d: 0.2, g: 0.5, wet: 0.25 }); this.burst({ f: 1300, to: 500, a: 0.01, d: 0.26, g: 0.24, q: 0.6, delay: 0.05 }); }
+  scoop(i) { for (let k = 0; k < 3; k++) this.burst({ f: 900 + i * 160 + k * 180, to: 1900 + k * 200, a: 0.035, d: 0.07, g: 0.24, q: 2.2, delay: k * 0.075 }); }
+  thread(i) { this.burst({ f: 1100 + i * 300, to: 3000 + i * 500, a: 0.05, d: 0.16, g: 0.2, q: 2.4 }); this.tone({ f: 520 + i * 90, to: 470, type: 'triangle', d: 0.07, g: 0.1, delay: 0.17, wet: 0.4 }); }
+  ratchet(i) { for (let k = 0; k < 5; k++) { this.burst({ f: 2100 + i * 350 + k * 90, q: 6, d: 0.025, g: 0.3, delay: k * 0.036 }); this.tone({ f: 300 + i * 70 + k * 16, to: 260, type: 'triangle', d: 0.03, g: 0.08, delay: k * 0.036, wet: 0.2 }); } }
+  // --- things thrown. k: loudness by distance
+  /** A smoke ball bursting, and the dust rushing out of it. */
+  poof(k) { if (k < 0.03) return; this.burst({ f: 190, type: 'lowpass', d: 0.2, g: 1.1 * k }); this.burst({ f: 1100, to: 240, a: 0.02, d: 0.75, g: 0.6 * k, q: 0.5 }); this.burst({ f: 3800, to: 1300, a: 0.12, d: 1.5, g: 0.11 * k, q: 0.6, delay: 0.05 }); }
+  /** Two halves of a coconut shell meeting. */
+  clack(k) { if (k < 0.02) return; const j = 0.96 + Math.random() * 0.08; this.tone({ f: 690 * j, to: 610 * j, type: 'triangle', d: 0.06, g: 0.34 * k, wet: 0.8 }); this.tone({ f: 1240 * j, to: 1130 * j, d: 0.035, g: 0.16 * k, wet: 0.6 }); this.burst({ f: 1500 * j, q: 3.5, d: 0.03, g: 0.5 * k }); }
+  crunch(k) { if (k < 0.03) return; for (let i = 0; i < 6; i++) this.burst({ f: 900 + Math.random() * 1700, q: 3, d: 0.05, g: 0.5 * k, delay: i * 0.03 + Math.random() * 0.03 }); this.burst({ f: 260, type: 'lowpass', d: 0.14, g: 0.9 * k }); }
   tie(q) { this.burst({ f: 1800, to: 500, d: 0.08, g: 0.4, q: 1.2 }); this.tone({ f: 170, to: 80, d: 0.14, g: 0.3, wet: 0.2 }); const s = [[], [783.99, 1046.5], [1046.5, 1318.5, 1568, 2093]][q]; s.forEach((f, i) => { this.tone({ f, type: 'triangle', d: 0.5, g: 0.09, delay: i * 0.025, wet: 1 }); }); if (!q) this.tone({ f: 330, to: 262, type: 'triangle', d: 0.25, g: 0.08 }); }
   wrong() { this.tone({ f: 155, to: 110, type: 'square', d: 0.13, g: 0.045, wet: 0.1 }); this.burst({ f: 300, d: 0.06, g: 0.25 }); }
   pop(i) { this.tone({ f: 420 + i * 110, to: 760 + i * 160, d: 0.09, g: 0.14, wet: 0.4 }); this.burst({ f: 240, type: 'lowpass', d: 0.07, g: 0.35 }); }
@@ -65,13 +78,34 @@ export class Sound {
   grow() { [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone({ f, type: 'triangle', a: 0.01, d: 0.6, g: 0.07, delay: i * 0.1, wet: 1 })); }
   jump() { this.burst({ f: 520, to: 1500, a: 0.03, d: 0.15, g: 0.15, q: 0.7 }); this.burst({ f: 180, type: 'lowpass', d: 0.08, g: 0.35 }); }
   /** Cloth and leather brushing over the ground. */
-  crawl() { this.burst({ f: 900, to: 1900, a: 0.09, d: 0.2, g: 0.07, q: 0.5 }); this.burst({ f: 170, type: 'lowpass', a: 0.02, d: 0.1, g: 0.14 }); }
+  crawl(kind) { if (kind) this.step(kind, -0.85); this.burst({ f: 900, to: 1900, a: 0.09, d: 0.2, g: 0.07, q: 0.5 }); this.burst({ f: 170, type: 'lowpass', a: 0.02, d: 0.1, g: 0.14 }); }
   heave() { this.burst({ f: 420, to: 900, a: 0.05, d: 0.18, g: 0.2, q: 0.8 }); this.tone({ f: 210, to: 320, type: 'triangle', a: 0.03, d: 0.18, g: 0.06, wet: 0.3 }); }
   // --- the great beast. k: loudness by distance
   stomp(k) { if (k < 0.03) return; this.burst({ f: 62 + Math.random() * 14, type: 'lowpass', d: 0.26, g: 1.5 * k }); this.tone({ f: 52, to: 30, d: 0.24, g: 0.5 * k, wet: 0.3 }); this.burst({ f: 900, d: 0.07, g: 0.07 * k, delay: 0.03 }); }
   growl(k) { if (k < 0.03) return; for (const [f, g] of [[58, 0.2], [87, 0.12], [61, 0.16]]) this.tone({ f: f * 1.25, to: f * 0.8, type: 'sawtooth', a: 0.18, d: 0.9, g: g * k, wet: 0.7 }); this.burst({ f: 240, to: 130, a: 0.2, d: 0.9, g: 0.5 * k, q: 1.2 }); }
   roar(k) { if (k < 0.03) return; for (const [f, to, d, g] of [[150, 62, 1.5, 0.2], [226, 88, 1.3, 0.13], [101, 48, 1.7, 0.22], [455, 190, 1.0, 0.04]]) this.tone({ f, to, type: 'sawtooth', a: 0.12, d, g: g * k, wet: 1 }); this.burst({ f: 620, to: 210, a: 0.12, d: 1.5, g: 0.75 * k, q: 0.8 }); this.burst({ f: 1900, to: 700, a: 0.1, d: 0.9, g: 0.16 * k, q: 0.9 }); }
+  cough(k) { if (k < 0.03) return; for (const [d, f] of [[0, 1], [0.24, 0.86]]) { this.burst({ f: 520 * f, to: 190, a: 0.012, d: 0.2, g: 0.95 * k, q: 1, delay: d }); this.tone({ f: 150 * f, to: 74, type: 'sawtooth', a: 0.012, d: 0.19, g: 0.2 * k, delay: d, wet: 0.6 }); } }
+  yawn(k) { if (k < 0.03) return; for (const [f, to, delay, d, g] of [[82, 150, 0, 0.7, 0.15], [150, 58, 0.66, 1.3, 0.16]]) { this.tone({ f, to, type: 'sawtooth', a: 0.16, d, g: g * k, delay, wet: 0.8 }); this.tone({ f: f * 1.5, to: to * 1.5, type: 'triangle', a: 0.16, d, g: g * 0.7 * k, delay, wet: 0.8 }); } this.burst({ f: 420, to: 190, a: 0.5, d: 1.4, g: 0.36 * k, q: 1 }); }
+  /** A long breath through the nose before it lifts its head, and the short ones when it smells something. */
+  sigh(k) { if (k < 0.03) return; this.burst({ f: 360, to: 150, a: 0.35, d: 1.3, g: 0.42 * k, q: 1.1 }); this.tone({ f: 74, to: 58, type: 'sawtooth', a: 0.3, d: 0.9, g: 0.09 * k, wet: 0.6 }); }
+  sniff(k) { if (k < 0.03) return; for (let i = 0; i < 3; i++) this.burst({ f: 700 + i * 90, to: 1100, a: 0.06, d: 0.13, g: 0.3 * k, q: 1.5, delay: i * 0.26 }); }
   snore(k, out) { if (k < 0.03) return; this.burst({ f: out ? 210 : 320, to: out ? 120 : 420, a: out ? 0.25 : 0.5, d: out ? 1.3 : 0.8, g: 0.34 * k, q: 1.6 }); if (!out) this.tone({ f: 66, to: 74, type: 'sawtooth', a: 0.4, d: 0.7, g: 0.07 * k, wet: 0.4 }); }
+  /** What a guardian sounds like: the drake has a throat, the crab only claws, joints and the bubbles at its mouth. */
+  voice(id) { return id === 'crab' ? (this.shell ||= this.crab()) : this; }
+  crab() {
+    const clack = (k, f, delay = 0) => { this.burst({ f: f * 2.4, q: 3.5, d: 0.035, g: 0.55 * k, delay }); this.tone({ f, to: f * 0.72, type: 'triangle', d: 0.1, g: 0.2 * k, delay, wet: 0.7 }); this.burst({ f: f * 0.55, type: 'lowpass', d: 0.08, g: 0.7 * k, delay }); }, hiss = (k, d, f = 2600) => this.burst({ f, to: f * 0.55, a: d * 0.3, d, g: 0.3 * k, q: 0.8 }), on = (f) => (k, ...a) => { if (k >= 0.03) f(k, ...a); };
+    return {
+      stomp: on((k) => { this.burst({ f: 120 + Math.random() * 50, type: 'lowpass', d: 0.13, g: 0.95 * k }); this.burst({ f: 1500 + Math.random() * 900, q: 2.5, d: 0.035, g: 0.13 * k, delay: 0.012 }); this.burst({ f: 1900 + Math.random() * 900, q: 2.5, d: 0.03, g: 0.09 * k, delay: 0.07 + Math.random() * 0.05 }); }),
+      growl: on((k) => { hiss(k * 1.1, 0.8); clack(k * 0.8, 430); clack(k * 0.7, 380, 0.15); }),
+      roar: on((k) => { for (let i = 0; i < 9; i++) clack(k * (0.8 + 0.05 * i), 470 - i * 14 + (i % 2) * 60, i * 0.085 - i * i * 0.002); hiss(k * 2, 1.5, 3100); this.burst({ f: 170, to: 70, a: 0.1, d: 1.3, g: 1.1 * k, q: 0.9 }); for (let i = 0; i < 22; i++) this.burst({ f: 1250, q: 7, d: 0.022, g: 0.3 * k, delay: 0.5 + i * 0.033 }); }),
+      sigh: on((k) => { hiss(k * 0.8, 1.1, 1500); for (let i = 0; i < 4; i++) this.burst({ f: 900 + Math.random() * 700, q: 4, d: 0.04, g: 0.18 * k, delay: 0.2 + i * 0.16 + Math.random() * 0.08 }); }),
+      snore: on((k, out) => { if (out) for (let i = 0, d = 0; i < 4; i++, d += 0.07 + Math.random() * 0.13) { const f = 210 + Math.random() * 150; this.tone({ f, to: f * 1.8, d: 0.06, g: 0.1 * k, delay: d, wet: 0.3 }); } }),
+      yawn: on((k) => hiss(k * 1.3, 1.9, 1300)),
+      scrape: on((k) => { for (let i = 0; i < 4; i++) { this.burst({ f: 800 + Math.random() * 500, to: 340, a: 0.05, d: 0.22, g: 0.34 * k, q: 0.9, delay: i * 0.3 }); clack(k * 0.4, 360 + Math.random() * 90, 0.12 + i * 0.3); } hiss(k, 1.1); }),
+      crunch: on((k) => { clack(k, 410); clack(k * 1.1, 350, 0.07); this.crunch(k); }),
+      dig: on((k) => { this.burst({ f: 420, to: 130, a: 0.12, d: 1.1, g: 1.2 * k, q: 0.5 }); this.burst({ f: 90, type: 'lowpass', a: 0.06, d: 0.8, g: 1.3 * k }); for (let i = 0; i < 12; i++) this.burst({ f: 500 + Math.random() * 1700, q: 2.5, d: 0.05, g: 0.24 * k, delay: 0.1 + Math.random() * 0.9 }); }),
+    };
+  }
   /** Everything sounds far away under water. */
   under(on) { if (!this.ctx || this.sub === on) return; this.sub = on; this.lp.frequency.setTargetAtTime(on ? 620 : 20000, this.ctx.currentTime, on ? 0.06 : 0.03); }
   plunge() { this.burst({ f: 700, to: 180, d: 0.5, g: 0.55, q: 0.5 }); this.burst({ f: 260, to: 90, type: 'lowpass', a: 0.05, d: 0.8, g: 0.6 }); for (let i = 0; i < 5; i++) this.tone({ f: 260 + Math.random() * 300, to: 620 + Math.random() * 300, d: 0.07, g: 0.05, delay: 0.15 + i * 0.07, wet: 0.2 }); }
@@ -92,7 +126,7 @@ export class Sound {
   scrape(k) { if (k < 0.03) return; for (let i = 0; i < 4; i++) this.burst({ f: 700 + Math.random() * 500, to: 320, a: 0.05, d: 0.24, g: 0.3 * k, q: 0.9, delay: i * 0.32 }); for (const [f, g] of [[74, 0.18], [111, 0.1]]) this.tone({ f, to: f * 1.35, type: 'sawtooth', a: 0.25, d: 1.1, g: g * k, wet: 0.7 }); this.burst({ f: 300, to: 420, a: 0.25, d: 1, g: 0.36 * k, q: 1.3 }); }
   thud() { this.burst({ f: 120, type: 'lowpass', d: 0.16, g: 0.6 }); this.burst({ f: 1500, d: 0.07, g: 0.08, delay: 0.02 }); }
   crack() { for (let i = 0; i < 5; i++) this.burst({ f: 2600 + Math.random() * 2600, q: 4, d: 0.04, g: 0.3, delay: i * 0.03 * Math.random() }); this.burst({ f: 700, to: 220, a: 0.01, d: 0.3, g: 0.35, q: 1, delay: 0.06 }); }
-  land() { this.burst({ f: 130, type: 'lowpass', d: 0.2, g: 0.7 }); this.burst({ f: 3800, q: 5, d: 0.1, g: 0.08 }); }
+  land(kind) { if (kind) this.step(kind, 1, 1); this.burst({ f: 130, type: 'lowpass', d: 0.2, g: 0.7 }); this.burst({ f: 3800, q: 5, d: 0.1, g: 0.08 }); }
   splash() { this.burst({ f: 1500, to: 350, a: 0.02, d: 0.6, g: 0.45, q: 0.5 }); }
   region() { [[392, 0], [587.33, 0.16], [783.99, 0.34]].forEach(([f, d]) => { this.tone({ f, type: 'triangle', a: 0.01, d: 1.4, g: 0.05, delay: d, wet: 1 }); }); }
   ui(ok) { this.tone({ f: ok ? 660 : 480, type: 'triangle', d: 0.08, g: 0.05, wet: 0.1 }); }

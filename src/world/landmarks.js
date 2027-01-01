@@ -58,7 +58,8 @@ export class Landmarks {
     const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = m.receiveShadow = true;
     this.group.add(m); return m;
   }
-  walkHeight(x, z) { const d = this.walk.query(x, z); this.stone = false; if (d < this.walk.w) return this.walk.v; const n = this.nests?.floor(x, z); if (n != null) return n; const b = this.beast && !this.beast.own ? this.beast.floor(x, z) : null; if (b !== null) return b; for (const o of [this.town, this.home]) { const f = o.floor(x, z); if (f !== null) { this.stone = !!o.stone; return f; } } return null; }
+  /** Height of a path of planks, a nest, a creature's back or a floor at (x, z), or null. tread: what that is made of, see core/steps.js. */
+  walkHeight(x, z) { const d = this.walk.query(x, z); this.tread = 'wood'; if (d < this.walk.w) return this.walk.v; const n = this.nests?.floor(x, z); if (n != null) { this.tread = 'twigs'; return n; } const b = this.beast && !this.beast.own ? this.beast.floor(x, z) : null; if (b !== null) { this.tread = 'back'; return b; } for (const o of [this.town, this.home]) { const f = o.floor(x, z); if (f !== null) { this.tread = o.stone ? 'stone' : 'wood'; return f; } } return null; }
   /** Buildings the camera must not pass through. */
   blocks(x, y, z) { return this.town.blocks(x, y, z) || this.home.blocks(x, y, z); }
 

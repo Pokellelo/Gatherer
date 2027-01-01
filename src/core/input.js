@@ -71,7 +71,7 @@ export class Input {
       if (rx || ry) { const c = (v) => Math.sign(v) * Math.abs(v) ** 1.6; this.look.x += c(rx) * 3.0 * dt * this.sens; this.look.y += c(ry) * 1.9 * dt * this.sens; this.padLook = true; }
       if (!this.menu && btn[6]) this.aim = true; if (btn[2]) low = 1;
       this.sprint ||= btn[5] || btn[7];
-      btn.forEach((b, i) => { if (b && !this.padPrev[i]) { this.any = true; for (const a of PAD[i] || []) this.pressed.add(a === 'recenter' && this.aim ? 'swap' : a); if (!this.menu && PAD_PLAY[i]) this.pressed.add(PAD_PLAY[i]); } });
+      btn.forEach((b, i) => { if (b && !this.padPrev[i]) { this.any = true; for (const a of PAD[i] || []) this.pressed.add(a === 'recenter' && this.aim ? 'swap' : a); if (!this.menu && PAD_PLAY[i]) this.pressed.add(this.aim && i > 13 ? (i === 14 ? 'swapback' : 'swap') : PAD_PLAY[i]); } });
       this.padPrev = btn;
       // Left stick drives menus too, with auto-repeat.
       if (this.menu) {

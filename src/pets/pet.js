@@ -95,10 +95,10 @@ export class Pet extends Walker {
   get room() { return this.capacity - this.carried; }
 
   live(dt) {
-    const work = this.rider ? (this.sprinting ? 3.2 : 1.5) : this.order === 'lure' ? 5 : 1; this.food = Math.max(0, this.food - dt * this.sp.hunger * work); this.safe += dt; this.hit = Math.max(0, this.hit - dt * 2.4);
+    const work = this.rider ? (this.sprinting ? 3.2 : 1.5) : this.order === 'lure' ? 5 : 1; this.food = Math.max(0, this.food - (this.haven ? 0 : dt * this.sp.hunger * work)); this.safe += dt; this.hit = Math.max(0, this.hit - dt * 2.4);
     const cap = this.cap, gain = (n) => (this.health = Math.max(this.health, Math.min(cap, this.health + n))); this.strain = Math.max(0, this.strain - dt * 0.06);
     if (this.home) { this.food = Math.min(100, this.food + dt * HAY); gain(dt * 3); }
-    if (this.food <= 0) this.health = Math.max(Math.min(this.health, this.maxHealth * 0.25), this.health - dt * 0.6);
+    if (this.food <= 0 && !this.haven) this.health = Math.max(Math.min(this.health, this.maxHealth * 0.25), this.health - dt * 0.6);
     else if (this.safe > 7) gain(dt * (this.food > 40 ? 2.6 : 1.3) * (this.down ? 0.4 : 1));
     if (this.wound > 0 && this.food > 0) { this.wound -= dt * (HEAL[this.dressed ? 1 : 0] + (this.home ? HEAL[2] : 0)); if (this.wound <= 0) { this.wound = 0; this.dressed = false; this.events.push('healed'); } } this.wraps.forEach((w, i) => { w.visible = this.dressed && (i === this.leg || (i === 4 && this.wound > 30)); });
     if (this.growth < 1 && !this.down && (this.age = (this.age || 0) + dt) > 2) { this.grow(this.age * this.sp.grow * smooth(0, 50, this.food)); this.age = 0; }

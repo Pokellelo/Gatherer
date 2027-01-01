@@ -15,7 +15,7 @@ export class FollowCamera {
     this.yaw -= input.look.x; this.pitch = clamp(this.pitch + input.look.y, -0.62, 1.15);
     if (input.hit('recenter')) this.recenter = { yaw: player.yaw + Math.PI, t: 0 };
     if (input.hit('zoom')) this.zoom = (this.zoom + 1) % 3;
-    if (input.wheel) this.zoom = clamp(this.zoom + Math.sign(input.wheel), 0, 2);
+    if (input.wheel && !player.aiming) this.zoom = clamp(this.zoom + Math.sign(input.wheel), 0, 2);
     if (this.recenter) {
       const r = this.recenter; r.t += dt; const k = damp(13, dt);
       this.yaw += wrapAngle(r.yaw - this.yaw) * k; this.pitch += (0.16 - this.pitch) * k;

@@ -4,9 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tint, mix } from '../world/gatherables.js';
 import { ITEM } from '../world/items.js';
 import { piece } from '../player/basket.js';
-import { pouch, band, bow, baitGeometry } from './bait.js';
+import { pouch, dozePouch, band, bow } from './bait.js';
+import { dust, shell, strap } from './smokeball.js';
+import { madeGeometry } from './made.js';
 import { Net } from './net.js';
-import { kitGeometry } from './trap.js';
+import { Nut } from './nut.js';
 import { clamp, damp, lerp, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lathe = (pts, seg) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
@@ -15,7 +17,8 @@ const out = (k) => 1 - (1 - k) ** 3, back = (k) => 1 + 2.7 * (k - 1) ** 3 + 1.7 
 const SIZE = 9, REST = 0.52; // the bait is built life-size and shown this much larger
 // camera position and target for each part of the work
 const VIEW = { pick: [[1.5, 3.9, 6.9], [1.15, 0.42, 0]], toss: [[-0.5, 3.6, 5.5], [-0.35, 0.75, 0]], mash: [[0, 3.4, 4.7], [0, 0.8, 0]], wrap: [[0, 2.3, 4.1], [0, 0.62, 0]], tie: [[0, 1.9, 3.5], [0, 0.72, 0]], done: [[0, 2.5, 5.4], [0, 1.12, 0]],
-  lay: [[0, 4.3, 4.1], [0, 0.1, 0.1]], net: [[0, 3.8, 3.5], [0, 0.1, 0.1]], roll: [[0, 3.0, 4.0], [0, 0.3, 0.1]], rolled: [[0, 2.1, 4.1], [0, 0.72, 0.1]], rolls: [[0, 2.6, 5.5], [0, 0.95, 0.1]] };
+  lay: [[0, 4.3, 4.1], [0, 0.1, 0.1]], net: [[0, 3.8, 3.5], [0, 0.1, 0.1]], roll: [[0, 3.0, 4.0], [0, 0.3, 0.1]], rolled: [[0, 2.1, 4.1], [0, 0.72, 0.1]], rolls: [[0, 2.6, 5.5], [0, 0.95, 0.1]],
+  split: [[0.5, 2.9, 5.0], [0, 0.85, 0]], scoop: [[0, 3.5, 4.1], [0, 0.35, 0.1]], string: [[0, 2.5, 4.6], [0, 0.72, 0]], wind: [[0, 2.0, 4.0], [0, 0.75, 0]] };
 
 /** Insert points so a stone profile carries fine speckle. */
 const fine = (pts) => pts.flatMap(([x, y], i) => { const q = pts[i + 1]; if (!q) return [[x, y]]; const n = Math.max(1, Math.round(Math.hypot(q[0] - x, q[1] - y) / 0.035)); return Array.from({ length: n }, (_, k) => [lerp(x, q[0], k / n), lerp(y, q[1], k / n)]); });
@@ -42,10 +45,10 @@ export class Bench {
     this.pestle = add(tint(lathe(fine([[0, 0], [0.16, 0.02], [0.235, 0.12], [0.235, 0.3], [0.17, 0.55], [0.14, 1.1], [0.165, 1.55], [0.16, 1.72], [0.09, 1.8], [0, 1.81]]), 48), stone('#4b4844', '#8f897d')), this.rock);
     this.coil = new THREE.Group(); s.add(this.coil); this.coils = [0, 1].map((i) => { const o = add(berryGeo('thao'), this.mat, this.coil); o.scale.setScalar(8.5); o.position.set(i * 0.16, 0.2 + i * 0.3, i * -0.1); o.rotation.y = i * 2.2; return o; }); this.coil.position.set(2.2, 0, 0.55);
     // the bait being wrapped
-    this.bundle = new THREE.Group(); s.add(this.bundle); this.body = add(pouch('mao'), this.mat, this.bundle); this.bands = [0, 1, 2, 3].map((i) => { const o = add(band(i), this.mat, this.bundle); o.userData.n = o.geometry.attributes.position.count; return o; }); this.bow = add(bow(), this.mat, this.bundle);
-    this.berries = [0, 1, 2].map(() => add(berryGeo('mao'), this.wet)); this.prizes = [0, 1, 2].map(() => add(baitGeometry('mao'), this.mat));
+    this.bundle = new THREE.Group(); s.add(this.bundle); this.body = add(pouch('mao'), this.mat, this.bundle); this.bands = [0, 1, 2, 3].map((i) => add(band(i), this.mat, this.bundle)); this.turns = this.bands.map((o) => o.geometry); this.straps = [strap(0), strap(1)]; this.bow = add(bow(), this.mat, this.bundle);
+    this.berries = [0, 1, 2].map(() => add(berryGeo('mao'), this.wet)); this.prizes = [0, 1, 2].map(() => add(madeGeometry('bait', 'mao'), this.mat));
     this.bits = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.3 }), 160); this.bits.frustumCulled = false; s.add(this.bits); this.drops = []; this.next = 0; this.icons = {};
-    this.herbs = [0, 1, 2].map(() => add(berryGeo('kaphrao'), this.mat)); this.net = new Net(this);
+    this.herbs = [0, 1, 2].map(() => add(berryGeo('kaphrao'), this.mat)); this.lotus = [0, 1].map(() => add(berryGeo('bua'), this.mat)); this.net = new Net(this); this.nut = new Nut(this);
     this.reset(['mao', 'mao', 'mao']);
   }
 
@@ -54,26 +57,46 @@ export class Bench {
   kick(o, v) { this.sq[o][1] += v; }
   spray(p, n, colors, { up = 3, out: o = 2, size = 0.05, life = 0.9 } = {}) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = o * (0.35 + 0.65 * Math.random()); this.drops[this.next++ % 160] = { p: p.clone(), v: V(Math.cos(a) * q, up * (0.5 + 0.7 * Math.random()), Math.sin(a) * q), t: life * (0.6 + 0.6 * Math.random()), s: size * (0.5 + Math.random()), c: new THREE.Color(colors[i % colors.length]) }; } }
 
-  /** Lay out fresh ingredients. ids: the three berries or herbs about to be used. kind: the recipe's id. */
-  reset(ids, kind = 'bait') {
-    const net = (this.kind = kind) === 'trap', herbs = ids; if (net) ids = ['mao', 'mao', 'mao']; this.ids = ids; this.tw = []; this.sq = { mortar: [0, 0], bundle: [0, 0] }; this.shake = 0; this.freeze = 0; this.time = 0; this.turn = 0; this.turnT = 0; this.level = 0; this.wrapped = false; this.tied = false; this.view = 'pick'; this.drops.length = 0;
-    const col = ids.reduce((c, id) => c.add(new THREE.Color(ITEM[id].color)), new THREE.Color(0, 0, 0)).multiplyScalar(1 / ids.length); this.juice = [col.getStyle(), col.clone().lerp(new THREE.Color('#fff'), 0.25).getStyle(), col.clone().multiplyScalar(0.6).getStyle()]; this.pulp.material.color.copy(col);
-    this.berries.forEach((b, i) => { b.geometry = berryGeo(ids[i]); b.visible = !net; b.scale.setScalar(4.6); b.position.set(-2.55 + i * 0.44, 0.36, 0.48 - (i % 2) * 0.36 + i * 0.03); b.rotation.set(0.2 * i, i * 1.7, 0.1); });
+  /** Lay out fresh ingredients. ids: the three finds the recipe remembers. kind: the recipe's id. herb: the one that goes in besides. */
+  reset(ids, kind = 'bait', herb = 'kaphrao') {
+    const net = (this.kind = kind) === 'trap', nut = kind === 'clap', dusty = kind === 'smoke', herbs = net ? ids : [herb, herb, herb]; if (net || nut) ids = ['mao', 'mao', 'mao']; this.scene2 = net ? this.net : nut ? this.nut : null; this.ids = ids; this.tw = []; this.sq = { mortar: [0, 0], bundle: [0, 0] }; this.shake = 0; this.freeze = 0; this.time = 0; this.turn = 0; this.turnT = 0; this.level = 0; this.wrapped = false; this.tied = false; this.view = 'pick'; this.drops.length = 0;
+    const col = ids.reduce((c, id) => c.add(dusty ? dust(id) : new THREE.Color(ITEM[id].color)), new THREE.Color(0, 0, 0)).multiplyScalar(1 / ids.length); if (kind === 'doze') col.lerp(new THREE.Color('#5b62c8'), 0.5); this.pulp.material.roughness = dusty ? 0.95 : 0.28; this.juice = [col.getStyle(), col.clone().lerp(new THREE.Color('#fff'), 0.25).getStyle(), col.clone().multiplyScalar(0.6).getStyle()]; this.pulp.material.color.copy(col);
+    this.berries.forEach((b, i) => { b.geometry = berryGeo(ids[i]); b.visible = !this.scene2; b.scale.setScalar(ids[i] === 'lin' ? 3.6 : 4.6); b.position.set(-2.55 + i * 0.44, 0.36, 0.48 - (i % 2) * 0.36 + i * 0.03); b.rotation.set(0.2 * i, i * 1.7, 0.1); });
     this.mortar.position.set(0, 0, 0); this.mortar.scale.setScalar(1); this.pulp.visible = false; this.pestleRest(); this.coils.forEach((c) => { c.visible = true; c.scale.setScalar(8.5); });
-    this.herbs.forEach((h, i) => { h.visible = net; if (!net) return; h.geometry = berryGeo(herbs[i]); const q = h.geometry; q.computeBoundingBox(); h.userData.s = 0.95 / q.boundingBox.getSize(V()).length() * 1.15; h.scale.setScalar(h.userData.s); h.position.set(-2.6 + i * 0.47, 0.3 + 0.05 * (i % 2), 0.62 - i * 0.2); h.rotation.set(-1.15, 0.5 + i * 0.5, 0.3 * (i - 1)); });
-    if (net) { this.mortar.position.set(-2.0, 0, -1.45); this.pestle.position.set(-1.88, 0.46, -1.45); this.pestle.rotation.set(0.1, 0.3, -0.24); this.net.reset(herbs); } else this.net.hide();
-    this.body.geometry = pouch(ids[0]); this.bundle.visible = false; this.bundle.position.set(0, REST, 0); this.bands.forEach((b) => (b.visible = false)); this.bow.visible = false; this.prizes.forEach((p) => { p.visible = false; p.geometry = baitGeometry(ids[0]); });
+    this.lotus.forEach((o, i) => { o.visible = kind === 'doze'; o.scale.setScalar(4.6); o.position.set(-1.72 + i * 0.36, 0.3, 1.0 - i * 0.14); o.rotation.set(0.5, i * 1.3, -0.25 + i * 0.5); });
+    this.herbs.forEach((h, i) => { h.visible = net || (dusty && !i); if (!h.visible) return; h.geometry = berryGeo(herbs[i]); const q = h.geometry; q.computeBoundingBox(); h.userData.s = 0.95 / q.boundingBox.getSize(V()).length() * 1.15; h.scale.setScalar(h.userData.s); h.position.set(-2.6 + i * 0.47, 0.3 + 0.05 * (i % 2), 0.62 - i * 0.2); if (dusty) h.position.set(-1.5, 0.3, 1.05); h.rotation.set(-1.15, 0.5 + i * 0.5, 0.3 * (i - 1)); });
+    if (this.scene2) { this.mortar.position.set(-2.0, 0, -1.45); this.pestle.position.set(-1.88, 0.46, -1.45); this.pestle.rotation.set(0.1, 0.3, -0.24); } for (const o of [this.net, this.nut]) if (o === this.scene2) o.reset(herbs); else o.hide();
+    this.body.geometry = dusty ? shell(ids[0]) : kind === 'doze' ? dozePouch(ids[0]) : pouch(ids[0]); this.bands.forEach((b, i) => { b.geometry = (dusty ? this.straps : this.turns)[dusty ? i % 2 : i]; b.userData.n = b.geometry.attributes.position.count; }); this.bundle.visible = false; this.bundle.position.set(0, REST, 0); this.bands.forEach((b) => (b.visible = false)); this.bow.visible = false; this.prizes.forEach((p) => { p.visible = false; p.geometry = madeGeometry(kind, ids[0]); });
   }
   pestleRest() { this.pestle.position.set(1.25, 0.26, -1.05); this.pestle.rotation.set(0, 0, -1.5); this.pestle.rotation.y = 0.3; }
 
   // --- the work, one call per key. i: how many times this step has been done so far
-  work(act, i) { (this.kind === 'trap' ? this.net : this)[act](i); }
+  work(act, i) { (this.scene2 || this)[act](i); }
   toss(i) {
     this.view = 'toss'; const go = i === 0 ? [0] : [1, 2];
     go.forEach((n, j) => {
       const b = this.berries[n], a = b.position.clone(), q = n * 2.2, e = V(Math.cos(q) * 0.25, 0.72 + n * 0.1, Math.sin(q) * 0.25), rx = b.rotation.x; this.tween('b' + n, 0.3, (k) => { b.position.lerpVectors(a, e, k); b.position.y += Math.sin(Math.PI * k) * 1.55; b.rotation.x = rx - k * 7; }, () => { this.kick('mortar', 1.6); this.onPlop?.(n); this.spray(e.clone().setY(1), 5, this.juice, { up: 1.8, out: 0.8, size: 0.03 }); }, j * 0.08);
     });
+    const o = this.lotus[i]; if (o.visible) { const a = o.position.clone(), e = V(0.18 - i * 0.36, 0.82, 0.2); this.tween('lotus' + i, 0.32, (k) => { o.position.lerpVectors(a, e, k); o.position.y += Math.sin(Math.PI * k) * 1.4; o.rotation.x = 0.5 - k * 6; }, null, 0.07); }
     if (i === 1) { const p = this.pestle.position.clone(), r = this.pestle.rotation.z; this.tween('pestle', 0.3, (k) => { const e = out(k); this.pestle.position.set(lerp(p.x, 0.12, e), lerp(p.y, 2.0, e) + Math.sin(Math.PI * k) * 0.4, lerp(p.z, 0, e)); this.pestle.rotation.set(0, 0.3, lerp(r, -0.16, e)); }, null, 0.12); }
+  }
+  /** The pestle goes round the bowl, a quarter with every key. */
+  grind(i) {
+    this.view = 'mash'; const P = this.pestle, dusty = this.kind === 'smoke', at = (k) => ((dusty ? k : 2 - k) * Math.PI) / 2, lean = (a, r, y, t) => { P.position.set(Math.cos(a) * r, y, Math.sin(a) * r); P.quaternion.setFromAxisAngle(V(Math.sin(a), 0, -Math.cos(a)), t); };
+    if (!i) for (const [n, b] of [...this.berries, ...this.lotus].entries()) { this.tw = this.tw.filter((t) => t.key !== (n < 3 ? 'b' + n : 'lotus' + (n - 3))); const q = n * 2.2; if (b.visible) b.position.set(Math.cos(q) * 0.27, 0.68 + n * 0.03, Math.sin(q) * 0.27); }
+    const from = i ? at(i - 1) : at(0), to = at(i), p0 = P.position.clone(); this.tween('pestle', i ? 0.17 : 0.13, (k) => { const e = k * k * (3 - 2 * k); if (i) lean(lerp(from, to, e), 0.3, 0.6, 0.36); else { lean(to, 0.3, 0.6, 0.36 * k); P.position.lerpVectors(p0, P.position.clone(), k); } }, i === 3 ? () => { const p = P.position.clone(), r = P.rotation.z; this.tween('pestle', 0.22, (k) => { const e = out(k); P.position.set(lerp(p.x, 0, e), lerp(0.6, 2.3, e), lerp(p.z, 0, e)); P.rotation.set(0, 0.3, lerp(r, 0, e)); }, () => (dusty ? this.toPack() : this.toWrap())); } : null);
+    const s0 = this.pulp.visible ? this.pulp.scale.x : 0.3, s1 = [0.6, 0.78, 0.9, 1][i]; this.pulp.visible = true; this.level = i + 1; this.tween('pulp', 0.22, (k) => { this.pulp.scale.setScalar(lerp(s0, s1, back(k))); this.pulp.position.y = 0.5 + 0.03 * i; });
+    for (const b of [...this.berries, ...this.lotus]) if (i < 2) { const s = b.scale.x; b.scale.set(s * 0.82, s * (i ? 0.3 : 0.5), s * 0.82); b.position.y = 0.66; } else b.visible = false;
+    this.kick('mortar', 2.6); this.shake = Math.max(this.shake, 0.24); this.spray(V(Math.cos(to) * 0.45, 1.0, Math.sin(to) * 0.45), 10 + i * 4, this.juice, { up: 1.7 + i * 0.25, out: 1.5, size: dusty ? 0.03 : 0.042 });
+  }
+  /** The dust goes into its leaves, still loose. */
+  toPack() { if (this.wrapped) return; this.toWrap(); this.tween('bundle', 0.3, (k) => { this.pop = 1.34 * back(k); this.bundle.position.y = REST + 0.14 + Math.sin(Math.PI * k) * 0.6; }); const P = this.pestle, p = P.position.clone(); this.tween('clear', 0.3, (k) => { const e = out(k); this.mortar.position.set(-1.9 * e, 0, -1.25 * e); this.pulp.scale.setScalar(Math.max(0.01, 1 - k * 1.6)); P.position.set(lerp(p.x, 0, e), lerp(p.y, 2.5, e), lerp(p.z, 0, e)); P.rotation.set(0, 0.3, 0); }, () => (this.pulp.visible = false)); }
+  pack(i) {
+    this.toPack(); this.tw = this.tw.filter((t) => t.key !== 'clear' && t.key !== 'bundle'); this.mortar.position.set(-1.9, 0, -1.25); this.pulp.visible = false; this.view = i ? 'tie' : 'wrap'; const P = this.pestle, p = P.position.clone(), b = this.bands[i], from = i ? 1.15 : 1.34, to = i ? 1 : 1.15; P.rotation.set(0, 0.3, 0);
+    this.tween('pestle', 0.085, (k) => { P.position.set(lerp(p.x, 0, k), lerp(p.y, 1.12 - i * 0.07, k * k), lerp(p.z, 0, k)); }, () => {
+      this.freeze = 0.045; this.shake = 0.5 + i * 0.2; this.kick('bundle', 5.5); this.pop = to; this.bundle.position.y = REST + 0.14 * (1 - i); this.onPack?.(i); this.spray(V(0, 0.55, 0), 26 + i * 8, this.juice, { up: 1.6, out: 3.4, size: 0.034 });
+      b.visible = true; b.geometry.setDrawRange(0, 0); this.tween('band' + i, 0.24, (k) => b.geometry.setDrawRange(0, Math.floor((b.userData.n * out(k)) / 3) * 3)); const q = this.pestle.position.clone(); this.tween('pestle', 0.26, (k) => { const e = out(k); P.position.set(lerp(q.x, i ? 1.6 : 0, e), lerp(q.y, i ? 0.26 : 2.3, e) + (i ? Math.sin(Math.PI * k) * 1.1 : 0), lerp(q.z, i ? -1.3 : 0, e)); P.rotation.set(0, 0.3, i ? -1.5 * e : 0); });
+    }); void from; const c = this.coils[1 - i], s0 = c.scale.x, s1 = i ? 5.5 : 0.01; this.tween('coil' + i, 0.2, (k) => c.scale.setScalar(lerp(s0, s1, k)), () => (c.visible = s1 > 1)); const h = this.herbs[0]; if (h.visible) this.tween('herb0', 0.16, (k) => h.scale.setScalar(h.userData.s * (1 - k) + 0.001), () => (h.visible = false));
   }
   mash(i) {
     this.view = 'mash'; for (const n of [0, 1, 2]) { this.tw = this.tw.filter((t) => t.key !== 'b' + n); const b = this.berries[n], q = n * 2.2; b.position.set(Math.cos(q) * 0.25, 0.7 + n * 0.06, Math.sin(q) * 0.25); }
@@ -87,7 +110,7 @@ export class Bench {
   }
   /** The pulp goes into its leaf and the mortar makes room. */
   toWrap() {
-    if (this.wrapped) return; this.wrapped = true; this.view = 'wrap'; this.level = 2; this.tw = this.tw.filter((t) => t.key !== 'pestle'); this.berries.forEach((b) => (b.visible = false));
+    if (this.wrapped) return; this.wrapped = true; this.view = 'wrap'; this.level = 2; this.tw = this.tw.filter((t) => t.key !== 'pestle'); [...this.berries, ...this.lotus].forEach((b) => (b.visible = false));
     const pp = this.pestle.position.clone(), pr = this.pestle.rotation.z; this.tween('clear', 0.32, (k) => { const e = out(k); this.mortar.position.set(-1.9 * e, 0, -1.25 * e); this.pulp.scale.setScalar(Math.max(0.01, 1 - k * 1.6)); this.pestle.position.set(lerp(pp.x, 1.5, e), lerp(pp.y, 0.26, k), lerp(pp.z, -1.3, e)); this.pestle.rotation.set(0, 0.3, lerp(pr, -1.5, e)); }, () => (this.pulp.visible = false));
     this.bundle.visible = true; this.bundle.scale.setScalar(0.01); this.tween('bundle', 0.34, (k) => { this.pop = back(k); this.bundle.position.y = REST + Math.sin(Math.PI * k) * 0.75; }, () => this.kick('bundle', 3)); this.pop = 0.01; this.onLeaf?.();
   }
@@ -98,15 +121,15 @@ export class Bench {
   }
   /** q: 0 loose, 1 snug, 2 tight */
   tie(q) {
-    this.tied = true; this.bow.visible = true; this.tween('bow', 0.3, (k) => this.bow.scale.setScalar(Math.max(0.01, back(k))), null); this.bow.scale.setScalar(0.01); this.kick('bundle', 3 + q * 2.5); this.turnT = Math.round(this.turnT / 6.283) * 6.283; this.shake = 0.25 + q * 0.25; this.freeze = q > 1 ? 0.07 : 0;
+    this.tied = true; this.pop = 1; this.bundle.position.y = REST; this.bow.visible = true; this.tween('bow', 0.3, (k) => this.bow.scale.setScalar(Math.max(0.01, back(k))), null); this.bow.scale.setScalar(0.01); this.kick('bundle', 3 + q * 2.5); this.turnT = Math.round(this.turnT / 6.283) * 6.283; this.shake = 0.25 + q * 0.25; this.freeze = q > 1 ? 0.07 : 0;
     this.spray(V(0, REST + 0.5, 0.25), 8 + q * 22, q ? ['#ffd873', '#fff1c0', '#f0a53c'] : ['#8fa548'], { up: 2.4 + q, out: 1.4 + q * 0.7, size: 0.035 + q * 0.006, life: 1.1 });
   }
   finish(n) {
-    if (this.kind === 'trap') { this.net.finish(n); return; }
+    if (this.scene2) { this.scene2.finish(n); return; }
     this.view = 'done'; const X = [[0], [-0.68, 0.68], [0, -1.25, 1.25]][n - 1] || []; const from = this.bundle.position.clone(); this.bundle.visible = false;
     X.forEach((x, i) => { const p = this.prizes[i]; p.visible = true; p.scale.setScalar(SIZE); p.position.copy(from); this.tween('p' + i, 0.42, (k) => { p.position.set(lerp(from.x, x, out(k)), REST + 0.12 + Math.sin(Math.PI * k) * (0.75 + i * 0.12), lerp(0, 0.1, k)); p.scale.setScalar(SIZE * (i ? Math.max(0.05, back(k)) : 1)); }, () => { this.onLand?.(i); this.spray(V(x, 0.1, 0.1), 7, ['#e8c46a', '#fff1c0'], { up: 1.5, out: 1.5, size: 0.028 }); }, i * 0.13); });
   }
-  wrong() { this.shake = Math.max(this.shake, 0.3); if (this.kind === 'trap') { this.net.slip(); return; } this.kick(this.wrapped ? 'bundle' : 'mortar', -1.2); }
+  wrong() { this.shake = Math.max(this.shake, 0.3); if (this.scene2) { this.scene2.slip(); return; } this.kick(this.wrapped ? 'bundle' : 'mortar', -1.2); }
 
   // --- frame
   update(dt) {
@@ -123,13 +146,13 @@ export class Bench {
   }
   /** Draw every part once, so nothing has to compile during a recipe. */
   warm() {
-    const all = [this.pulp, this.bundle, ...this.bands, this.bow, ...this.prizes, ...this.berries, ...this.herbs]; all.forEach((o) => (o.visible = true)); this.net.warm(); this.spray(V(0, 1, 0), 4, ['#fff']); this.update(0.001); this.render(); this.reset(['mao', 'mao', 'mao']); this.render();
+    const all = [this.pulp, this.bundle, ...this.bands, this.bow, ...this.prizes, ...this.berries, ...this.herbs, ...this.lotus]; all.forEach((o) => (o.visible = true)); this.net.warm(); this.nut.warm(); this.spray(V(0, 1, 0), 4, ['#fff']); this.update(0.001); this.render(); this.reset(['mao', 'mao', 'mao']); this.render();
   }
   /** Where the knot is on the canvas, in percent. */
-  knot() { const v = (this.kind === 'trap' ? V(-0.1, 0.15, 0.15) : V(0, REST + 0.5, 0)).project(this.camera); return [(v.x * 0.5 + 0.5) * 100, (0.5 - v.y * 0.5) * 100]; }
-  /** Small picture of a finished bait or trap kit. */
+  knot() { const v = (this.kind === 'trap' ? V(-0.1, 0.15, 0.15) : this.kind === 'clap' ? V(0, 0.72, 0) : V(0, REST + 0.5, 0)).project(this.camera); return [(v.x * 0.5 + 0.5) * 100, (0.5 - v.y * 0.5) * 100]; }
+  /** Small picture of something finished. */
   icon(of, kind = 'bait') {
-    const trap = kind === 'trap', key = kind + of; if (this.icons[key]) return this.icons[key]; const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(24, 1, 0.01, 5), sun = new THREE.DirectionalLight(0xfff0d8, 3.6), r = this.renderer; sun.position.set(-1, 2, 2); s.add(new THREE.Mesh(trap ? kitGeometry(of) : baitGeometry(of), this.mat), sun, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 2)); if (trap) { c.position.set(0.2, 0.42, 0.56); c.lookAt(0, -0.005, 0.02); c.rotateZ(-0.5); } else { c.position.set(0.06, 0.13, 0.36); c.lookAt(0, 0.02, 0); }
+    const trap = kind === 'trap', key = kind + of; if (this.icons[key]) return this.icons[key]; const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(24, 1, 0.01, 5), sun = new THREE.DirectionalLight(0xfff0d8, 3.6), r = this.renderer; sun.position.set(-1, 2, 2); s.add(new THREE.Mesh(madeGeometry(kind, of), this.mat), sun, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 2)); if (trap) { c.position.set(0.2, 0.42, 0.56); c.lookAt(0, -0.005, 0.02); c.rotateZ(-0.5); } else if (kind === 'clap') { c.position.set(0.1, 0.17, 0.42); c.lookAt(0, 0.0, 0); } else { c.position.set(0.06, 0.13, 0.36); c.lookAt(0, 0.02, 0); }
     r.setPixelRatio(1); r.setSize(144, 144, false); r.render(s, c); this.icons[key] = r.domElement.toDataURL(); this.w = 0; return this.icons[key];
   }
 }

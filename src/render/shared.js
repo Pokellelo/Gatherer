@@ -7,6 +7,8 @@ export const sunDir = new THREE.Vector3(...SUN).normalize();
 
 export const U = {
   uTime: { value: 0 },
+  uWind: { value: new THREE.Vector3(0.83, 0.55, 0.6) }, // where it blows to (x, z) and how hard, 0 to 1
+  uDrift: { value: new THREE.Vector2() }, // how far it has carried things
   uHeightTex: { value: null },
   uNormalTex: { value: null },
   uBiomeTex: { value: null },
@@ -64,7 +66,7 @@ export function makeNoiseTexture(size = 512) {
 export const GLSL_COMMON = /* glsl */ `
 #ifndef WORLD_COMMON
 #define WORLD_COMMON
-uniform float uTime;
+uniform float uTime; uniform vec3 uWind; uniform vec2 uDrift;
 uniform highp sampler2D uHeightTex;
 uniform sampler2D uNormalTex;
 uniform sampler2D uBiomeTex;

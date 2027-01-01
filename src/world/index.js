@@ -9,6 +9,7 @@ import { Landmarks } from './landmarks.js';
 import { Lamps } from './lamps.js';
 import { Fireflies } from './fireflies.js';
 import { Flyers } from './flyers.js';
+import { Wind } from './wind.js';
 import { Shade } from '../render/shade.js';
 import { CAMP, HOME, TOWN } from './layout.js';
 import { U, makeNoiseTexture, sunDir } from '../render/shared.js';
@@ -32,8 +33,8 @@ export class World {
     this.landmarks = new Landmarks(this.data, this.veg);
     { const m = this.landmarks, warm = new THREE.Color(1, 0.50, 0.17), at = (l) => l.map(({ p, hex, s = 1, power, reach, low }) => { const c = new THREE.Color(hex), q = 1 / Math.max(c.r, c.g, c.b); return { x: p.x, y: p.y, z: p.z, color: c.multiplyScalar(q).lerp(warm, 0.5), power: power ?? 1.15 * s * s, reach, low }; });
       this.lamps = new Lamps([{ x: TOWN.x + 14, z: TOWN.z, size: 176, lamps: at(m.town.lamps) }, { x: HOME.x, z: HOME.z, size: 64, lamps: at(m.home.lamps) }, { x: CAMP.x, z: CAMP.z, size: 60, lamps: at(m.lamps) }]); }
-    this.flies = new Fireflies(); this.flyers = new Flyers(this);
-    scene.add(this.terrain.mesh, this.terrain.cut, this.water.group, this.sky, this.veg.group, this.veg.far, this.landmarks.group, this.flies.mesh, this.flyers.group);
+    this.flies = new Fireflies(); this.flyers = new Flyers(this); this.wind = new Wind();
+    scene.add(this.terrain.mesh, this.terrain.cut, this.water.group, this.sky, this.veg.group, this.veg.far, this.landmarks.group, this.flies.mesh, this.flyers.group, this.wind.seeds.mesh);
 
     const sun = (this.sun = new THREE.DirectionalLight(U.uSunCol.value, 1));
     sun.castShadow = true;

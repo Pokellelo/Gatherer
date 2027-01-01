@@ -22,7 +22,7 @@ export class Player extends Walker {
     const h = createHunter(world.env, outfit);
     this.model = h.root; this.anim = new Animator(h); this.basket = this.anim.basket = new Basket(h.bones.back);
     this.damage = h.damage; this.health = 100; this.safe = 99; this.flash = 0; this.mount = null; this.hop = null; this.aiming = false; this.aimUp = 0;
-    this.kit = { run: 1, tire: 1, climb: 1, swim: 1, air: 1, noise: 1, sight: 1 }; // what clothes and basket do, see wardrobe.js
+    this.kit = { run: 1, tire: 1, climb: 1, swim: 1, air: 1, noise: 1, sight: 1, scent: 1, blend: {} }; // what clothes and basket do, see wardrobe.js
     this.sink = 0; this.sinkV = 0; this.under = 0; this.air = 100; this.drown = 0; // sink: metres below the surface swim
     this.stance = 0; this.cargo = null; this.jumpAsk = 0; this.footing = 0; this.tilt = { x: 0, z: 0 }; this.wall = { k: 0, n: new THREE.Vector2(0, 1), s: 2, push: 0, wait: 0, up: 0, side: 0, t: 0 }; this.ease = new THREE.Vector3(); // stance: 0 upright, 1 sneaking, 2 flat on the ground. cargo: the big find in both arms
     this.state = 'move'; this.t = 0; this.stamina = 100; this.food = 100; this.tired = false; this.walkMode = false;
@@ -33,7 +33,10 @@ export class Player extends Walker {
   }
   /** Below half food the stamina bar itself shrinks, down to half length when starving. */
   get maxStamina() { return 50 + Math.min(50, this.food); }
-  hunger(dt) { this.food = Math.max(0, this.food - dt * HUNGER * (this.sprinting ? 2.5 : this.state === 'climb' ? 1.9 : this.swimming ? 1.6 : 1)); }
+  /** In the village and at home nothing uses up stamina: there it can only rise. haven is set from outside. */
+  get stamina() { return this.vigor; }
+  set stamina(v) { if (!this.haven) this.vigor = v; else if (v > this.vigor) this.vigor = Math.max(this.vigor, Math.min(v, this.maxStamina)); }
+  hunger(dt) { if (!this.haven) this.food = Math.max(0, this.food - dt * HUNGER * (this.sprinting ? 2.5 : this.state === 'climb' ? 1.9 : this.swimming ? 1.6 : 1)); }
   eat(item) { this.food = Math.min(100, this.food + item.food); this.health = Math.min(100, this.health + item.food * 0.5); }
   sync(dt = 0) {
     const m = this.model.position; m.copy(this.pos); this.lie(dt); U.uPlayer.value.copy(this.pos);
@@ -112,7 +115,7 @@ export class Player extends Walker {
   /** Rest and food heal; starving slowly wears the hunter down but never kills. */
   live(dt) {
     this.safe += dt; this.flash = Math.max(0, this.flash - dt * 2.6);
-    if (this.state !== 'faint') { if (this.food <= 0) { if (this.health > 30) this.health = Math.max(30, this.health - dt * 0.7); } else if (this.safe > 6) this.health = Math.min(100, this.health + dt * (this.food > 50 ? 2.2 : 1.1)); }
+    if (this.state !== 'faint') { if (this.haven) this.health = Math.min(100, this.health + dt * 55); else if (this.food <= 0) { if (this.health > 30) this.health = Math.max(30, this.health - dt * 0.7); } else if (this.safe > 6) this.health = Math.min(100, this.health + dt * (this.food > 50 ? 2.2 : 1.1)); }
     const u = this.damage; u.uHurt.value += (this.wounds - u.uHurt.value) * damp(4, dt); u.uHit.value = this.flash * this.flash;
   }
   onSplash() { this.stance = 0; if (this.state === 'gather') { this.state = 'move'; this.node = null; } }

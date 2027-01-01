@@ -30,9 +30,9 @@ const SWAY = /* glsl */ `
     vec3 o = instanceMatrix[3].xyz;
     vInst = distance(o.xz, uEye.xz);
     float ph = o.x * 0.11 + o.z * 0.07;
-    float gust = 0.55 + 0.45 * sin(uTime * 0.45 + o.x * 0.012 + o.z * 0.016);
+    float gust = (0.55 + 0.45 * sin(uTime * 0.6 - dot(o.xz, uWind.xy) * 0.022)) * (0.6 + 0.75 * uWind.z); vec2 to = normalize((vec3(uWind.x, 0.0, uWind.y) * mat3(instanceMatrix)).xz + 1e-5);
     float s = sin(uTime * 1.25 + ph) * 0.07 + sin(uTime * 2.7 + ph * 1.7 + position.y * 0.4) * 0.022;
-    transformed.xz += vec2(s, s * 0.6) * aWind * gust * (0.35 + position.y * 0.055);
+    transformed.xz += to * (s * 1.15 + 0.05) * aWind * gust * (0.35 + position.y * 0.055);
     transformed += normal * sin(uTime * 5.2 + position.x * 3.1 + position.z * 4.3 + ph) * 0.014 * aWind * gust;
   }
   #endif`;
@@ -391,8 +391,8 @@ export class Vegetation {
         vec2 dir = vec2(cos(ang), sin(ang)), side2 = vec2(-dir.y, dir.x);
         float t = position.y;
         float wid = mix(0.013, 0.021, h1.x) * (1.0 + gd * 0.055) * (1.0 - t * 0.55);
-        float gust = textureLod(uNoiseTex, gp * 0.012 - uTime * vec2(0.022, 0.014), 0.0).r;
-        vec2 lean = dir * (0.18 + 0.38 * h1.y) + vec2(0.9, 0.6) * (gust - 0.42) * 1.1 + 0.05 * sin(uTime * 3.1 + gp.x * 2.0 + h1 * 6.0);
+        float gust = textureLod(uNoiseTex, gp * 0.012 - uDrift * 0.05, 0.0).r;
+        vec2 lean = dir * (0.18 + 0.38 * h1.y) + uWind.xy * ((gust - 0.42) * (0.75 + 0.75 * uWind.z) + 0.16 * uWind.z) + 0.05 * sin(uTime * 3.1 + gp.x * 2.0 + h1 * 6.0);
         vec2 away = gp - uPlayer.xz; float al = length(away);
         float press = smoothstep(0.85, 0.15, al) * step(abs(gy - uPlayer.y), 1.0);
         lean = mix(lean, away / max(al, 0.01) * 1.3, press * 0.85); gh *= 1.0 - 0.45 * press;

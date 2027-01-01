@@ -6,6 +6,8 @@ import { clamp01, lerp, smooth } from '../core/math.js';
 const RAD = Math.PI / 180;
 /** Hours that pass per second of play, by hour: dawn and dusk take their time, the night is shorter than the day. */
 const RATE = [[0, 0.027], [4.8, 0.027], [5.4, 0.0105], [7.2, 0.0105], [8, 0.0155], [16.6, 0.0155], [17.2, 0.0105], [18.9, 0.0105], [19.6, 0.027], [24, 0.027]];
+/** Seconds of play from one morning to the next. */
+export const DAYLONG = RATE.slice(1).reduce((s, [b, w], i) => { const [a, u] = RATE[i]; return s + (Math.abs(w - u) < 1e-9 ? (b - a) / u : ((b - a) * Math.log(w / u)) / (w - u)); }, 0);
 export const START = 8.5; // a new game begins on a clear morning
 const SWITCH = -7.5; // the sun this many degrees under the horizon: from here on shadows belong to the moon
 
