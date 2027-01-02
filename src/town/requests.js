@@ -15,6 +15,7 @@ export const RANKS = [
 const MORE = 1.6; // times the usual price and a little on top, so that a request beats selling the same finds
 /** Where the teacher wants somebody to go, with a point on or near a trail. */
 export const PLACES = { cloud: [-440, -760], tarn: [-800, -1190], ravine: [1160, -350], darklake: [1300, 330], bay: [-30, 1000], jungle: [780, -330], west: [-1260, 120] };
+const ASKED = ITEMS.filter((i) => !i.late); // the same day always brings the same notices, so this list must not change
 const ASK = {
   Mushroom: [['Uncle Dam, cook', 'The guest house is full tonight and my pot is empty. Nothing fills a pot like these.'], ['Grandmother Bua, healer', 'My knees tell me the rains are coming. I need these for the brew before they do.']],
   Herb: [['Grandmother Bua, healer', 'My drying racks are bare. Fill them, and the whole village stays on its feet.'], ['Uncle Dam, cook', 'I have fish, I have rice, I have nothing that smells of anything. Please.']],
@@ -39,8 +40,8 @@ function make(day, slot) {
   const h = (k) => hash2(day * 7 + 3, slot * 13 + k, 171), pick = (l, k) => l[Math.floor(h(k) * l.length)], id = `${day}.${slot}`, say = (l) => { const [who, text] = pick(l, 5); return { who, text }; };
   const fetch = (list, lo, hi, pts, hours) => { const it = pick(list, 1), n = lo + Math.floor(h(2) * (hi - lo + 1)); return { id, day, slot, kind: 'fetch', item: it.id, n, goal: `${n} × ${it.name}`, hint: it.where, pay: R(30 + it.price * n * MORE), pts, hours, ...say(ASK[it.kind]) }; };
   const big = (k) => ({ id, day, slot, kind: 'big', big: k, n: 1, goal: `One ${BIG[k].name}`, hint: BIG[k].fragile ? 'In giant nests. In your arms or on a pet' : 'In and around giant nests. In your arms or on a pet', pay: R(BIG[k].price * 1.5), pts: 3, hours: 48, ...say(k === 'scale' ? SCALE : EGG) });
-  if (slot === 0) return fetch(ITEMS.filter((i) => i.rare === 1), 6, 10, 1, 24);
-  if (slot === 1) return h(0) < 0.7 ? fetch(ITEMS.filter((i) => i.rare === 2), 3, 5, 2, 30) : fetch(ITEMS.filter((i) => i.rare === 3), 1, 2, 3, 48);
+  if (slot === 0) return fetch(ASKED.filter((i) => i.rare === 1), 6, 10, 1, 24);
+  if (slot === 1) return h(0) < 0.7 ? fetch(ASKED.filter((i) => i.rare === 2), 3, 5, 2, 30) : fetch(ASKED.filter((i) => i.rare === 3), 1, 2, 3, 48);
   if (slot === 2) { if (h(0) < 0.4) return big(pick(['speckled', 'speckled', 'scale', 'ember', 'cloud'], 1)); const at = pick(Object.keys(PLACES), 1), [x, z] = PLACES[at], d = Math.hypot(x + 264, z - 248); return { id, day, slot, kind: 'survey', at, n: 1, goal: `Go to ${REGIONS[at][0]} and report back`, hint: `${(d / 1000).toFixed(1)} km from the village`, pay: R(80 + d * 0.13), pts: 2, hours: 36, who: 'Teacher Mali', text: `${SURVEY[at]} Go and have a look for me.` }; }
   const k = h(0); if (k < 0.34) return { id, day, slot, kind: 'watch', n: WATCHED, goal: `Stay within ${NEAR} m of a sleeping Hill Drake for ${WATCHED} seconds`, hint: 'It sleeps beside nests with tiger-striped eggs', pay: 320, pts: 3, hours: 48, ...say(WATCH) };
   if (k < 0.67) return { id, day, slot, kind: 'trap', n: 1, goal: 'Let a Hill Drake fall into a pit trap', hint: 'Trap kits are made at the bench', pay: 380, pts: 3, hours: 60, ...say(TRAP) }; return big('tiger');

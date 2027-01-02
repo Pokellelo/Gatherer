@@ -145,6 +145,7 @@ export function creatureMaterial(env, person = false) {
       if (id == 0.0) { if (vMat.x > 0.5) { c *= 0.98 + 0.04 * n.r; gGlow = SKIN_GLOW; gRough = 0.62; gToon = 1.0; } else c *= 0.94 + 0.12 * n.r; }
       else if (id == 1.0) { c *= 0.55 + 0.9 * n.r; c = mix(c, c * 1.7 + 0.02, smoothstep(0.62, 0.85, m.r) * 0.6); gBump = m.a * 0.0011 + n.b * 0.0008; gRough = mix(0.5, 0.82, n.r); }
       else if (id == 20.0) { c *= 0.86 + 0.24 * n.r; gRough = 0.5; gMetal = 0.25; gToon = 0.4; } // gilded trim
+      else if (id == 21.0) { c *= 0.84 + 0.3 * n.r; gRough = 0.3; gMetal = 0.0; gGlow = 0.10 + 1.9 * smoothstep(0.62, 0.12, uLum.g) * (0.86 + 0.14 * sin(uTime * 1.7)); } // horn with a light inside that shows after dark
       else if (id == 2.0) { vec2 q = (w.x > max(w.y, w.z) ? vBP.zy : w.y > w.z ? vBP.xz : vBP.xy) * 900.0; float far = 1.0 - smoothstep(0.5, 1.8, fwidth(q.x) + fwidth(q.y)), wv = 0.5 + 0.25 * (sin(q.x) + sin(q.y)) * far; c *= (0.88 + 0.14 * wv) * (0.80 + 0.38 * n.r) * (0.95 + 0.10 * m.r); gBump = wv * 0.0003 * far + n.b * 0.0009; gRough = 0.95; gToon = 0.45; }
       else if (id == 19.0) { // checkered loincloth: two colours woven across each other
         vec2 q = vec2(atan(vBP.x, vBP.z) * 0.175, vBP.y) * 36.0, aw = fwidth(q) + 0.02, t = abs(fract(q) - 0.5) * 2.0; float far = 1.0 - smoothstep(0.5, 1.6, aw.x + aw.y), a = smoothstep(0.5 - aw.x * 2.0, 0.5 + aw.x * 2.0, t.x), b = smoothstep(0.5 - aw.y * 2.0, 0.5 + aw.y * 2.0, t.y), th = 0.5 + 0.25 * (sin(q.x * 31.0) + sin(q.y * 31.0)) * far;

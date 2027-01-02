@@ -71,10 +71,11 @@ function kit(s, { C, M }, surf, b) {
   return { N, box, stud, vial, loop };
 }
 
+const THIGH = [['thighR', 1]], A = -Math.PI / 2, thigh = (a, y, o) => { const q = clamp01((0.86 - y) / 0.32), r = lerp(0.1, 0.08, q) + o; return V(-lerp(0.087, 0.097, q) + Math.sin(a) * r, y, Math.cos(a) * r * 1.05); };
+/** Where the small bottles hang: angle round the thigh, height. */
+const LOOP = [0, 0.004, 0.004, 0].map((dy, i) => [A + 0.93 - i * 0.3, 0.636 + dy]);
 export function buildLegPouch(s, k) {
-  const { C, M } = k, b = [['thighR', 1]], tan = '#8a4a28', tanD = '#6b3519';
-  const surf = (a, y, o) => { const q = clamp01((0.86 - y) / 0.32), r = lerp(0.1, 0.08, q) + o; return V(-lerp(0.087, 0.097, q) + Math.sin(a) * r, y, Math.cos(a) * r * 1.05); };
-  const { box, stud, vial, loop } = kit(s, k, surf, b), A = -Math.PI / 2, W = 1.12;
+  const { C, M } = k, b = THIGH, tan = '#8a4a28', tanD = '#6b3519', surf = thigh, { box, stud, loop } = kit(s, k, surf, b), W = 1.12;
   // panel with clipped lower corners, hung from the belt
   s.plate((u, v) => { const c = Math.abs(u - 0.5) * 2, top = 0.848 + 0.012 * Math.cos(c * 1.5), bot = 0.545 + 0.055 * smooth(0.62, 1, c); return surf(A + (u - 0.5) * 2 * W, lerp(top, bot, v), 0.004 + 0.004 * v); }, { nu: 22, nv: 12, th: 0.005, col: tan, mat: M.leather, rim: tanD, b, ax: [-0.09, 0] });
   for (const d of [-0.78, 0.78]) {
@@ -82,35 +83,44 @@ export function buildLegPouch(s, k) {
     s.lock([top, top.clone().lerp(surf(a, 0.86, 0.03), 0.5).add(V(Math.sin(a) * 0.016, 0, Math.cos(a) * 0.016)), surf(a, 0.868, 0.022), surf(a, 0.825, 0.011)], () => [0.0115, 0.003], { col: tan, mat: M.leather, n: 12, seg: 6, up: V(Math.cos(a), 0, -Math.sin(a)).cross(V(0, 1, 0)).negate(), b: (t) => [['hips', 1 - smooth(0.25, 0.85, t)], ['thighR', smooth(0.25, 0.85, t) + 0.001]] });
     s.disc(surf(a, 0.872, 0.027), V(Math.sin(a), 0, Math.cos(a)), 0.0125, 0.0025, '#c9c9c4', M.steel, [['hips', 0.3], ['thighR', 0.7]], 12); stud(a, 0.828, 0.016);
   }
-  // four small vials across the top
-  [['#c22f2a', 0.0], ['#5f8f2e', 0.012], ['#e59a26', 0.012], ['#3f9fd0', -0.004]].forEach(([c, dy], i) => { const a = A + 0.84 - i * 0.4; vial(a, 0.757 + dy, 0.0165, 0.0112, 0.052, c); loop(a, 0.776 + dy, 0.03, 0.0155, 0.026, tanD); stud(a, 0.752 + dy, 0.01, 0.004); });
-  // long tubes on the trailing edge, where the camera sees them
-  ['#e0701f', '#9a2f78', '#d8c04a'].forEach((c, i) => vial(A - 0.36 - i * 0.27, 0.6 + i * 0.006, 0.0175, 0.0098, 0.112, c));
+  // four loops across the top
+  LOOP.forEach(([a, y]) => { loop(a, y + 0.019, 0.031, 0.0168, 0.024, tanD); stud(a, y - 0.005, 0.01, 0.004); });
+  // two bands hold the long ones on the trailing edge, where the camera sees them
   for (const y of [0.634, 0.682]) s.plate((u, v) => surf(A - 0.2 - u * 0.86, y + (v - 0.5) * 0.017, 0.0285 - 0.02 * Math.abs(u - 0.5) ** 3 * 8), { nu: 14, nv: 2, th: 0.003, col: tanD, mat: M.leather, rim: C.leatherD, b, ax: [-0.09, 0] });
-  // flap pouch
-  const p = A + 0.42; box(p, [[0.588, 0.036, 0.013, 0.021], [0.598, 0.0415, 0.0175, 0.0245], [0.65, 0.0425, 0.019, 0.026], [0.69, 0.04, 0.017, 0.024], [0.7, 0.037, 0.014, 0.021]], tan);
-  box(p, [[0.652, 0.0425, 0.0195, 0.0285], [0.66, 0.045, 0.021, 0.0285], [0.697, 0.0445, 0.021, 0.0265], [0.708, 0.039, 0.016, 0.022]], tanD);
-  s.lock([surf(p, 0.712, 0.014), surf(p, 0.712, 0.04), surf(p, 0.68, 0.0525), surf(p, 0.645, 0.0515), surf(p, 0.612, 0.049)], () => [0.0095, 0.0026], { col: tan, mat: M.leather, b, n: 12, seg: 6, up: V(Math.sin(p), 0, Math.cos(p)) }); stud(p, 0.646, 0.0555, 0.0068);
+  // flap pouch below the small bottles, which stand clear of the hem of a tunic
+  const p = A + 0.46, Y = (y) => 0.552 + (y - 0.588) * 0.58, low = (l) => l.map(([y, ...q]) => [Y(y), ...q]); box(p, low([[0.588, 0.036, 0.013, 0.021], [0.598, 0.0415, 0.0175, 0.0245], [0.65, 0.0425, 0.019, 0.026], [0.69, 0.04, 0.017, 0.024], [0.7, 0.037, 0.014, 0.021]]), tan);
+  box(p, low([[0.652, 0.0425, 0.0195, 0.0285], [0.66, 0.045, 0.021, 0.0285], [0.697, 0.0445, 0.021, 0.0265], [0.708, 0.039, 0.016, 0.022]]), tanD);
+  s.lock([surf(p, Y(0.712), 0.014), surf(p, Y(0.712), 0.04), surf(p, Y(0.68), 0.0525), surf(p, Y(0.645), 0.0515), surf(p, Y(0.612), 0.049)], () => [0.0095, 0.0026], { col: tan, mat: M.leather, b, n: 12, seg: 6, up: V(Math.sin(p), 0, Math.cos(p)) }); stud(p, Y(0.646), 0.0555, 0.0068);
   // eyelets down the front corner
   for (let i = 0; i < 4; i++) { const a = A + 0.58 + i * 0.13; stud(a, 0.5655 + i * 0.009, 0.0085, 0.0062, '#cfcfc8'); }
 }
 
+/** What is in the leg pouch. small and long: the colour of each bottle, or null for an empty place. */
+export function buildVials(s, k, small, long) {
+  const { vial } = kit(s, k, thigh, THIGH); small.forEach((c, i) => c && vial(LOOP[i][0], LOOP[i][1], 0.0168, 0.0126, 0.058, c)); long.forEach((c, i) => c && vial(A - 0.36 - i * 0.27, 0.598 + i * 0.006, 0.0178, 0.0108, 0.12, c));
+}
+
+const SHIN = [['shinL', 1]], shin = (a, y, o) => { const r = lerp(0.0565, 0.067, clamp01((y - 0.13) / 0.16)) + o, f = 1 + 0.16 * Math.max(0, Math.cos(a)) ** 6; return V(0.1 + Math.sin(a) * r, y, -0.011 + Math.cos(a) * r * 1.1 * f); }, AT = { knife: 1.3, digger: 2.12, fire: 2.96 }; // where the three pockets sit, from the outer side round to the calf
 export function buildAnklePouch(s, k) {
-  const { C, M } = k, b = [['shinL', 1]], web = '#24262a', webL = '#3a3d40';
-  const surf = (a, y, o) => { const r = lerp(0.0565, 0.067, clamp01((y - 0.13) / 0.16)) + o, f = 1 + 0.16 * Math.max(0, Math.cos(a)) ** 6; return V(0.1 + Math.sin(a) * r, y, -0.011 + Math.cos(a) * r * 1.1 * f); };
-  const { box, stud, vial, N } = kit(s, k, surf, b);
+  const { C, M } = k, b = SHIN, web = '#24262a', webL = '#3a3d40', surf = shin, { box } = kit(s, k, surf, b);
   // elastic cuff with bound edges
   const band = (ys, o, col) => s.loft(ys.map((y, i) => ({ c: [0.1, y, -0.011], rx: surf(Math.PI / 2, y, o[i]).x - 0.1, rz: -(surf(Math.PI, y, o[i]).z + 0.011), b, f: (a, sn, cs) => 1 + 0.16 * Math.max(0, cs) ** 6 })), { seg: 30, col, mat: M.cloth });
   band([0.142, 0.144, 0.285, 0.287], [-0.006, 0, 0, -0.006], web); band([0.14, 0.142, 0.152, 0.154], [0, 0.003, 0.003, 0], C.leather); band([0.276, 0.278, 0.288, 0.29], [0, 0.003, 0.003, 0], C.leather);
-  // pockets run from the outer side round to the calf
-  const pocket = (a, w, y1, col = webL) => { box(a, [[0.157, w * 0.92, 0.009, 0.006], [0.163, w, 0.0115, 0.008], [y1 - 0.006, w, 0.0125, 0.009], [y1, w * 0.96, 0.011, 0.008]], col, M.cloth); };
-  pocket(1.35, 0.021, 0.232); pocket(2.12, 0.023, 0.226); pocket(2.92, 0.0215, 0.236);
-  // folding knife with its clip
-  const ka = 1.35; box(ka, [[0.2, 0.0105, 0.0055, 0.01], [0.285, 0.0125, 0.006, 0.01], [0.304, 0.0115, 0.006, 0.01], [0.312, 0.007, 0.0045, 0.01]], '#15171a', M.dark, 3); s.lock([surf(ka, 0.3, 0.0165), surf(ka, 0.285, 0.0235), surf(ka, 0.21, 0.0245), surf(ka, 0.2, 0.027)], () => [0.0042, 0.0012], { col: '#c4c6c6', mat: M.steel, b, n: 8, seg: 6, up: N(ka) }); stud(ka, 0.3, 0.0165, 0.0035, '#d6d6d2');
-  // rolled bandage and a small vial
-  const ba = 2.12; for (const [d, y] of [[-0.14, 0.248], [0.17, 0.24]]) { const c = surf(ba + d, y, 0.0105); if (d < 0) { s.loft([0, 0.1, 0.9, 1].map((t, i) => ({ c: [c.x, y - 0.03 + t * 0.056, c.z], rx: [0.0095, 0.0115, 0.0115, 0.0095][i], rz: [0.0095, 0.0115, 0.0115, 0.0095][i], b })), { seg: 14, col: '#e6dfcd', mat: M.cloth, capA: true, capB: true }); } else vial(ba + d, y - 0.03, 0.0105, 0.0085, 0.052, '#58a05a'); }
-  // steel rod under a strap that folds over the top
-  const ra = 2.92; box(ra, [[0.2, 0.0075, 0.006, 0.009], [0.278, 0.0078, 0.006, 0.009], [0.286, 0.006, 0.0045, 0.009]], '#b9bcbd', M.steel, 3);
-  s.lock([surf(ra, 0.262, 0.0), surf(ra, 0.295, 0.004), surf(ra, 0.294, 0.018), surf(ra, 0.255, 0.0245), surf(ra, 0.196, 0.0245)], () => [0.0098, 0.0022], { col: web, mat: M.cloth, b, n: 14, seg: 6, up: N(ra) });
-  box(ra, [[0.178, 0.0115, 0.0016, 0.0235], [0.206, 0.0115, 0.0016, 0.0255]], C.leather); stud(ra, 0.192, 0.0275, 0.0042);
+  const pocket = (a, w, y1) => { box(a, [[0.157, w * 0.92, 0.009, 0.006], [0.163, w, 0.0115, 0.008], [y1 - 0.006, w, 0.0125, 0.009], [y1, w * 0.96, 0.011, 0.008]], webL, M.cloth); }; pocket(AT.knife, 0.019, 0.226); pocket(AT.digger, 0.027, 0.212); pocket(AT.fire, 0.021, 0.226);
+}
+/** What sticks out of its pockets; every make looks different, see ankle.js. */
+export function buildAnkleTools(s, k, { knife, digger, fire }) {
+  const { C, M } = k, b = SHIN, surf = shin, { box, stud, N, vial } = kit(s, k, surf, b), a = AT.knife, d = AT.digger, f = AT.fire, strap = (q, y, w = 0.0098) => { s.lock([surf(q, y + 0.036, 0.0), surf(q, y + 0.05, 0.006), surf(q, y + 0.046, 0.021), surf(q, y + 0.012, 0.0265), surf(q, y - 0.03, 0.0255)], () => [w, 0.0022], { col: '#24262a', mat: M.cloth, b, n: 14, seg: 6, up: N(q) }); stud(q, y - 0.02, 0.0285, 0.0042); };
+  const up = (q, [x, y], o = 0.012) => surf(q, y, o).add(V(Math.cos(q), 0, -Math.sin(q)).multiplyScalar(x)), flat = (q, pts, o, col, mat, th = 0.006) => s.plate((u, v) => { const n = pts.length - 1, t = v * n, i = Math.min(n - 1, Math.floor(t)), w = t - i, y = lerp(pts[i][0], pts[i + 1][0], w), l = lerp(pts[i][1], pts[i + 1][1], w), r = lerp(pts[i][2], pts[i + 1][2], w); return up(q, [lerp(l, r, u), y], o); }, { nu: 10, nv: 18, th, col, mat, rim: col, b, ax: surf(q, 0.24, -0.03) });
+  // the grip of the knife
+  const grip = { iron: ['#4a2d18', '#b9a06a', M.leather, 0], shell: ['#8a3a46', '#f4e2d4', M.bone, 0.004], scale: ['#2f9a70', '#e0a63c', M.scale, 0.011] }[knife]; box(a, [[0.2, 0.0095, 0.0055, 0.01], [0.222, 0.0155, 0.007, 0.011], [0.232, 0.0155, 0.007, 0.011], [0.236, 0.01, 0.0065, 0.011]], grip[1], M.brass, 3); box(a, [[0.236, 0.0098, 0.0068, 0.011], [0.262, 0.0122, 0.0078, 0.012], [0.3, 0.0105, 0.0072, 0.013], [0.318, 0.0125, 0.0078, 0.014]], grip[0], grip[2], 2.6); box(a, [[0.318, 0.0118, 0.0074, 0.014], [0.33 + grip[3], 0.0125, 0.0078, 0.0155], [0.336 + grip[3] * 1.6, 0.006, 0.0045, 0.017]], grip[1], M.brass, 2.4); strap(a, 0.208, 0.0066);
+  // the folded digging tool
+  if (digger === 'axe') { flat(d, [[0.214, -0.007, 0.007], [0.25, -0.0085, 0.0085]], 0.013, '#8a5c33', M.leather, 0.012); box(d, [[0.246, 0.014, 0.0085, 0.013], [0.276, 0.014, 0.0085, 0.013]], '#6a7178', M.steel, 4); flat(d, [[0.232, 0.03, 0.04], [0.243, 0.013, 0.0415], [0.261, 0.0125, 0.043], [0.279, 0.013, 0.0415], [0.29, 0.03, 0.04]], 0.013, '#c3cacd', M.steel, 0.006); flat(d, [[0.252, -0.036, -0.012], [0.27, -0.037, -0.012]], 0.013, '#8c949a', M.steel, 0.005); }
+  else { const shell = digger === 'shell', P = shell ? [[0.2, -0.019, 0.019], [0.232, -0.0235, 0.0235], [0.258, -0.0245, 0.0245], [0.276, -0.02, 0.02], [0.289, -0.0125, 0.0125], [0.296, -0.004, 0.004]] : [[0.2, -0.0205, 0.0205], [0.262, -0.0205, 0.0205], [0.28, -0.0165, 0.0165], [0.293, -0.008, 0.008], [0.297, -0.002, 0.002]]; flat(d, P, 0.014, shell ? '#ecd6bf' : '#8f979d', shell ? M.bone : M.steel, 0.006); if (shell) for (let i = -2; i <= 2; i++) s.lock([up(d, [i * 0.004, 0.212], 0.0185), up(d, [i * 0.0078, 0.25], 0.0195), up(d, [i * 0.0062, 0.28], 0.0185)], () => [0.0015, 0.0012], { col: i % 2 ? '#d79a8c' : '#b9855e', mat: M.bone, b, n: 8, seg: 5, up: N(d) }); else s.lock([up(d, [0, 0.212], 0.0185), up(d, [0, 0.27], 0.0185)], () => [0.003, 0.002], { col: '#5d646a', mat: M.steel, b, n: 6, seg: 6, up: N(d) }); }
+  strap(d, 0.197, 0.0085);
+  // the fire starter
+  if (fire === 'glass') { const c = up(f, [0, 0.262], 0.014), n = N(f); s.disc(c, n, 0.0175, 0.003, '#c8f2f4', M.glass, b, 20, 0.006); s.lock(Array.from({ length: 21 }, (_, i) => { const q = (i / 20) * TAU; return up(f, [Math.cos(q) * 0.0185, 0.262 + Math.sin(q) * 0.0185], 0.0155); }), () => [0.0032, 0.0032], { col: '#d2a04a', mat: M.brass, b, n: 32, seg: 6 }); box(f, [[0.212, 0.0035, 0.0035, 0.013], [0.243, 0.0035, 0.0035, 0.013]], '#6b3f20'); }
+  else if (fire === 'drake') { box(f, [[0.214, 0.0085, 0.0065, 0.013], [0.24, 0.0125, 0.0095, 0.014], [0.262, 0.0105, 0.008, 0.014], [0.279, 0.004, 0.0035, 0.014]], '#3fc48d', M.scale, 2); for (const y of [0.229, 0.235]) box(f, [[y, 0.0125, 0.0098, 0.014], [y + 0.0035, 0.0125, 0.0098, 0.014]], '#e0a63c', M.brass, 2); }
+  else { box(f, [[0.2, 0.0065, 0.0055, 0.011], [0.262, 0.0068, 0.0055, 0.011], [0.268, 0.0055, 0.0045, 0.011]], '#4a4f54', M.steel, 3); box(f, [[0.262, 0.0078, 0.0066, 0.011], [0.284, 0.0078, 0.0066, 0.011], [0.29, 0.005, 0.004, 0.011]], '#a5502a', M.leather, 3); }
+  strap(f, 0.196, 0.0082); void vial; void C;
 }

@@ -5,6 +5,7 @@ import { Skin, M as HM, creatureMaterial } from '../player/skin.js';
 import { PLANTS } from '../world/flora.js';
 import { foliageMaterial } from '../world/vegetation.js';
 import { U } from '../render/shared.js';
+import { Plates } from './plates.js';
 import { clamp, clamp01, damp, lerp, rng, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, UP = V(0, 1, 0);
@@ -36,7 +37,7 @@ function build(s) {
   // below the rim: a lip, then the pale underside
   s.sheet([[1, 0], [1.012, -0.1], [0.95, -0.2], [0.8, -0.34], [0.55, -0.46], [0.001, -0.5]].map(([k, y], j) => Array.from({ length: n + 1 }, (_, i) => { const p = top(((i % n) / n) * TAU, 1); return s.v(V(p.x * k, p.y + y, p.z * k), j < 2 ? C.dark : j < 3 ? C.leg : C.pale, j < 2 ? M.rock : M.shell, B); })));
   // smaller stones grown onto the shell
-  for (let i = 0; i < 16; i++) { const a = r() * TAU, q = 0.25 + 0.68 * r(), p = top(a, q, -0.02), R = 0.11 + 0.17 * r() * r() + (i < 4 ? 0.14 : 0); s.ball(p, { x: R * (0.9 + 0.4 * r()), y: R * 0.75, z: R * (0.9 + 0.4 * r()) }, tint(p, a, q).lerp(C.rock, 0.4), M.rock, B, 7); }
+  for (let i = 0; i < 16; i++) { const a = r() * TAU, q = 0.25 + 0.68 * r(), p = top(a, q, -0.02), R = 0.11 + 0.17 * r() * r() + (i < 4 ? 0.14 : 0), from = s.p.length / 3; s.ball(p, { x: R * (0.9 + 0.4 * r()), y: R * 0.75, z: R * (0.9 + 0.4 * r()) }, tint(p, a, q).lerp(C.rock, 0.4), M.rock, B, 7); s.plates.push({ bone: 'body', p: p.clone(), from, to: s.p.length / 3 }); }
   // mouth plates, and two milky domes where eyes used to be
   for (const d of [1, -1]) { s.ball(V(d * 0.27, 1.2, 1.78), { x: 0.25, y: 0.33, z: 0.14 }, C.pale, M.shell, B, 10); s.ball(V(d * 0.62, 1.33, 1.74), { x: 0.13, y: 0.24, z: 0.12 }, C.legT, M.shell, B, 9); s.ball(V(d * 0.95, 1.46, 1.72), 0.13, '#d9d3c2', M.eye, B, 10); }
 
@@ -84,9 +85,9 @@ function lights(bones) {
 export function buildCrab(env, atlas) {
   const index = Object.fromEntries(NAMES.map((n, i) => [n, i])), bones = {}, list = [], F = 1 / SIZE;
   for (const n of NAMES) { const [p, x, y, z] = BONES[n], b = new THREE.Bone(), q = p ? BONES[p] : [0, 0, 0, 0]; b.name = n; b.position.set((x - q[1]) * F, (y - q[2]) * F, (z - q[3]) * F); if (p) bones[p].add(b); bones[n] = b; list.push(b); }
-  const root = new THREE.Group(), mat = creatureMaterial(env), skeleton = new THREE.Skeleton(list), s = new Skin(index); root.add(bones.body); build(s); const geo = s.geometry(); geo.scale(F, F, F);
+  const root = new THREE.Group(), mat = creatureMaterial(env), skeleton = new THREE.Skeleton(list), s = new Skin(index); s.plates = []; root.add(bones.body); build(s); const geo = s.geometry(); geo.scale(F, F, F);
   const mesh = new THREE.SkinnedMesh(geo, mat.material); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); root.updateMatrixWorld(true); skeleton.calculateInverses(); mesh.bind(skeleton, new THREE.Matrix4()); if (atlas) garden(bones.body, atlas); root.scale.setScalar(SIZE);
-  return { root, bones, damage: mat.damage, temper: lights(bones).value };
+  return { root, bones, damage: mat.damage, temper: lights(bones).value, plates: new Plates(mesh, s.plates.map((o) => ({ ...o, p: o.p.multiplyScalar(F) })), bones, (n) => V(...BONES[n].slice(1)).multiplyScalar(F)) };
 }
 
 const X = V(), Y = V(), Z = V(), A = V(), H = V(), N = V(), m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qb = new THREE.Quaternion(), eu = new THREE.Euler();

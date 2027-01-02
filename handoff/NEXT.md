@@ -1,6 +1,6 @@
 # Gatherer: what is left to do
 
-Handover of 1 January 2027, for the agent that continues this work. It assumes you know nothing about the earlier session. Read it to the end before you change anything. Every box of task 2 is ticked: ask the user what comes next, or offer the ideas listed there. The desert map (task 3) is paused: do not start it unless the user asks.
+Handover of 1 January 2027, for the agent that continues this work. It assumes you know nothing about the earlier session. Read it to the end before you change anything. Carry on with the first open box of task 2b. The desert map (task 3) is paused: do not start it unless the user asks.
 
 Gatherer is a browser game in `d:\DEVELOP4Fun\Gatherer` (Three.js 0.188, Vite 8, all art and sound made in code). Third person, keyboard and mouse or controller. The player lives among enormous creatures that are too strong to hunt, so the game is about planning, sneaking, luring, trapping, gathering and getting home again.
 
@@ -35,10 +35,29 @@ The user, on 1 January 2027: "pause the desert map, maybe for later, right now i
 
 - [x] **Asked for by the user: live, not committed yet.** Footsteps that match the ground (`src/core/steps.js`, `src/world/ground.js`, `tread` in `landmarks.js`), for paws and landings too. In the village and at home (`HAVEN` in `main.js`, `player.haven`) stamina and food are not used up, and coming back heals the hunter. Nobody has heard the new steps, they were measured: about 7 dB louder than the old ones.
 
+### 2b. The user's list of nine (current, in any order that makes sense)
+
+The user's own words, 1 January 2027. Tick a box when it is live in the project.
+
+- [x] 1. **Live, not committed yet** (`src/world/webs.js`, `src/craft/loom.js`, `snare.js`, states `tangled` in `beast.js`). "add another other trap, like kind of a spider like trap that can be put next to a there [tree], that also inmobilices the monster for a moment" (four photos of orb webs: dew on the threads, one made of tape between tree trunks, one lit at night, one with its spider)
+- [x] 2. **Live, not committed yet** (`src/creatures/plates.js`, `src/world/spoils.js`, `loose`/`part`/`mend` in `beast.js`, `prise` in `main.js`). "when the monster is a sleep of trap you can try removing a part of them in the case of the dragon you could take one of their scales off"
+- [x] 3. **Live, not committed yet** (`tread`, `loud`, `hush` in `src/pets/pet.js`, `treads` in `main.js`). "when the pet have their own stats such as silence, so if the pet is following you and have a high noise value could alert the creatures faster"
+- [x] 4. **Live, not committed yet** (`src/town/kitchen.js`, cook and guest in `villagers.js`, `src/player/eating.js`, `src/player/boons.js`, `src/world/fires.js`, `dine`/`mealtime`/`suit` in `main.js`). 40 baht, dish of the day, everything full, and a boon for some minutes. Point 5 reuses `eating`, `fires` and `boons`. "add a place in town, where you can eat food, you pay a little of money for it, it fully restore eveything"
+- [x] 5. **Live, not committed yet** (`src/craft/dishes.js` recipes and `SERVE`, `plate.js` models, `stove.js` scene, `serve`/`aftertaste` in `main.js`, hearth in `home.js`, wild rice `khao`). Six dishes, cooked at the hearth at home or the camp fire; `Craft.open(true)` opens the cooking book. "add some food crafting, and have an animation when eating it depending of the food, if its a onigiri (example), well you can eat it while walking"
+- [x] 6. **Live, not committed yet** (`src/player/flasks.js` bottles, `Belt`, models; `src/craft/still.js` brewing scene, recipes `small` and `long` with `pick`; `carry()` in `hunter.js`; `LEGS` in `wardrobe.js`; `quaff`, `kitAct`, `showLeg` in `main.js`; `drawKit` in `hud.js`; `motes.js`). Mushroom decides colour and effect, spare bottles stand on the shelf at home. "have an alternative inventory for the leg pocket, where you can put small bottles, this bottles will be cratable with the mushrooms, so depending on which bottles you have if you have 3 yellos bottles equip, they show on the pocket, the same for the long ones, so it's 4 small bottles 3 big bottles, this can be unequiped, becase it reduces a little bit of endurance and speed"
+- [x] 7. **Live, not committed yet** (`src/player/ankle.js` makes, effects and `Ankle`; `blades.js` hand models; `buildAnkleTools` in `gear.js`, `strap()` in `hunter.js`; `src/world/campfire.js`; `strapOn`, `kindle`, `light`, `firelight` in `main.js`; `drawAnkle` in `hud.js`). Kit screen, second page, sel 15 to 23. The rain rules of the fire starters (`rain` in `does`) wait for point 9. "for the ankle poket also anohter inventory, where you equip a knife, an small shovel/axe and a fire starter, (you chan change the models, also this will have their own skins based on the type of knife you have or shovel/axe or fire starter"
+- [x] 8. **Live, not committed yet.** Swimming, diving (also under a rider) and waiting on the bank by `can` in `src/pets/species.js`. Flying: the Lantern Hornbill Tong (`hornbill.js` model, `birdrig.js` movement, `bird.js` flight, `petOf` picks the class); it hatches from a Cloud Egg laid in the shelter's straw (`src/town/brood.js`, one night), flies from growth 0.2. "some pets may be able to dive, swim, fly, others don't, so if they cannot swim they be automaticly change into stay when you enter in water, if they cannot dive they will just follow around at the surface area, if they can fly, well they be following flying some times and sometimes just walking, right now for nim he can dive and swim"
+- [x] 9. **Live, not committed yet.** `src/world/weather.js` (kinds and odds in `SORTS`, clothes in `SHIELD`, light in `veil`, rain and lightning); `skies`, `foretell`, `shelter` in `main.js`; creatures through `hush`, `smell`, `clear`, `idles`, `startle` in `beast.js`; pets `weather` in `species.js`; the forecaster is the `seer` in `villagers.js`. For a test: `__game.weather.forced = { kind: "storm", from: 8, to: 20 }`. "make environment event, such as rain, strong gale, sunny, haze, soft rain, thunder storm, have a npc that tells you for the day if one of these events will hapen on the day, this are somewhat rare, so make them have a low probablility, the day usually is normal, so no events, this events will affect behavior, for monsters and pets, they could also affect player, but the outfits could regulate this affects for the player."
+
+#### Designs already decided for the open boxes
+
+- **Ankle pouch (7):** knife (faster prising), spade or axe (faster pits), fire starter (a small fire in the field with `Fires`). Several models each, better ones from drake scales and crab shell, changed in the wardrobe at home.
+- **Flying pet (8):** a big hornbill that flies sometimes and walks sometimes and cannot swim.
+- **Weather (9):** rare. A villager tells at the start of the day whether something is coming. Clothes regulate the effect on the player (multiply in `suit()`).
+
 #### Ideas for the next one
 
 - **More creatures:** something that watches the five nests on the stone towers (nobody guards them), and a herd that flees.
-- Not told to the user yet: prise a loose scale off the drake's back while it sleeps, is drugged or trapped.
 
 ### 3. Desert map (paused by the user, "maybe for later")
 

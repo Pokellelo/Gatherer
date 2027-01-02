@@ -21,14 +21,15 @@ export class Pet extends Walker {
   /** save: whatever data() returned earlier, or just { species }. */
   constructor(world, save) {
     const sp = SPECIES[save.species]; super(world, sp); this.sp = sp; this.species = save.species;
-    this.name = save.name || sp.pet; this.growth = clamp(save.growth ?? 1, 0, 1); this.food = clamp(save.food ?? 85, 0, 100); this.inv = { ...save.inv }; this.health = Number.isFinite(save.health) ? clamp(save.health, 0, this.maxHealth) : this.maxHealth;
+    this.name = save.name || sp.pet; this.growth = clamp(Number.isFinite(save.growth) ? save.growth : 1, 0, 1); this.food = clamp(Number.isFinite(save.food) ? save.food : 85, 0, 100); this.inv = { ...save.inv }; this.health = Number.isFinite(save.health) ? clamp(save.health, 0, this.maxHealth) : this.maxHealth;
     this.wound = clamp(+save.wound || 0, 0, 100); this.leg = clamp(Math.round(+save.leg || 0), 0, 3); this.dressed = !!save.dressed && this.wound > 0; // an injury: 0 none .. 100. It limps on that leg, and heals far quicker once dressed
     this.daze = 0; this.strain = 0; this.plan = 0; this.spin = 1; this.jink = 0; this.quick = true; this.frozen = false; this.rush = 0; this.roll = { t: 1, side: 1 };
     const m = sp.build(world.env); this.model = m.root; this.seat = m.seat; this.tack = m.tack; this.bare = m.bare; this.lash = m.lash; this.haul = null; this.attend = 0; // haul: the big find strapped onto its back. attend: seconds it stands still to be loaded
-    this.damage = m.damage; this.bones = m.bones; this.wraps = m.wraps || []; this.rig = new QuadRig(m); this.model.rotation.order = 'YXZ';
+    this.damage = m.damage; this.bones = m.bones; this.wraps = m.wraps || []; this.rig = new (sp.rig || QuadRig)(m); this.model.rotation.order = 'YXZ';
     this.load = new Basket(m.packs.bone, m.packs.shapes.map((s) => slotsFor(s, m.packs.origin, { inset: 0.045, each: m.packs.each, layers: 0.16 })).reduce((a, b) => a.flatMap((x, i) => [x, b[i]]))); this.load.group.visible = true;
     this.crumbs = []; this.moving = false; this.rider = null; this.turn = 0; this.stuck = 0; this.idle = 0; this.safe = 99; this.hit = 0; this.down = this.health <= 0;
     this.order = ORDERS[save.order] && save.order !== 'lure' ? save.order : 'follow'; this.post = Array.isArray(save.post) && save.post.every(Number.isFinite) ? save.post : null; this.home = !!save.home; if (!this.post) this.order = 'follow'; if (this.home) this.lodge(); this.noise = 0; // noise: how far its calls carry right now, in metres
+    this.hush = clamp(+save.hush || 0, 0, 1); this.soft = false; this.waits = false; this.sink = this.sinkV = this.want = this.tip = 0; this.heave = null; this.air = 100; this.gulp = false; this.bankT = 0; // hush: how well it has learned to tread softly. waits: on the bank, because the hunter is in the water. sink: metres below its surface swim, want: where it would like to be
     this.applyGrowth(); this.load.fill(this.inv);
   }
   /** A big find goes onto its back, or null takes it off; cloth and ropes are cut to fit. */
@@ -42,7 +43,7 @@ export class Pet extends Walker {
   flank(p) { const s = this.model.scale.x, dx = p.x - this.pos.x, dz = p.z - this.pos.z, a = Math.sin(this.yaw), c = Math.cos(this.yaw), x = dx * c - dz * a, z = dx * a + dz * c; return Math.abs(p.y - this.pos.y) < 0.8 && Math.abs(z) < 0.95 * s && Math.abs(x) > 0.35 * s && Math.abs(x) < 1.7 * s ? Math.sign(x) : 0; }
   /** Calm enough to have something put on its back or taken off it. */
   get steady() { return !this.rider && !this.threat && this.daze <= 0 && this.grounded && !this.swimming && this.speed < 1.6; }
-  data() { const { species, name, growth, food, health, inv, order, home, wound, leg, dressed } = this; return { species, name, growth, food, health, inv, home, haul: this.haul?.kind, wound: Math.round(wound * 10) / 10, leg, dressed, order: order === 'lure' ? 'follow' : order, post: this.post }; }
+  data() { const { species, name, growth, food, health, inv, home, wound, leg, dressed } = this, order = this.waits ? 'follow' : this.order; return { species, name, growth, food, health, inv, home, hush: Math.round(this.hush * 1000) / 1000, haul: this.haul?.kind, wound: Math.round(wound * 10) / 10, leg, dressed, order: order === 'lure' ? 'follow' : order, post: this.post }; }
   /** Left at the shelter at home: it roams the yard, eats hay and rests until somebody takes it along. */
   lodge() { this.order = 'wander'; this.home = true; this.post = [HOME.x + 7, HOME.z + 4]; this.goal = null; this.rests = 1; this.mark = null; this.crumbs.length = 0; this.called = this.moving = false; this.noise = 0; }
 
@@ -51,6 +52,10 @@ export class Pet extends Walker {
   get maxHealth() { return Math.round(this.by(this.sp.health)); }
   get capacity() { return Math.round(this.by(this.sp.carry)); }
   get carried() { return sum(this.inv); }
+  /** How loud its steps are: size and load against what it has learned. */
+  get loud() { return this.by(this.sp.tread) * (1 + (this.tacked ? 0.35 * Math.min(1, this.carried / this.capacity) : 0) + (this.haul ? 0.2 : 0)) * lerp(1, 0.5, this.hush); }
+  /** How many metres away a step can be heard at a speed. */
+  tread(v = this.speed, soft = this.soft) { return (2.5 + v * 2.6) * this.loud * (soft ? 0.55 : 1); }
   /** How far its health can come back by itself while the wound is open. */
   get cap() { return this.maxHealth * (1 - 0.7 * (this.wound / 100)); }
   get lame() { return this.wound > LAME; }
@@ -58,16 +63,22 @@ export class Pet extends Walker {
   get heals() { return this.wound / (HEAL[this.dressed ? 1 : 0] + (this.home ? HEAL[2] : 0)); }
   /** The beast that is after it right now, or null. */
   get chased() { const b = this.world.landmarks.beast; return b?.active && b.prey === this && b.mood === 'angry' && !this.down ? b : null; }
+  /** Water does not stop it. */
+  get wading() { return this.sp.can.swim; }
   /** An angry beast close by, whoever it is after: nothing to stand beside. */
   get threat() { const b = this.world.landmarks.beast; if (!b?.active || b.mood !== 'angry' || this.down || this.home) return null; return b.prey === this || Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z) < (this.shy ? 18 : 13) ? b : null; }
   /** Changes whenever it looks different enough for a new picture. */
   get looks() { return `${Math.round(this.growth * 20)}${this.dressed ? this.leg : ''}${Math.round((1 - this.health / this.maxHealth) * 4)}${this.down}${this.haul?.kind || ''}`; }
   /** Top speed right now; hunger and injuries slow it down. */
-  get top() { return this.by(this.sp.speed) * (this.food <= 0 ? 0.55 : lerp(0.8, 1, smooth(0, 30, this.food))) * lerp(0.6, 1, smooth(0, 0.45, this.health / this.maxHealth)) * lerp(1, 0.62, this.wound / 100) * (this.haul ? 0.82 : 1); }
+  get top() { return this.by(this.sp.speed) * (this.food <= 0 ? 0.55 : lerp(0.8, 1, smooth(0, 30, this.food))) * lerp(0.6, 1, smooth(0, 0.45, this.health / this.maxHealth)) * lerp(1, 0.62, this.wound / 100) * (this.haul ? 0.82 : 1) * this.climate; }
+  /** What the weather does to its pace. */
+  get climate() { const w = this.world.weather, s = this.sp.weather; return w && s ? lerp(1, s.rain, clamp(w.rain, 0, 1)) * lerp(1, s.heat, w.heat) : 1; }
+  /** Thunder. It crouches where it is, unless the hunter is right beside it. Returns true if it was frightened. */
+  scare(player) { if (!this.sp.weather?.thunder || this.rider || this.down || this.home || this.haven || this.aloft || this.swimming || this.chased || this.pos.distanceTo(player.pos) < 5) return false; this.attend = 2.6; this.cower = 2.6; return true; }
   get stage() { return STAGES.find(([g]) => this.growth < g)[1]; }
   /** Big enough for saddle and panniers. */
   get tacked() { return this.growth >= this.sp.ride; }
-  get rideable() { return this.tacked && !this.down && !this.lame && !this.haul; }
+  get rideable() { return this.sp.rides !== false && this.tacked && !this.down && !this.lame && !this.haul; }
   /** Why it cannot take a big find onto its back, or nothing if it can. */
   get unfit() { return !this.sp.hauls ? `${this.name} cannot carry anything this big` : !this.tacked ? `${this.name} is still too small to carry it` : this.haul ? `${this.name} already carries the ${this.haul.def.name}` : this.down || this.lame ? `${this.name} is too badly hurt to carry it` : ''; }
   /** Returns true when it reaches a new stage. */
@@ -95,7 +106,7 @@ export class Pet extends Walker {
   get room() { return this.capacity - this.carried; }
 
   live(dt) {
-    const work = this.rider ? (this.sprinting ? 3.2 : 1.5) : this.order === 'lure' ? 5 : 1; this.food = Math.max(0, this.food - (this.haven ? 0 : dt * this.sp.hunger * work)); this.safe += dt; this.hit = Math.max(0, this.hit - dt * 2.4);
+    const work = this.rider ? (this.sprinting ? 3.2 : 1.5) : this.order === 'lure' ? 5 : 1; this.food = Math.max(0, this.food - (this.haven ? 0 : dt * this.sp.hunger * work * (1 + 0.4 * (this.world.weather?.heat || 0)))); this.safe += dt; this.hit = Math.max(0, this.hit - dt * 2.4);
     const cap = this.cap, gain = (n) => (this.health = Math.max(this.health, Math.min(cap, this.health + n))); this.strain = Math.max(0, this.strain - dt * 0.06);
     if (this.home) { this.food = Math.min(100, this.food + dt * HAY); gain(dt * 3); }
     if (this.food <= 0 && !this.haven) this.health = Math.max(Math.min(this.health, this.maxHealth * 0.25), this.health - dt * 0.6);
@@ -108,44 +119,61 @@ export class Pet extends Walker {
   onLand(v) { this.rig.land(v); if (this.haul && v > 12) this.events.push('jolt'); const d = fallDamage(v); if (d) { this.hurt(d * 0.7, Math.max(0, d - 25) * 0.5); this.rider?.hurt(d * 0.45); } }
 
   // --- ridden -----------------------------------------------------------------------------------
-  drive(dt, input, camYaw) {
+  drive(dt, input, camYaw, camPitch = 0.16) {
     const w = this.world, mag = Math.hypot(input.move.x, input.move.y), prev = this.yaw; let target = 0; this.sprinting = false; this.depth = w.data.waterLevel(this.pos.x, this.pos.z) - w.ground(this.pos.x, this.pos.z, this.pos.y);
     if (mag > 0.05) {
       const diff = wrapAngle(camYaw + Math.atan2(input.move.x, -input.move.y) - this.yaw), rate = lerp(4.2, 2.1, smooth(2, 11, this.speed));
-      this.yaw += clamp(diff * 7, -rate, rate) * dt; this.sprinting = !!input.sprint && mag > 0.5 && !this.swimming;
-      target = this.swimming ? this.by(this.sp.swim) : this.sprinting ? this.top : Math.min(this.top, this.by(this.sp.trot) * Math.min(1, mag / 0.9)); target *= 1 - 0.6 * smooth(0.7, 2.6, Math.abs(diff)); target = this.terrain(target);
+      this.yaw += clamp(diff * 7, -rate, rate) * dt; this.sprinting = !!input.sprint && mag > 0.5;
+      target = this.swimming ? this.by(this.sp.swim) * (this.sprinting ? 1.35 : 1) : this.sprinting ? this.top : Math.min(this.top, this.by(this.sp.trot) * Math.min(1, mag / 0.9)); target *= 1 - 0.6 * smooth(0.7, 2.6, Math.abs(diff)); target = this.terrain(target);
     }
     if (input.hit('dodge') && this.grounded && !this.swimming) { this.grounded = false; this.vy = this.sp.jump; this.pos.y += 0.02; this.events.push('leap'); }
+    if (this.swimming && this.sp.can.dive) { const a = camPitch - 0.16, k = Math.abs(a) < 0.1 ? 0 : a - Math.sign(a) * 0.1, V = this.by([1.4, 2.7]) * (this.sprinting ? 1.3 : 1); this.heave = this.rider?.air <= 0 ? -V : input.low ? V : input.rise ? -V * 1.15 : this.sink > 0.15 && mag > 0.05 ? Math.sin(clamp(k * 1.25, -1.3, 1.3)) * this.speed : 0; }
     this.go(dt, target, this.grounded ? 9 : this.swimming ? 5 : 2, 14); this.finish(dt, prev, 0);
   }
   terrain(v) {
     const w = this.world, p = this.pos; if (!this.grounded || this.swimming || w.landmarks.walkHeight(p.x, p.z) !== null) return v; const g = w.data.gradient(p.x, p.z, this.g), up = g.x * Math.sin(this.yaw) + g.y * Math.cos(this.yaw);
     return v * (up > 0 ? 1 - 0.55 * smooth(0.3, 1.2, up) : 1) * (1 - 0.4 * smooth(0.1, 0.6, this.depth));
   }
-  go(dt, target, acc, dec) { this.speed += clamp(target - this.speed, -dec * dt, acc * dt); this.step(Math.sin(this.yaw) * this.speed * dt, Math.cos(this.yaw) * this.speed * dt); this.settle(dt); }
+  /** Water too deep for one that cannot swim, right in front of it. */
+  bank(s = 1) { if (this.sp.can.swim || this.swimming || !this.grounded) return false; const p = this.pos, w = this.world, r = (this.radius + 0.4 + this.speed * 0.2) * s, x = p.x + Math.sin(this.yaw) * r, z = p.z + Math.cos(this.yaw) * r; return w.data.waterLevel(x, z) - w.ground(x, z, p.y) > this.float * 0.8; }
+  /** Up and down in the water, towards this.want or as its rider wishes (this.heave, metres per second). It has to come up for air. */
+  plunge(dt) {
+    const was = this.sink, s = this.model.scale.x; let tip = 0; if (!this.swimming) { this.sink = this.sinkV = 0; this.air = Math.min(100, this.air + dt * 60); this.gulp = false; } else if (was || this.want || this.heave > 0) {
+      const p = this.pos, w = this.world, max = Math.max(0, this.depth - this.float - 0.06), under = was > 0.9 * s; this.air = clamp(this.air + dt * (under ? (w.depths?.air(p.x, p.y + 0.8 * s, p.z) ? 40 : -100 / this.sp.breath) : 55), 0, 100); if (this.air < 10) this.gulp = true; else if (this.air > 96) this.gulp = false;
+      const v = this.gulp ? -2.2 : this.heave ?? clamp((Math.min(this.want, max) - was) * 1.8, -2.3, 2.3); this.sinkV += (v - this.sinkV) * damp(4, dt); this.sink = clamp(was + this.sinkV * dt, 0, max); if (this.sink === 0 || this.sink === max) this.sinkV *= 0.6;
+      if (this.sink > 0.1 && w.depths) { const c = (this.mid ||= new THREE.Vector3()).set(p.x, w.data.waterLevel(p.x, p.z) - this.float - this.sink + 0.6 * s, p.z), y = c.y; if (w.depths.push(c, 0.55 * s)) { p.x = c.x; p.z = c.z; this.sink = clamp(this.sink - (c.y - y), 0, max); } }
+      const L = 0.9 * s; if (was <= L && this.sink > L) this.events.push('dive'); else if (was > L && this.sink <= L) this.events.push('surface'); tip = this.sink > 0.05 ? Math.atan2(this.sinkV, Math.max(1.6, this.speed)) * 0.8 : 0;
+    } this.tip += (tip - this.tip) * damp(4, dt); this.want = 0; this.heave = null;
+  }
+  go(dt, target, acc, dec) {
+    this.bankT = Math.max(0, this.bankT - dt); if (target > 0 && this.bank()) { target = 0; this.speed = Math.min(this.speed, 0.4); if (!this.bankT) this.events.push('bank'); this.bankT = 1.5; } this.plunge(dt); this.speed += clamp(target - this.speed, -dec * dt, acc * dt); this.step(Math.sin(this.yaw) * this.speed * dt, Math.cos(this.yaw) * this.speed * dt); this.settle(dt);
+  }
   finish(dt, prevYaw, lookYaw) {
-    this.turn += (wrapAngle(this.yaw - prevYaw) / Math.max(dt, 1e-3) - this.turn) * damp(10, dt); this.sniffT = Math.max(0, (this.sniffT || 0) - dt); this.live(dt); this.load.update(dt);
+    this.turn += (wrapAngle(this.yaw - prevYaw) / Math.max(dt, 1e-3) - this.turn) * damp(10, dt); this.sniffT = Math.max(0, (this.sniffT || 0) - dt); this.cower = Math.max(0, (this.cower || 0) - dt); this.live(dt); this.load.update(dt);
     this.model.position.copy(this.pos); this.model.rotation.y = this.yaw; this.tumble(dt);
-    this.rig.update(dt, { speed: this.speed, turn: this.turn, grounded: this.grounded, vy: this.vy, swimming: this.swimming, limp: smooth(3, 38, this.wound) * (this.dressed ? 0.6 : 1), leg: this.leg, lie: this.down || this.frozen || (!this.rider && this.idle > 14), sniff: this.sniffT > 0 || (!this.rider && this.idle > 2 && Math.sin(this.idle * 0.7) > 0.45), lookYaw }, (x, z) => this.world.ground(x, z, this.pos.y + 0.6));
+    this.rig.update(dt, { speed: this.speed, turn: this.turn, grounded: this.grounded, vy: this.vy, swimming: this.swimming, limp: smooth(3, 38, this.wound) * (this.dressed ? 0.6 : 1), leg: this.leg, lie: this.down || this.frozen || this.cower > 0 || (!this.rider && this.idle > 14), sniff: this.sniffT > 0 || (!this.rider && this.idle > 2 && Math.sin(this.idle * 0.7) > 0.45), lookYaw }, (x, z) => this.world.ground(x, z, this.pos.y + 0.6));
     if (this.rig.footfall) this.events.push('step');
   }
 
   /** Rolling over after a blow, and lying on one side when it cannot get up. */
   tumble(dt) {
-    const r = this.roll, m = this.model, h = 0.6 * m.scale.x; r.t = Math.min(1, r.t + dt / 0.62); r.lie = (r.lie || 0) + ((this.down ? 1 : 0) - (r.lie || 0)) * damp(3, dt); const e = r.t * (2 - r.t), a = r.side * (e * 2 * Math.PI * (r.t < 1 ? 1 : 0) + r.lie * 0.42); m.rotation.z = a; if (!a) return;
+    const r = this.roll, m = this.model, h = 0.6 * m.scale.x; r.t = Math.min(1, r.t + dt / 0.62); r.lie = (r.lie || 0) + ((this.down ? 1 : 0) - (r.lie || 0)) * damp(3, dt); const e = r.t * (2 - r.t), a = r.side * (e * 2 * Math.PI * (r.t < 1 ? 1 : 0) + r.lie * 0.42); m.rotation.z = a; m.rotation.x = this.tip; if (Math.abs(this.tip) > 0.002) { const f = -h * Math.sin(this.tip); m.position.y += h * (1 - Math.cos(this.tip)); m.position.x += f * Math.sin(this.yaw); m.position.z += f * Math.cos(this.yaw); } if (!a) return;
     const x = h * Math.sin(a) * (r.t < 1 ? 1 : 0); m.position.x += x * Math.cos(this.yaw); m.position.z -= x * Math.sin(this.yaw); if (r.t < 1) m.position.y += h * (1 - Math.cos(a));
   }
 
   // --- on its own feet --------------------------------------------------------------------------
   /** yaw: the way the hunter is looking, where a lure runs off to. */
   command(order, yaw = this.yaw) {
-    const p = this.pos; this.order = order; this.home = false; this.post = order === 'follow' ? null : [p.x, p.z]; this.goal = null; this.rests = 0; this.mark = null; this.crumbs.length = 0; this.idle = 0; this.moving = this.called = order === 'follow'; this.noise = 0; if (order === 'follow' && this.frozen) { this.quick = true; this.frozen = false; } // a whistle breaks the spell
+    const p = this.pos; this.order = order; this.home = this.waits = this.soft = false; this.post = order === 'follow' ? null : [p.x, p.z]; this.goal = null; this.rests = 0; this.mark = null; this.crumbs.length = 0; this.idle = 0; this.moving = this.called = order === 'follow'; this.noise = 0; if (order === 'follow' && this.frozen) { this.quick = true; this.frozen = false; } // a whistle breaks the spell
     if (order === 'lure') { this.lureT = 0; this.callT = 0.5; this.lap = 0; for (const d of [46, 36, 27, 18, 10]) for (const a of [0, 0.3, -0.3, 0.7, -0.7]) { const x = p.x + Math.sin(yaw + a) * d, z = p.z + Math.cos(yaw + a) * d; if (this.open(x, z)) { this.post = [x, z]; return; } } }
   }
   /** Dry, fairly level ground. */
   open(x, z) { const d = this.world.data; return Math.max(Math.abs(x), Math.abs(z)) < PLAY - 5 && d.height(x, z) > d.waterLevel(x, z) + 0.15 && d.slope(x, z) < 0.6; }
   /** One frame of whatever it was told to do. */
-  act(dt, player, camYaw) { 
+  act(dt, player, camYaw) {
+    this.soft = false; if (!this.wading && !this.down && !this.home) { // no swimmer: it waits on the bank until the hunter is out of the water
+      if (player.swimming && this.order === 'follow') { this.command('stay'); this.waits = true; this.events.push('waits'); } else if (this.waits && !player.swimming && player.grounded) { if (this.order === 'stay') { this.command('follow'); this.called = false; } this.waits = false; }
+    }
     const b = this.threat, l = this.world.landmarks.beast; this.attend = b ? 0 : Math.max(0, this.attend - dt); if (!b) this.frozen = false; this.shy = !!b; if (this.daze > 0) this.daze -= dt; if (this.called) this.brave = 3; else this.brave = Math.max(0, (this.brave || 0) - dt); // having come at a whistle it holds out beside the hunter for a moment
     if (b && !(this.brave > 0 && b.state !== 'charge')) this.flee(dt, b, player); else if (!this.brave && !this.down && !this.home && l?.active && l.mood === 'angry' && this.keepOff(dt, l, player)) return; else if (this.order === 'follow' || this.down) { this.noise = 0; this.follow(dt, player, camYaw); } else this.errand(dt, player); }
   /** Calling while it lures. Returns true once it has had enough. */
@@ -207,10 +235,12 @@ export class Pet extends Walker {
     this.depth = this.world.data.waterLevel(p.x, p.z) - this.world.ground(p.x, p.z, p.y); this.sprinting = false;
     const aloft = player.state === 'climb'; if (this.attend > 0) this.idle = 0; if (this.daze > 0 || this.attend > 0) this.moving = false; else if (aloft) { c.length = 0; this.moving = this.called = false; } // waits below while the hunter climbs
     else if (this.down) this.moving = this.called = false; else if (d > 5.2) this.moving = true; else if (d < (this.called ? 2.1 : 2.9)) this.moving = this.called = false;
+    if (player.stance && d < 15 && !this.called) { this.soft = true; if (this.speed > 0.4 && this.hush < 1) { const b = this.world.landmarks.beast; this.hush = Math.min(1, this.hush + (dt / 1500) * (b?.active && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 90 ? 3 : 1)); } } // it copies the way the hunter walks, and learns from it, most of all when it matters
+    if (this.swimming && this.sp.can.dive && player.under > 0.5) this.want = Math.max(0, this.world.data.waterLevel(p.x, p.z) - this.float - t.y - 0.3);
     let target = 0, look = wrapAngle(Math.atan2(t.x - p.x, t.z - p.z) - this.yaw);
     if (this.moving) {
       const g = d > 9 && c.length ? c[0] : [t.x, t.z], diff = wrapAngle(this.skirt(Math.atan2(g[0] - p.x, g[1] - p.z)) - this.yaw); this.yaw += clamp(diff * 5, -3.6, 3.6) * dt;
-      target = d < 6 ? Math.max(1.7, player.speed) : Math.max(player.speed * 1.1 + (d - 6) * 0.55, 3); target = this.terrain(Math.min(this.swimming ? this.by(this.sp.swim) : this.top, target) * (1 - 0.7 * smooth(0.8, 2.4, Math.abs(diff)))); look = 0; this.idle = 0;
+      target = d < 6 ? Math.max(1.7, player.speed) : Math.max(player.speed * 1.1 + (d - 6) * (this.soft ? 0.25 : 0.55), this.soft ? 1.9 : 3); target = this.terrain(Math.min(this.swimming ? this.by(this.sp.swim) : this.top, target) * (1 - 0.7 * smooth(0.8, 2.4, Math.abs(diff)))); look = 0; this.idle = 0;
       this.mark = this.mark || { x: p.x, z: p.z, t: 0 }; this.mark.t += dt; if (Math.hypot(this.mark.x - p.x, this.mark.z - p.z) > 1.2) this.mark = null; else if (this.mark.t > 2.6) { this.mark = null; if (d > 7 && !this.chased) this.near(player, camYaw); }
     } else { this.idle += dt; this.mark = null; }
     if (d > 75 && !aloft && !this.down && !this.chased) this.near(player, camYaw);
@@ -234,7 +264,7 @@ export class Pet extends Walker {
     this.place(best[1], best[2], Math.atan2(t.x - best[1], t.z - best[2])); this.pos.y = w.ground(best[1], best[2], t.y + 2); this.crumbs.length = 0; this.mark = null; this.moving = false; this.idle = 0;
   }
   /** Keep the hunter from walking through the body. */
-  block(p) { const s = this.model.scale.x; for (const [o, r] of [[1.12, 0.2], [0.42, 0.52], [-0.48, 0.52]]) { const x = this.pos.x + Math.sin(this.yaw) * o * s, z = this.pos.z + Math.cos(this.yaw) * o * s, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), m = r * s + 0.25; if (d < m && d > 1e-4 && Math.abs(p.y - this.pos.y) < 1.4 * s) { p.x = x + (dx / d) * m; p.z = z + (dz / d) * m; } } }
+  block(p) { const s = this.model.scale.x; for (const [o, r] of this.sp.bulk || [[1.12, 0.2], [0.42, 0.52], [-0.48, 0.52]]) { const x = this.pos.x + Math.sin(this.yaw) * o * s, z = this.pos.z + Math.cos(this.yaw) * o * s, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), m = r * s + 0.25; if (d < m && d > 1e-4 && Math.abs(p.y - this.pos.y) < 1.4 * s) { p.x = x + (dx / d) * m; p.z = z + (dz / d) * m; } } }
 
   /** Small picture for menus, in daylight whatever the hour. */
   portrait(renderer) { return studio(() => this.picture(renderer)); }

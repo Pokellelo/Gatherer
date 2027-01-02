@@ -127,7 +127,7 @@ export class Pits {
   cave(o) { if (o.state === 'open' || o.state === 'set' || o.state === 'sprung') { o.state = 'fill'; o.t = 0; o.from = { ...o.d }; } }
   remove(o) { this.list = this.list.filter((q) => q !== o); const s = o.s; s.used = null; s.soil.visible = s.lid.visible = s.flag.visible = false; this.clear(); }
   /** Undergrowth makes way. */
-  clear() { const v = this.world.veg; v.bare = this.list.map((o) => ({ x: o.x, z: o.z, r: WIDE + 0.9 })); v.last.set(1e9, 0, 0); }
+  clear() { const v = this.world.veg; v.clear('pits', this.list.map((o) => ({ x: o.x, z: o.z, r: WIDE + 0.9 }))); }
 
   // --- what it does ---------------------------------------------------------------------------------
   /** A finished one right under p. */

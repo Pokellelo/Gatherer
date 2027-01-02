@@ -58,6 +58,39 @@ export const RECIPES = [
       { act: 'tie', name: 'Roll up', call: 'Tie it when the ring closes', keys: ['confirm'] },
     ],
   },
+  {
+    id: 'web', name: 'Web Trap', desc: 'Golden silk on crossed sticks. Strung from a tree it is up in seconds, and whatever runs into it hangs there kicking for a moment.',
+    needs: [{ item: 'yai', n: 3, label: 'Golden Silk' }, { item: 'thao', n: 2, label: 'Climbing Vine' }],
+    yields: [1, 1, 2], max: 4, keeps: 'Silk', words: { 1: 'Across', 5: 'Keep it tight', 8: 'Faster!', 9: 'Nearly' }, made: ['web trap', 'web traps'],
+    steps: [
+      { act: 'cross', name: 'Cross', call: 'Cross the sticks', keys: ['left', 'right'] },
+      { act: 'spin', name: 'Wind', call: 'Wind the silk, round and round', keys: ['up', 'right', 'down', 'left', 'up', 'right', 'down', 'left'] },
+      { act: 'tie', name: 'Tie', call: 'Pull when the ring closes', keys: ['confirm'] },
+    ],
+  },
+  {
+    id: 'small', name: 'Small Bottle', desc: '', pick: 'Mushroom',
+    needs: [{ item: 'khon', n: 2, label: 'Termite Mushroom' }, { kind: 'Herb', n: 1, label: 'Herb' }],
+    yields: [1, 1, 2], max: 4, keeps: 'Mushroom', words: { 1: 'And the herb', 3: 'It takes colour', 5: 'Nearly', 7: 'Pour', 8: 'To the brim' }, made: ['small bottle', 'small bottles'],
+    steps: [
+      { act: 'steep', name: 'Steep', call: 'Drop the mushrooms in', keys: ['down', 'down'] },
+      { act: 'whirl', name: 'Swirl', call: 'Swirl the flask', keys: ['left', 'right', 'left', 'right'] },
+      { act: 'decant', name: 'Pour', call: 'Lift it off the fire', keys: ['up', 'right', 'right'] },
+      { act: 'tie', name: 'Cork', call: 'Cork it when the ring closes', keys: ['confirm'] },
+    ],
+  },
+  {
+    id: 'long', name: 'Long Bottle', desc: '', pick: 'Mushroom',
+    needs: [{ item: 'khon', n: 3, label: 'Termite Mushroom' }, { kind: 'Herb', n: 2, label: 'Herbs' }],
+    yields: [1, 1, 2], max: 3, keeps: 'Mushroom', words: { 2: 'And the herbs', 4: 'Hotter!', 7: 'It takes colour', 10: 'Pour', 11: 'To the brim' }, made: ['long bottle', 'long bottles'],
+    steps: [
+      { act: 'steep', name: 'Steep', call: 'Drop the mushrooms in', keys: ['down', 'down', 'down'] },
+      { act: 'kindle', name: 'Kindle', call: 'Wake the flame', keys: ['up', 'up'] },
+      { act: 'whirl', name: 'Swirl', call: 'Swirl it, round and round', keys: ['left', 'up', 'right', 'down'] },
+      { act: 'decant', name: 'Pour', call: 'Lift it off the fire', keys: ['up', 'right', 'right'] },
+      { act: 'tie', name: 'Cork', call: 'Cork it when the ring closes', keys: ['confirm'] },
+    ],
+  },
 ];
 export const GRADES = ['Rough', 'Good', 'Perfect'];
 /** misses: wrong keys. knot: 0 loose, 1 snug, 2 tight. */

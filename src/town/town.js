@@ -2,17 +2,19 @@
 import { TOWN } from '../world/layout.js';
 import { Kit, K, V, townMaterial } from './kit.js';
 import { Place } from './place.js';
+import { kitchen } from './kitchen.js';
 import { build, garland, lantern, jar, basketOf, LAMPS } from './buildings.js';
+import { itemMaterial } from '../world/gatherables.js';
 import { clamp01, hash2, lerp } from '../core/math.js';
 
 const { WOOD, TILE, PLASTER, CLOTH, GOLD, STONE, THATCH } = K, DARK = 0x4a2d1a, TEAK = 0x7a4a28;
 
 export class Town extends Place {
   constructor(data) {
-    super(data, TOWN, TOWN.r + 65); this.boats = []; this.mat = townMaterial();
+    super(data, TOWN, TOWN.r + 65); this.boats = []; this.mat = townMaterial(); this.ware = itemMaterial(false);
     const k = new Kit(11); k.m.setPosition(TOWN.x, TOWN.y, TOWN.z);
     for (const b of TOWN.buildings) { k.at(b.x, 0, b.z, b.rot, () => build(k, b)); this.shape(b); }
-    this.square(k); this.lights(k); this.garden(k); this.pier(k);
+    this.square(k); this.lights(k); this.garden(k); this.pier(k); this.cook = kitchen(k, this);
     this.group.add(k.mesh(this.mat)); this.lamps = k.lamps; this.moor();
   }
 

@@ -54,6 +54,23 @@ A day lasts about 23 minutes of play: long daylight, slow dawns and dusks, a sho
 
 Resting at home or in the guest house takes you to the evening or to the next morning. The garden, the market and your pets move on with the hours, and you wake up a little hungry.
 
+## Weather
+
+Most days are like any other. Roughly three in ten bring something, for a few hours. The old weather reader beside the village's notice board tells you what today holds, and after 19:00 what tomorrow does. The name of the weather stands beside the time of day.
+
+| Weather | Creatures | You |
+| --- | --- | --- |
+| Soft rain | Hear and smell a little less | Rock gets slippery |
+| Rain | Go back to their nests, hear and smell far less | Climbing costs much more stamina, and it comes back slowly |
+| Thunderstorm | Hardly hear or smell you, but thunder may wake a sleeper | As in rain, with wind |
+| Strong gale | Hear less; your scent flies far downwind | Slow against the wind, a little faster with it |
+| Haze | See half as far | So do you |
+| Blazing sun | Doze longer, smell you from farther away | You tire and get hungry sooner |
+
+- **Clothes help**: the Moss Cloak and the Pearl Diver keep off rain, the Wind Runner wind, the Pearl Diver heat. A roof or a campfire helps against rain too.
+- **Pets**: Nim likes rain and slows down in the heat. Thunder makes pets cower unless you are right beside them. Birds stay on the ground in a gale or a thunderstorm.
+- Rain waters your garden, brings out more mushrooms and shortens the life of a campfire. In rain only the Drake Flint lights one.
+
 ## Home
 
 Ban Suan is your own plot between the village and the lake. "Return home" in the pause menu takes you there, and if you collapse this is where you wake up, some hours later.
@@ -84,6 +101,8 @@ Ban Rim Nong sits on the west shore of Nong Kaeo lake, beside the trail from the
 - **Market** (the five striped stalls by the west gate): sell any find, or buy more. Each stall pays a quarter extra for its own trade and keeps it in stock: mushrooms, herbs and flowers, berries and fruit, vines at the weaver, shells and rare curiosities at the potter. Two finds are wanted at any time and pay half as much again. Demand and stock change every ten minutes of play. Buying always costs more than selling earns.
 - **Guest house** (green roof): rest here as you would at home.
 - **Notice board** (in the square, left of where you arrive): what the village needs, see below.
+- **Cookhouse**: a meal for 40 baht makes you and your pet full, rested and well again. The dish changes every day and leaves something good behind for a while.
+- **Weather reader** (beside the notice board): ask what the sky has in store.
 
 ### Requests
 
@@ -171,6 +190,14 @@ With a trap kit in hand, aim at open, fairly level ground and let go. Digging, l
 - You can keep three pits at a time. They are marked on both maps and survive a reload. Stand at the edge of a finished one to take the kit up again.
 - Not near nests, trees, paths of planks or water, and not in the village, the camp or at home.
 
+### Web trap
+
+Hang it beside a tree, or on its own pole, and get something large to run through it. The drake is tangled up for about 11 seconds, then 8 and less the next times. You and your pets slip through. Three webs can hang at once.
+
+### Prising off a scale
+
+While a giant sleeps, sits in a pit or hangs in a web, stand beside it and prise off a Drake Scale or a piece of crab shell. Hit the bright mark on the ring: a slip is heard, and a sleeper may wake. Better knives are faster and quieter.
+
 ## Nests and big finds
 
 Fifteen giant nests are hidden around the map, five of them on top of towers. Each holds two or three eggs or scales too big for the basket: you carry one in both arms, at about three quarters of your usual speed. You cannot jump, climb, crawl, ride, throw or gather meanwhile, but you can sneak and dash.
@@ -201,6 +228,15 @@ The food bar drains over about 14 minutes, and 2.5 times faster while dashing. I
 
 Everything you carry shows up in the basket on the hunter's back, one model per item.
 
+Over the hearth at home or a campfire you can cook dishes from rice, mushrooms, herbs and more. Each fills you and helps in its own way. Rice balls and skewers are eaten while you walk, soup sitting down.
+
+## Leg and ankle pouch
+
+Both are pages of the Kit screen, next to the pouch.
+
+- **Leg pouch**: four small bottles that work at once and three long ones that last for minutes, brewed from mushrooms at the bench. What is in it shows on the leg. It makes you slightly slower and tire sooner, so it can be left at home in the wardrobe.
+- **Ankle pouch**: a knife, a spade or axe, and a fire starter, in three makes each with their own look and use. With the fire starter and two herbs you can lay a campfire in the wild: for cooking, for light, and for healing beside it. Its smoke can be seen from far away.
+
 ## Health
 
 There is no health bar. Damage shows on the hunter: a red flash and flinch, then dirt and scratches, a hunched limp with a hand on the ribs, and finally collapse. Falls over about 4 m hurt. Coming back to the village or home heals you completely within a moment; out there, rest and food heal. Starving wears you down but never kills.
@@ -224,6 +260,10 @@ Thrown bait floats, bounces and keeps its scent for 75 seconds. Nim runs to it a
 ## Companions
 
 Nim, half armadillo and half leaf-sheep sea slug, follows you, swims, and can be ridden (dash to gallop, jump to leap). Pets have health, food, speed and carrying capacity, and their own inventory shown in the panniers. Once your basket is full, finds go to the panniers.
+
+- **Silence**: every pet has its own. Size, speed and load make its steps louder, and creatures hear them. Sneak with it at your side and it treads softly, and learns to.
+- **Water**: Nim swims and dives with you. A pet that cannot swim waits on the bank, and one that cannot dive follows at the surface.
+- **Tong, the Lantern Hornbill**, flies. Carry a Cloud Egg from a tower nest to the shelter at home and lay it in the straw; it hatches after a night. Once it has grown a little it takes to the air when you run, climb or swim, and hops beside you when you walk. High up nothing can catch it. It carries little and cannot be ridden.
 
 Orders, given on foot without pausing:
 

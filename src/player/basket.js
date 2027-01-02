@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ITEMS, ITEM } from '../world/items.js';
 import { tint, mix, at, shroom, vine, heart, CAPS, GLOW, itemMaterial } from '../world/gatherables.js';
+import { skein, scale, shard } from '../world/spoils.js';
+import { isPlate, plate } from '../craft/plate.js';
 import { BASKET } from './gear.js';
 import { BONES } from './skin.js';
 import { lerp, rng } from '../core/math.js';
@@ -24,7 +26,7 @@ const stem = (r, L, y, c) => at(tint(new THREE.CylinderGeometry(r, r, L, 6), () 
 export function piece(id) {
   const r = rng(id.length * 17 + id.charCodeAt(1)), many = (n, f) => Array.from({ length: n }, (_, i) => f(i * 2.4, i)).flat();
   const cap = (...a) => shroom(...a).map((g) => at(g, 0, -0.055, 0));
-  switch (id) {
+  if (isPlate(id)) return plate(id); switch (id) {
     case 'khon': return cap(0.088, 0.056, (d) => mix('#7d5f3c', '#d8c49c', d * 1.1), CAPS.cone);
     case 'rangok': return cap(0.078, 0.056, (d) => mix('#e8760e', '#ffc940', d ** 2), CAPS.round, '#f6dc8a', '#ffe08a');
     case 'dao': return cap(0.09, 0.05, (d) => mix('#e6ffff', '#2aa6d8', d), CAPS.cone, '#bfefff', '#7fe6ff');
@@ -43,6 +45,9 @@ export function piece(id) {
     case 'nampueng': { const out = []; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const x = (i + (j & 1 ? 0.5 : 0)) * 0.0215, y = j * 0.0187, d = Math.hypot(x, y); if (d > 0.048) continue; const t = 0.5 + 0.5 * Math.sin(i * 5.1 + j * 3.3); out.push(at(tint(new THREE.CylinderGeometry(0.0122, 0.0122, 0.034 - d * 0.25, 6).rotateX(Math.PI / 2), (X, Y, Z) => (Math.abs(Z) > 0.0105 - d * 0.1 ? mix('#ffb52e', '#ffdb7a', t) : '#a8651c')), x, y, 0), ...[1, -1].map((s) => at(tint(new THREE.SphereGeometry(0.0078, 7, 5), () => mix('#f08a10', '#ffc83e', t)), x, y, s * (0.0155 - d * 0.12)))); } out.push(ball(0.011, () => '#ffae2a', 0.012, -0.052, 0.008), ball(0.007, () => '#ffae2a', -0.014, -0.056, 0)); return out; }
     case 'sarai': return [0, 1, 2, 3].flatMap((k) => { const a = k * 1.7, pts = Array.from({ length: 5 }, (_, i) => V(Math.cos(a) * (0.008 + i * 0.011), -0.05 + i * 0.026 - i * i * 0.0012, Math.sin(a) * (0.008 + i * 0.011))); return [vine(pts, 0.0028, '#4f8a34', '#8fc45a', 10, 4), ...many(20, (b, i) => { const t = (i / 20) * 4, q = Math.floor(t), p = pts[q].clone().lerp(pts[Math.min(4, q + 1)], t - q); return ball(0.0082, () => mix('#6fbf3a', '#d2f59a', r()), p.x + Math.cos(b) * 0.0105, p.y, p.z + Math.sin(b) * 0.0105, 7, 5); })]; });
     case 'hoi': case 'muk': { const pearl = id === 'muk', half = (s, open) => { const g = new THREE.SphereGeometry(0.056, 20, 10, 0, 6.2832, 0, 1.5708), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const x = p.getX(j), z = p.getZ(j), k = z < 0 ? 0.62 : 1.18; p.setXYZ(j, x * (1 - 0.25 * Math.max(0, -z / 0.056)), s * p.getY(j) * 0.42, z * k); } g.computeVertexNormals(); return tint(g, (x, y, z) => { const d = Math.hypot(x, (z + 0.03) * 0.8) / 0.075; return mix(pearl ? '#8d84b8' : '#2f4f7a', pearl ? '#e9e0ff' : '#a8cbe6', 0.5 + 0.5 * Math.sin(d * 34)); }).applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0, 0.034)).applyMatrix4(new THREE.Matrix4().makeRotationX(-open)).applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0, -0.034)); }; const lip = at(tint(new THREE.CircleGeometry(0.05, 20).rotateX(-Math.PI / 2), () => (pearl ? '#fbeeff' : '#dfe9f2')), 0, 0.001, 0.004); return [half(-1, 0), half(1, pearl ? 0.95 : 0.3), lip, pearl ? ball(0.0225, (x, y) => mix('#d9c6f2', '#ffffff', y * 24 + 0.5), 0, 0.021, 0.012, 14, 10) : at(tint(new THREE.SphereGeometry(0.03, 10, 6), () => '#f0b98a'), 0, 0.002, 0.008, 1, 0, 0)]; }
+    case 'yai': return skein();
+    case 'klet': return scale();
+    case 'kradong': return shard();
     case 'hinghoi': return [...many(9, (a, i) => at(tint(new THREE.CylinderGeometry(0.0028, 0.0028, 0.104, 5), () => '#8a6a34'), Math.cos((i / 9) * 6.283) * 0.043, 0, Math.sin((i / 9) * 6.283) * 0.043)), ...[-0.052, 0, 0.052].map((y) => at(tint(new THREE.TorusGeometry(0.044, 0.004, 5, 18).rotateX(Math.PI / 2), () => '#6e5226'), 0, y, 0)), at(tint(new THREE.CylinderGeometry(0.045, 0.045, 0.006, 14), () => '#7d5f2c'), 0, -0.053, 0), at(tint(new THREE.ConeGeometry(0.05, 0.03, 14), () => '#7d5f2c'), 0, 0.068, 0), ...many(6, (a, i) => ball(0.0095, () => '#d2ff5e', Math.cos(a) * 0.022, (i - 2.5) * 0.0135, Math.sin(a) * 0.022, 7, 6))]; // a little cage of split bamboo
     case 'ratri': return [stem(0.0045, 0.1, -0.05, '#8fae55'), leaf(0.07, 0.022, 0.8, 1.25, -0.02, '#3d6426', '#6d9438'), leaf(0.06, 0.02, 3.6, 1.2, -0.03, '#3d6426', '#6d9438'), ball(0.011, () => '#ffe27a', 0, 0.012, 0), ...petals(6, 0, 0.034, 0.46, 1.25, 0, '#dfe8ff', '#ffffff'), ...petals(6, 1.3, 0.028, 0.46, 0.8, 0.002, '#fff8dc', '#ffffff')];
     default: return [leaf(0.08, 0.026, 2, 1.1, 0.01, '#56803a', '#8fae55'), ...many(3, (a) => { const g = new THREE.SphereGeometry(0.036, 12, 10), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const Y = p.getY(j) / 0.036, k = 1 + 0.12 * Math.cos(Math.atan2(p.getZ(j), p.getX(j)) * 5) - (Y < -0.3 ? 0.55 * (-Y - 0.3) : 0); p.setXYZ(j, p.getX(j) * k, p.getY(j) * (Y < 0 ? 1.5 : 1), p.getZ(j) * k); } g.computeVertexNormals(); return at(tint(g, (x, y) => mix('#ff8a12', '#ffd778', y * 18 + 0.5)), Math.cos(a) * 0.034, 0.005, Math.sin(a) * 0.034); })];

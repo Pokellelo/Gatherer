@@ -1,7 +1,7 @@
 // Outfits: a palette and a list of pieces each.
 import { M } from './skin.js';
 import { buildHead } from './head.js';
-import { buildBasket, buildLegPouch, buildAnklePouch } from './gear.js';
+import { buildBasket, buildLegPouch, buildAnklePouch, buildAnkleTools, buildVials } from './gear.js';
 import * as W from './clothes.js';
 import * as X from './specials.js';
 
@@ -55,7 +55,12 @@ export const OUTFITS = {
   },
 };
 
+const look = (id) => { const o = OUTFITS[id] || OUTFITS.trail, C = { ...BASE, ...o.colors }; return { o, C, kit: { C, M, lift: o.lift || 0 } }; };
 /** Build everything the hunter has on. */
 export function dress(s, id) {
-  const o = OUTFITS[id] || OUTFITS.trail, C = { ...BASE, ...o.colors }, kit = { C, M, lift: o.lift || 0 }; buildHead(s, { cut: o.cut, skin: C.skin, tie: C.tie }); o.dress(s, C); buildBasket(s, kit, W.trunk, W.spineAt); buildLegPouch(s, kit); buildAnklePouch(s, kit);
+  const { o, C, kit } = look(id); buildHead(s, { cut: o.cut, skin: C.skin, tie: C.tie }); o.dress(s, C); buildBasket(s, kit, W.trunk, W.spineAt); buildAnklePouch(s, kit);
 }
+/** The leg pouch and its bottles, which are separate so that they can be changed and left at home. */
+export const legPouch = (s, id) => buildLegPouch(s, look(id).kit);
+export const ankleTools = (s, id, what) => buildAnkleTools(s, look(id).kit, what);
+export const vials = (s, id, small, long) => buildVials(s, look(id).kit, small, long);

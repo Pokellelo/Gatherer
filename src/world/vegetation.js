@@ -64,7 +64,7 @@ export class Vegetation {
     this.atlas = makeAtlas(renderer.capabilities.getMaxAnisotropy());
     this.q = quality;
     this.noise = new Noise(404);
-    this.last = new THREE.Vector3(1e9, 0, 0); this.bare = []; // bare: round patches where no undergrowth stands, { x, z, r }
+    this.last = new THREE.Vector3(1e9, 0, 0); this.bare = []; this.patches = {}; // bare: round patches where no undergrowth stands, { x, z, r }
     this.place();
     this.buildTrees(renderer);
     this.buildPlants();
@@ -411,6 +411,8 @@ export class Vegetation {
     this.group.add(this.grass);
   }
 
+  /** Undergrowth makes way. key: who asks for it, list: where. */
+  clear(key, list) { this.patches[key] = list; this.bare = Object.values(this.patches).flat(); this.last.set(1e9, 0, 0); }
   update(eye, focus) {
     V.uEye.value.copy(eye);
     if (this.last.distanceToSquared(focus) < 16) return;

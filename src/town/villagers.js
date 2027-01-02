@@ -6,6 +6,8 @@ import { BASE, BASE as C } from '../player/outfits.js';
 import * as W from '../player/clothes.js';
 import { buildHead } from '../player/head.js';
 import { Animator } from '../player/animator.js';
+import { KITCHEN, GUEST, SEAT } from './kitchen.js';
+import { mix, tint } from '../world/gatherables.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/math.js';
 
 let faces = 0; // each villager blinks in their own rhythm
@@ -58,10 +60,13 @@ const FOLK = [ // at / path are metres from the centre of the village
   { at: [-20.5, 7], yaw: Math.PI, hours: [5.85, 23.08], way: SOUTH(-20.5), tall: 0.97, look: { top: '#c8a24e', bottom: '#4a3a2c', trim: '#6b3a22', sash: '#3f7a86', hat: 'cone', sleeve: 0 } },
   { at: [-25.5, 6.9], yaw: Math.PI, hours: [5.72, 23.15], way: SOUTH(-25.5), tall: 0.93, look: { skirt: true, shawl: true, top: '#2f6f6a', bottom: '#5a2340', trim: '#f0c860', sash: '#c8452f', bun: true } },
   { at: [11.4, 15.2], yaw: 2.9, hours: [6.6, 21.8], way: [[12.7, 12.3], ...DOOR.square], tall: 1.02, look: { top: '#3c5a46', bottom: '#2b2a26', trim: '#d9a032', sash: '#8f2c20', stout: 1.1, hat: 'wrap' } },
+  { spot: 'board', side: 2.5, grey: true, seer: true, tall: 0.93, look: { shawl: true, top: '#56707f', bottom: '#3b3630', trim: '#dfe6e8', sash: '#8fa9b5', hat: 'cone' } }, // tells the weather
   { spot: 'rest', side: -1.5, tall: 0.96, look: { skirt: true, shawl: true, top: '#efe4cf', bottom: '#2f5f6a', trim: '#d9a032', sash: '#c8553a', bun: true, sleeve: 0 } },
   { path: [[-29, 1.2], [-12, -1], [1, -3], [1.6, -15], [0.4, -3], [-12, 1.2]], hours: [6.1, 20.6], exit: 0, way: [[-29.5, -4], [-29.5, -10], ...DOOR.west], speed: 1.1, rest: 5, tall: 0.97, look: { skirt: true, shawl: true, top: '#7a4a8a', bottom: '#3a2450', trim: '#e9c9d8', sash: '#e0a23a', bun: true } },
   { path: [[3, 1.5], [22, 0.6], [44, 0], [70, 0.5], [90, 0.3], [70, -0.4], [44, 0], [20, -0.8]], hours: [5.5, 20.2], exit: 7, way: [[23, -3.5], [24.5, -8.5], [28, -14.5], ...DOOR.east], speed: 1.25, rest: 9, tall: 1.03, look: { top: '#31506e', bottom: '#57432e', trim: '#1e2c3a', sash: '#c23a2a', hat: 'cone', sleeve: 0 } },
   { path: [[-2, 3], [-6, 0], [-4, -6], [3, -8], [6, -3], [1, 4], [0, 16], [0.5, 8]], hours: [6.8, 19.3], exit: 6, way: [[0.3, 25.5], ...DOOR.lane], speed: 2.9, rest: 2.2, tall: 0.68, kid: true, look: { top: '#e08a2c', bottom: '#2f5f7a', trim: '#f4e8c8', sash: '#f4e8c8', sleeve: 0 } },
+  { at: [KITCHEN.x + 0.5, KITCHEN.z - 1.62], yaw: 0, act: 'stir', hours: [6.05, 22.9], way: [[KITCHEN.x - 1.85, KITCHEN.z - 1.6], [KITCHEN.x - 2.4, KITCHEN.z - 0.3], [KITCHEN.x - 3.9, KITCHEN.z - 0.6], [29.4, -12.4], ...DOOR.east], tall: 0.98, look: { top: '#c9582e', bottom: '#3a2a24', trim: '#f0dca8', sash: '#f0e6d0', stout: 1.16, hat: 'wrap', sleeve: 0 } },
+  { at: [KITCHEN.x + GUEST[0], KITCHEN.z + GUEST[1]], yaw: Math.PI / 2, sit: SEAT.top - 0.3, hours: [11.2, 14.6], more: [17.6, 21.9], way: [[KITCHEN.x - 2.3, KITCHEN.z + 1.75], [KITCHEN.x - 1, KITCHEN.z + 2.9], [26, -3.6], [23.5, -2.5], [14.6, 8], ...DOOR.square], tall: 0.97, look: { skirt: true, top: '#3f6f9a', bottom: '#4a2a50', trim: '#e9d8b0', sash: '#d9802c', bun: true } },
   { at: [-15.6, 27.2], yaw: -0.7, work: true, hours: [6.3, 18.4], way: [[-12, 25.4], [-8, 25.9], ...DOOR.garden], tall: 0.98, look: { top: '#6f7f8e', bottom: '#3a342c', trim: '#2c343c', sash: '#a8622c', hat: 'cone' } },
 ];
 
@@ -74,10 +79,11 @@ class Villager {
     root.scale.setScalar(d.tall); if (d.kid) bones.head.scale.setScalar(1.55);
     this.anim = new Animator({ root, mesh, bones }); this.anim.springs = []; this.anim.t = i * 7.3; this.speed = 0; this.turn = 0; this.wait = i; this.leg = 0; this.greet = 0; this.cool = 0; this.skip = 0;
     let x, z, yaw = d.yaw || 0; if (d.spot) { const q = world.landmarks.town.spots[d.spot], c = q.c, sn = q.s; x = q.x + d.side * c - 0.55 * sn; z = q.z - d.side * sn - 0.55 * c; yaw = Math.atan2(sn, c); } else { const [u, v] = d.at || d.path[0]; x = TOWN.x + u; z = TOWN.z + v; }
+    if (d.act === 'stir') { const P = [tint(new THREE.CylinderGeometry(0.008, 0.009, 0.52, 7).translate(0, 0.2, 0), () => '#8a5f34'), tint(new THREE.SphereGeometry(0.042, 12, 6, 0, TAU, Math.PI / 2, Math.PI / 2).scale(1, 0.8, 1).translate(0, -0.07, 0), () => '#a9b0b4')]; this.ladle = P.map((g) => { const m = new THREE.Mesh(g, world.landmarks.town.ware); m.castShadow = true; m.frustumCulled = false; root.add(m); return m; }); void mix; }
     this.home = yaw; this.yaw = yaw; this.pos = V(x, world.ground(x, z), z); this.seat = this.pos.clone(); this.inside = false; this.trek = null; this.stale = true; this.place();
   }
   /** At home at this hour? */
-  off(h) { const q = this.d.hours; return !!q && (h < q[0] || h >= q[1]); }
+  off(h) { const q = this.d.hours, m = this.d.more; return !!q && ((this.d.path && this.world.weather?.rain > 0.5) || h < q[0] || h >= q[1]) && !(m && h >= m[0] && h < m[1]); }
   /** Puts them where they belong at hour h. For times when nobody was watching. */
   settle(h) { const d = this.d; this.trek = null; this.stale = false; this.speed = 0; this.inside = this.off(h); if (this.inside || !d.hours) return; if (d.path) this.leg = d.exit; const [u, v] = d.at || d.path[d.exit]; this.pos.set(TOWN.x + u, 0, TOWN.z + v); this.pos.y = this.world.ground(this.pos.x, this.pos.z); this.yaw = this.home; this.wait = Math.random() * 4; this.place(); }
   place() { this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; }
@@ -86,21 +92,23 @@ class Villager {
     if (this.stale) this.settle(hour); const off = this.off(hour);
     if (!this.trek && off !== this.inside && (this.inside || !d.path || this.leg % d.path.length === d.exit)) { this.trek = off ? d.way.map((q) => q) : [...d.way.slice(0, -1).reverse(), d.at || d.path[d.exit]]; this.wait = 0; if (!off) { const [u, v] = d.way.at(-1); p.set(TOWN.x + u, 0, TOWN.z + v); p.y = this.world.ground(p.x, p.z); this.through = true; this.inside = false; if (d.path) this.leg = d.exit; } }
     this.root.visible = !this.inside; if (this.inside) return; const T = this.trek, busy = d.work && !T;
-    this.skip += dt; if (far > 45 && this.skip < 0.05) return; dt = this.skip; this.skip = 0; // distant people move at a lower rate
+    this.skip += dt; if (far > 45 && this.skip < 0.05) return; dt = this.skip; this.skip = 0; const seated = d.sit && !T; // distant people move at a lower rate
     this.cool -= dt; const before = this.yaw, near = far < 3.6 && Math.abs(t.y - p.y) < 2, to = Math.atan2(dx, dz); let want = 0, face = this.home;
-    if (near && this.cool < 0 && !busy && (player.mount ? player.mount.speed : player.speed) < 5.5) { this.greet = 1.9; this.cool = 45; }
+    if (near && this.cool < 0 && !busy && !seated && (player.mount ? player.mount.speed : player.speed) < 5.5) { this.greet = 1.9; this.cool = 45; }
     this.greet = Math.max(0, this.greet - dt);
     if (T || d.path) {
       const [u, v, door] = T ? T[0] : d.path[(this.leg + 1) % d.path.length], gx = TOWN.x + u - p.x, gz = TOWN.z + v - p.z, gd = Math.hypot(gx, gz); face = Math.atan2(gx, gz);
-      if (this.wait > 0) { this.wait -= dt; face = this.yaw; } else if (gd < 0.5) { if (T) { this.through = !!door; T.shift(); if (!T.length) { this.trek = null; if (door) { this.inside = true; this.speed = 0; } } } else { this.leg = (this.leg + 1) % d.path.length; this.wait = this.leg % 3 || off ? 0 : d.rest * (0.6 + Math.random() * 0.8); } } else want = T ? Math.min(2.2, d.speed || 1.15) : d.speed; this.through = !!door || (this.through && !!T);
+      if (this.wait > 0) { this.wait -= dt; face = this.yaw; } else if (gd < 0.5) { if (T) { this.through = !!door; T.shift(); if (!T.length) { this.trek = null; if (door) { this.inside = true; this.speed = 0; } } } else { this.leg = (this.leg + 1) % d.path.length; this.wait = this.leg % 3 || off ? 0 : d.rest * (0.6 + Math.random() * 0.8); } } else want = T ? Math.min(2.2, d.speed || 1.15) : d.speed; this.through = !!door || (this.through && !!T) || (!!d.sit && !!T && T.length < 2);
       const ahead = (x, z, r) => { const ax = x - p.x, az = z - p.z, l = Math.hypot(ax, az); return l < r && Math.cos(Math.atan2(ax, az) - face) > 0.35; };
       if (want && (ahead(t.x, t.z, 1.3) || (this.pet && ahead(this.pet.pos.x, this.pet.pos.z, 1.9)) || others.some((o) => o !== this && ahead(o.pos.x, o.pos.z, 0.8)))) { this.held = (this.held || 0) + dt; if (this.held < 3) want = 0; else face += 0.9; } else this.held = 0;
       if (this.greet) { want = 0; face = to; }
-    } else if (this.greet || (near && !busy)) face = this.home + clamp(wrapAngle(to - this.home), -1.1, 1.1);
+      if (d.sit && !this.trek && !this.inside) { p.x = TOWN.x + d.at[0]; p.z = TOWN.z + d.at[1]; }
+    } else if (this.greet || (near && !busy && !seated)) face = this.home + clamp(wrapAngle(to - this.home), -1.1, 1.1);
     this.yaw += clamp(wrapAngle(face - this.yaw) * 6, -3.5, 3.5) * dt; this.speed += clamp(want - this.speed, -5 * dt, 3 * dt);
     if (this.speed > 0.01) { p.x += Math.sin(this.yaw) * this.speed * dt; p.z += Math.cos(this.yaw) * this.speed * dt; if (!this.through) this.world.landmarks.collide(p, this.r); } const g = this.world.ground(p.x, p.z, p.y + 0.4); p.y += (g - p.y) * damp(14, dt);
     this.turn += (wrapAngle(this.yaw - before) / Math.max(dt, 1e-3) - this.turn) * damp(8, dt); this.place(); const k = this.d.tall; let ly = wrapAngle(to - this.yaw); if (far > 7 || Math.abs(ly) > 1.7) ly = 0;
-    this.anim.update(dt, { speed: this.speed / k, accelF: 0, turn: this.turn, grounded: true, vy: 0, gather: busy ? { t: this.anim.t * 0.55, h: 0.18, reach: 0.5 } : null, swimming: false, tired: false, lookYaw: busy ? 0 : ly, lookPitch: 0, wai: this.greet > 0.25 }, busy || far > 25 ? () => p.y : (x, z) => this.world.ground(x, z, p.y + 0.4));
+    this.anim.update(dt, { speed: this.speed / k, accelF: 0, turn: this.turn, grounded: true, vy: 0, gather: busy ? { t: this.anim.t * 0.55, h: 0.18, reach: 0.5 } : d.act && !T && !this.greet ? { t: this.anim.t * 0.42, act: d.act } : null, sit: seated ? { h: d.sit } : null, eat: seated ? { act: 'scoop', c: clamp((this.anim.t * 0.5) % 2.4, 0, 1), on: true } : null, swimming: false, tired: false, lookYaw: busy ? 0 : ly, lookPitch: 0, wai: this.greet > 0.25 }, busy || far > 25 ? () => p.y : (x, z) => this.world.ground(x, z, p.y + 0.4));
+    if (this.ladle) { const B = this.anim.bones, a = this.root.worldToLocal(B.handR.localToWorld(V(0, -0.07, 0.02))), on = this.anim.w.gather > 0.4; for (const m of this.ladle) { m.visible = on; m.position.copy(a).add(V(0.02, -0.14, 0.03)); m.rotation.set(-0.35, 0, 0.25); } }
   }
 }
 
@@ -114,6 +122,8 @@ export class Villagers {
     const away = Math.hypot(player.pos.x - TOWN.x, player.pos.z - TOWN.z) > 260; this.group.visible = !away; if (away) { this.settle(); return; }
     for (const v of this.list) { v.pet = pet; v.update(dt, player, this.list, hour); }
   }
+  /** The cook greets whoever has ordered. */
+  serve() { const c = this.list.find((v) => v.d.act === 'stir'); if (c && !c.inside && !c.trek) { c.greet = 1.8; c.cool = 45; } }
   /** People are solid: ease the walker round them. */
   block(p, rad = 0.28) { for (const v of this.list) { if (v.inside) continue; const dx = p.x - v.pos.x, dz = p.z - v.pos.z, m = v.r + rad, q = dx * dx + dz * dz; if (q < m * m && q > 1e-8 && Math.abs(p.y - v.pos.y) < 1.6) { const d = Math.sqrt(q); p.x = v.pos.x + (dx / d) * m; p.z = v.pos.z + (dz / d) * m; } } }
 }

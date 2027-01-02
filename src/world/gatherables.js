@@ -9,6 +9,8 @@ import { HALF, CAMP, TOWN, HOME, PLAY, LAKES } from './layout.js';
 import { regionAt } from './worldgen.js';
 import { sized } from '../town/garden.js';
 import { treeFind, onTrees } from './hanging.js';
+import { skein, scale, shard } from './spoils.js';
+import { isPlate, plate } from '../craft/plate.js';
 import { patch, U } from '../render/shared.js';
 import { hash2, rng, lerp, smooth } from '../core/math.js';
 
@@ -97,6 +99,13 @@ function model(id, shut = false) {
       const P = [at0(0.07, y, 0.04), at0(0.07 + w * 0.5, y - 0.03, 0.05), at0(0.07 + w * 0.8, y - 0.24, 0.02), at0(0.07 + w * 0.45, y - 0.42, -0.03), at0(0.07, y - 0.3, -0.05)]; solid.push(vine(P, 0.012, '#7c9638', '#c8d472', 26, 5)); for (const i of [1, 2, 3]) solid.push(heart(P[i], Math.PI / 2 - a + i, 0.14, 0.5));
     }
   }
+  if (id === 'yai') solid = skein(); if (id === 'klet') solid = scale(); if (id === 'kradong') solid = shard();
+  if (id === 'khao') { // wild rice in the shallows, origin at the surface
+    leaf = true; for (let i = 0; i < 26; i++) { const a = i * 2.4, e = 2.6 - (i / 26) * 1.3, q = 0.05 + 0.15 * Math.sqrt(i / 26); b.strip(V(Math.cos(a) * q, -0.55, Math.sin(a) * q), V(Math.cos(a) * 0.3, e, Math.sin(a) * 0.3), 1.2 + r() * 0.35, 0.05, T.BANANA, { segs: 5, droop: 0.95, base: 0.8, tint: [1.25, 1.3, 0.5], wind: 0.8 }); }
+    for (let i = 0; i < 11; i++) { const a = i * 2.4 + 0.5, q = 0.17 * Math.sqrt(i / 11), d = V(Math.cos(a), 0, Math.sin(a)), H = 0.66 + 0.2 * r(), c = new THREE.QuadraticBezierCurve3(V(d.x * q, H - 0.14, d.z * q), V(d.x * (q + 0.07), H + 0.12, d.z * (q + 0.07)), V(d.x * (q + 0.25), H - 0.1 - 0.08 * r(), d.z * (q + 0.25))); solid.push(tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(d.x * q * 0.7, -0.5, d.z * q * 0.7), c.getPoint(0), c.getPoint(0.5), c.getPoint(1)]), 9, 0.0045, 4), (x, y) => mix('#8fa548', '#dcc06a', y * 1.4)));
+      for (let j = 0; j < 12; j++) { const t = 0.3 + (j / 11) * 0.7, p = c.getPoint(t), s = j % 2 ? 1 : -1; solid.push(tint(new THREE.SphereGeometry(0.0165, 5, 4).scale(0.75, 1.6, 0.75).translate(p.x - s * d.z * 0.013, p.y - 0.006, p.z + s * d.x * 0.013), () => mix('#d09a30', '#f2d684', r()))); } }
+  }
+  if (isPlate(id) && !solid.length) solid = plate(id);
   if (!solid.length) { const t = treeFind(id); return { solid: mergeGeometries(t.solid), leaf: t.leaf ? t.leaf.build() : null }; }
   return { solid: mergeGeometries(solid), leaf: leaf ? b.build() : null };
 }
@@ -110,7 +119,7 @@ export class Gatherables {
       let l = null; if (g.leaf) { l = new THREE.InstancedMesh(g.leaf, leafM, MAX); l.customDepthMaterial = leafD; l.castShadow = l.receiveShadow = true; l.frustumCulled = false; l.count = 0; this.group.add(l); }
       return { it, geo: g, solid: m, leaf: l };
     });
-    this.night = false; this.place(); this.glints();
+    this.silk = ITEMS.findIndex((i) => i.id === 'yai'); this.stamp = 0; this.night = false; this.place(); this.glints(); // silk: kind drawn by world/webs.js, which looks at stamp to see whether anything has changed
   }
   /** Can it be picked at this hour? Flowers of the other half of the day are shut. */
   open(n) { const w = ITEMS[n.k].when; return !w || (w === 'night') === this.night; }
@@ -154,9 +163,17 @@ export class Gatherables {
       const a = hash2(i, L.x, 61) * 6.283; let d = 1.5;
       for (; d > 0.3; d -= 0.006) { const x = L.x + Math.cos(a) * L.rx * d, z = L.z + Math.sin(a) * L.rz * d, q = L.level - data.height(x, z); if (q > 0.34) { if (q < 0.85 && data.bio(x, z, 3) < 0.05) add(idx.bua, x, z, L.level); break; } }
     }
+    // Wild rice stands in a belt round the same lakes, nearer to the bank, and in any shallow water near home and the village.
+    const paddy = (x, z, top) => { const q = top - data.height(x, z); if (q < 0.1 || q > 0.36 || data.slope(x, z) > 0.3 || data.bio(x, z, 3) > 0.05 || landmarks.walkHeight(x, z) !== null || !free(x, z)) return false; let full = false; this.near(x, z, 2.4, () => { full = true; }); if (!full) add(idx.khao, x, z, top); return !full; };
+    for (const L of LAKES) for (let i = 0; i < (L.id === 'crystal' ? 30 : 12); i++) { const a0 = hash2(i, L.z, 111) * 6.283; for (let j = 0; j < 3; j++) { const a = a0 + (j - 1) * (4.5 / L.rx); for (let d = 1.5; d > 0.3; d -= 0.004) { const x = L.x + Math.cos(a) * L.rx * d, z = L.z + Math.sin(a) * L.rz * d, q = L.level - data.height(x, z); if (q > 0.14 + 0.12 * hash2(i, j, 112)) { if (q < 0.36) paddy(x, z, L.level); break; } } } }
+    for (const o of [HOME, TOWN]) for (let i = 0, n = 0; i < 900 && n < 9; i++) { const a = hash2(i, o.x, 113) * 6.283, d = o.r + 3 + hash2(i, o.z, 114) * 75, x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d; if (paddy(x, z, data.waterLevel(x, z))) n++; }
     // What only shows itself after dark: fireflies over damp ground and by the water, moonflowers in clearings.
     const after = (id, x, z, lo, hi) => { const h = data.height(x, z), up = h - data.waterLevel(x, z); if (up < lo || up > hi || data.slope(x, z) > 0.5 || data.bio(x, z, 3) > 0.3 || landmarks.walkHeight(x, z) !== null || Math.hypot(x - CAMP.x, z - CAMP.z) < 13 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r || Math.hypot(x - HOME.x, z - HOME.z) < HOME.r || !free(x, z)) return false; add(idx[id], x, z, h); return true; };
     for (let j = -N; j < N; j++) for (let i = -N; i < N; i++) { const x = (i + 0.1 + 0.8 * hash2(i, j, 81)) * S, z = (j + 0.1 + 0.8 * hash2(i, j, 82)) * S, q = hash2(i, j, 83); if (q < 0.34 && data.height(x, z) - data.waterLevel(x, z) < 4) after('hinghoi', x, z, 0.3, 4); else if (q < 0.016 && data.bio(x, z, 0) > 0.45) after('hinghoi', x, z, 1, 1e3); else if (q > 0.968 && data.bio(x, z, 0) < 0.8 && data.height(x, z) < 190) after('ratri', x, z, 1, 1e3); }
+    // Webs of the golden orb spider, in the woods and a few at their edge near the village.
+    const web = (x, z, wood) => { const h = data.height(x, z); if (h - data.waterLevel(x, z) < 0.7 || data.slope(x, z) > 0.42 || data.bio(x, z, 0) < wood || data.bio(x, z, 3) > 0.1 || landmarks.walkHeight(x, z) !== null || Math.hypot(x - CAMP.x, z - CAMP.z) < 13 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r + 2 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.r + 2 || data.nearNest(x, z, 7)) return false; for (const s of [0, 0.7, -0.7]) { const a = hash2(x * 10, z * 10, 77) * 6.28; if (!free(x + Math.cos(a) * s, z - Math.sin(a) * s)) return false; } let close = false; this.near(x, z, 3, () => (close = true)); if (close) return false; add(idx.yai, x, z, h); return true; };
+    for (let j = -N; j < N; j++) for (let i = -N; i < N; i++) if (hash2(i, j, 101) < 0.13) web((i + 0.1 + 0.8 * hash2(i, j, 102)) * S, (j + 0.1 + 0.8 * hash2(i, j, 103)) * S, 0.35);
+    for (let i = 0, n = 0; i < 300 && n < 4; i++) { const a = hash2(i, 7, 104) * 6.283, d = 42 + hash2(i, 8, 105) * 60; if (web(HOME.x + Math.cos(a) * d, HOME.z + Math.sin(a) * d, i < 120 ? 0.15 : -1)) n++; }
     for (const [o, n0] of [[HOME, 5], [TOWN, 4]]) for (let i = 0, n = 0; i < 160 && n < n0; i++) { const a = hash2(i, o.x, 84) * 6.283, d = o.r + 4 + hash2(i, o.z, 85) * 34; if (after(n === 1 ? 'ratri' : 'hinghoi', o.x + Math.cos(a) * d, o.z + Math.sin(a) * d, 0.3, n === 1 ? 60 : 3.2)) n++; }
   }
 
@@ -186,15 +203,15 @@ export class Gatherables {
   above(s, span, yaw) {
     let best = null, bs = 1e9; this.near(s.x, s.z, 2.6, (n, d) => { if (!n.left || !n.hang) return; const dy = n.y - s.y, a = Math.cos(Math.atan2(n.x - s.x, n.z - s.z) - yaw); if (dy < -1.3 || dy > 16) return; const ok = span.flat ? dy < span.up && d < span.flat : Math.hypot(d, dy) < span.all; const q = (ok ? 0 : 20) + Math.max(0, dy) + d - a * 0.3; if (q < bs) { bs = q; best = { n, ok }; } }); return best;
   }
-  take(n) { n.left--; if (!n.left && n.plot) this.garden.picked(n); else if (!n.left) { n.t = REGROW; this.dirty = true; this.growing.push(n); } }
+  take(n) { n.left--; this.stamp++; if (!n.left && n.plot) this.garden.picked(n); else if (!n.left) { n.t = REGROW; this.dirty = true; this.growing.push(n); } }
 
   update(dt, focus) {
     if (this.growing.length) this.growing = this.growing.filter((n) => { n.t -= dt; if (n.t > 0 || Math.hypot(n.x - focus.x, n.z - focus.z) < 25) return true; n.left = n.max; n.t = 0; this.dirty = true; return false; });
     if (!this.dirty && this.last.distanceToSquared(focus) < 25) return;
-    this.dirty = false; this.last.copy(focus);
+    this.dirty = false; this.stamp++; this.last.copy(focus);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V(), S = V(), Y = V(0, 1, 0), c = this.kinds.map(() => [0, 0]), gl = [];
     this.near(focus.x, focus.z, RANGE, (n, d) => {
-      const k = this.kinds[n.k]; if (!this.night && k.it.id === 'hinghoi') return; const t = n.tree; if (t) M.compose(P.set(t[0], t[1], t[2]), Q.setFromAxisAngle(Y, t[4]), S.setScalar(t[3])); else M.compose(P.set(n.x, n.y, n.z), Q.setFromAxisAngle(Y, n.yaw), S.setScalar(n.plot ? n.s * sized(n.grow) : n.s));
+      const k = this.kinds[n.k]; if (!this.night && k.it.id === 'hinghoi') return; if (n.k === this.silk) { if (n.left && d < 40) gl.push([d, n.x, n.y + 1.3, n.z, n.id, k.it.color]); return; } const t = n.tree; if (t) M.compose(P.set(t[0], t[1], t[2]), Q.setFromAxisAngle(Y, t[4]), S.setScalar(t[3])); else M.compose(P.set(n.x, n.y, n.z), Q.setFromAxisAngle(Y, n.yaw), S.setScalar(n.plot ? n.s * sized(n.grow) : n.s));
       if ((n.left || (n.plot && k.it.kind !== 'Berry')) && c[n.k][0] < MAX) k.solid.setMatrixAt(c[n.k][0]++, M);
       if (k.leaf && c[n.k][1] < MAX) k.leaf.setMatrixAt(c[n.k][1]++, M);
       if (n.left && d < 40 && this.open(n)) gl.push([d, n.x, n.y + ITEMS[n.k].h + 0.22, n.z, n.id, ITEMS[n.k].color]);
@@ -213,8 +230,8 @@ export class Gatherables {
     const sm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), lm = new THREE.MeshLambertMaterial({ vertexColors: true, map: this.world.veg.atlas, alphaTest: 0.45, side: THREE.DoubleSide });
     for (const k of this.kinds) {
       const g = new THREE.Group(); g.add(new THREE.Mesh(alt[k.it.id] || k.geo.solid, sm)); if (k.geo.leaf && !alt[k.it.id] && k.it.id !== 'nampueng') g.add(new THREE.Mesh(k.geo.leaf, lm)); scene.add(g);
-      const box = new THREE.Box3().setFromObject(['Fruit', 'Flower', 'Honey', 'Shell', 'Insect'].includes(k.it.kind) ? g.children[0] : g); if (k.it.id === 'bua') box.min.y = -0.05; const c = box.getCenter(V()), R = box.getSize(V()).length() * 0.5 * (k.it.kind === 'Berry' ? 0.42 : k.it.id === 'lin' ? 0.62 : k.it.kind === 'Vine' ? 0.74 : k.it.kind === 'Herb' ? 0.66 : 0.86);
-      const d = R / Math.sin(THREE.MathUtils.degToRad(13)); cam.position.set(c.x + d * 0.25, c.y + d * (k.it.kind === 'Mushroom' ? 0.42 : k.it.kind === 'Vine' && alt[k.it.id] ? 0.95 : 0.3), c.z + d * 0.9); cam.lookAt(c);
+      const box = new THREE.Box3().setFromObject(['Fruit', 'Flower', 'Honey', 'Shell', 'Insect'].includes(k.it.kind) ? g.children[0] : g); if (k.it.id === 'bua') box.min.y = -0.05; const c = box.getCenter(V()), R = box.getSize(V()).length() * 0.5 * (k.it.kind === 'Berry' ? 0.42 : k.it.id === 'lin' ? 0.62 : k.it.kind === 'Vine' ? 0.74 : k.it.kind === 'Herb' ? 0.66 : k.it.kind === 'Dish' ? (k.it.id === 'satay' ? 0.92 : 0.76) : 0.86);
+      const d = R / Math.sin(THREE.MathUtils.degToRad(13)); cam.position.set(c.x + d * 0.25, c.y + d * (k.it.kind === 'Dish' ? (['satay', 'onigiri'].includes(k.it.id) ? 0.18 : 0.62) : k.it.kind === 'Mushroom' ? 0.42 : k.it.kind === 'Vine' && alt[k.it.id] ? 0.95 : 0.3), c.z + d * 0.9); cam.lookAt(c);
       const old = renderer.getClearColor(new THREE.Color()).clone(), oa = renderer.getClearAlpha(); renderer.setClearColor(0, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); renderer.setRenderTarget(null); renderer.setClearColor(old, oa); scene.remove(g);
       const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), im = x.createImageData(S, S); for (let y = 0; y < S; y++) for (let i = 0; i < S * 4; i++) im.data[y * S * 4 + i] = px[(S - 1 - y) * S * 4 + i]; x.putImageData(im, 0, 0); out[k.it.id] = cv.toDataURL();
     }

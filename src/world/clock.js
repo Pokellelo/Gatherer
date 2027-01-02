@@ -55,12 +55,13 @@ export class Clock {
   apply() {
     sunAt(this.h, this.sun); moonAt(this.h, this.moon); const el = (this.el = rise(this.sun)), mel = rise(this.moon); let i = 1; while (i < LOOK.length - 1 && LOOK[i].el < el) i++; const a = LOOK[i - 1], b = LOOK[i], k = clamp01((el - a.el) / (b.el - a.el)), q = k * k * (3 - 2 * k), L = this.look;
     for (const n in DAY) if (n !== 'el') L[n] = Array.isArray(DAY[n]) ? DAY[n].map((_, j) => lerp(a[n][j], b[n][j], q)) : lerp(a[n], b[n], q);
-    const byMoon = el < SWITCH, m = byMoon ? smooth(3, 17, mel) * smooth(SWITCH, -12.5, el) : 0; this.byMoon = byMoon; this.moonlight = m;
+    const open = this.weather ? this.weather.veil(L) : 1; // how much of sun, moon and stars the clouds let through
+    const byMoon = el < SWITCH, m = (byMoon ? smooth(3, 17, mel) * smooth(SWITCH, -12.5, el) : 0) * open; this.byMoon = byMoon; this.moonlight = m;
     const S = (u, v, f = 1) => U[u].value.setRGB(v[0] * f, v[1] * f, v[2] * f, THREE.LinearSRGBColorSpace);
     U.uSunDir.value.copy(byMoon ? this.moon : this.sun); if (byMoon) S('uSunCol', MOON, m); else S('uSunCol', L.sun, smooth(-1.2, 1.2, el));
     if (byMoon) S('uGlow', MOONGLOW, m); else S('uGlow', L.glow, smooth(SWITCH, -3, el));
     S('uSkyAmb', L.sky); S('uGndAmb', L.gnd); S('uZenith', L.zen); S('uMid', L.mid); S('uHazeA', L.ha); S('uHazeB', L.hb); S('uCloudLit', L.lit); S('uCloudDark', L.dark);
-    U.uSunPos.value.copy(this.sun); U.uMoonPos.value.copy(this.moon); U.uHeaven.value.set(L.stars, L.band, smooth(-8, 2, mel), (this.h / 24) * Math.PI * 2); U.uMist.value = L.mist;
+    U.uSunPos.value.copy(this.sun); U.uDisc.value = open; U.uMoonPos.value.copy(this.moon); U.uHeaven.value.set(L.stars, L.band, smooth(-8, 2, mel) * open, (this.h / 24) * Math.PI * 2); U.uMist.value = L.mist;
     const c = U.uSunCol.value, y = U.uSkyAmb.value; U.uLum.value.setRGB(0.45 * (y.r / DAY.sky[0]) + 0.55 * (c.r / DAY.sun[0]), 0.45 * (y.g / DAY.sky[1]) + 0.55 * (c.g / DAY.sun[1]), 0.45 * (y.b / DAY.sky[2]) + 0.55 * (c.b / DAY.sun[2]), THREE.LinearSRGBColorSpace);
     U.uLamp.value.set(smooth(3.5, -3, el), this.h > 12 ? lerp(1, 0.3, smooth(21, 24, this.h)) : this.h < 4.8 ? 0.3 : lerp(0.3, 0.9, smooth(4.8, 5.6, this.h)));
     this.expo = L.expo; return this;

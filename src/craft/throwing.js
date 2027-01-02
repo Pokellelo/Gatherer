@@ -57,7 +57,7 @@ export class Baits {
   ripple(p) { const c = new THREE.Color('#ffe2a0'); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; this.puff({ p: V(p.x + Math.cos(a) * 0.8, p.y + 0.55, p.z + Math.sin(a) * 0.8), v: V(Math.cos(a) * 5, 0.5, Math.sin(a) * 5), t: 0.75, g: 1.2, s: 0.035, c }); } }
   puff(o) { o.T = o.t; this.puffs[this.next++ % BITS] = o; }
   /** Nearest resting bait a creature at p can smell, which depends on the wind: range is for still air. who: anything that may have turned one down before. lotus: it falls for those as well. */
-  nearest(p, range, who, lotus = false) { let best = null, bd = 1; const w = this.world.wind; for (const b of this.list) if (b.rest && !b.ignored.has(who) && (b.kind === 'bait' || (lotus && b.kind === 'doze'))) { const dx = p.x - b.p.x, dz = p.z - b.p.z, d = Math.hypot(dx, dz) / (range * (w ? w.stretch(dx, dz) : 1)); if (d < bd) { bd = d; best = b; } } return best; }
+  nearest(p, range, who, lotus = false) { let best = null, bd = 1; const w = this.world.wind; for (const b of this.list) if (b.rest && !b.ignored.has(who) && (b.kind === 'bait' || (lotus && b.kind === 'doze'))) { const dx = p.x - b.p.x, dz = p.z - b.p.z, d = Math.hypot(dx, dz) / (range * (w ? w.stretch(dx, dz) : 1) * (this.world.weather?.smell ?? 1)); if (d < bd) { bd = d; best = b; } } return best; }
 
   /** A clapper on the ground: the vine untwists ever faster, then the halves fly together until it has run down. */
   rattle(b, dt) {

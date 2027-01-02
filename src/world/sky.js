@@ -51,13 +51,14 @@ vec3 skyColor(vec3 rd, bool clouds, bool far) {
   // high thin streaks
   vec2 q = rd.xz / (y + 0.16);
   float cir = cloudFbm(q * vec2(0.055, 0.13) + uTime * 0.00035);
-  c = mix(c, uCloudLit * vec3(0.66, 0.69, 0.754), smoothstep(0.54, 0.86, cir) * 0.34 * smoothstep(0.03, 0.3, y));
+  c = mix(c, uCloudLit * vec3(0.66, 0.69, 0.754), smoothstep(0.54, 0.86, cir) * 0.34 * (1.0 - max(uWeather.x, 0.0)) * smoothstep(0.03, 0.3, y));
   // cumulus deck
   vec2 p = rd.xz / (y + 0.11) * 0.085 + vec2(uTime * 0.0005, 0.0);
   float d = cloudFbm(p);
-  float cov = smoothstep(0.545, 0.665, d);
+  float shut = max(uWeather.x, 0.0), cov = smoothstep(0.545 - 0.45 * shut + 0.16 * max(-uWeather.x, 0.0), 0.665 - 0.22 * shut + 0.16 * max(-uWeather.x, 0.0), d);
   float lit = clamp((d - cloudFbm(p + uSunDir.xz * 0.018)) * 5.5 + 0.55, 0.0, 1.0);
   vec3 cc = mix(uCloudDark, uCloudLit, lit) + uGlow * vec3(1.82, 2.08, 2.8) * pow(s, 10.0) * 0.5;
+  if (shut > 0.0) { float u = cloudFbm(p * 1.7 + 0.4 + uTime * 0.0011 * (1.0 + shut)); cc = mix(cc, mix(uCloudDark, uCloudLit, smoothstep(0.30, 0.74, u)) * (1.0 + uWeather.w * 1.4 * smoothstep(0.4, 0.75, u)), shut); } // closed: a slow ceiling of grey
   c = mix(c, cc, cov * smoothstep(0.045, 0.20, y) * 0.92);
   // towering banks sitting on the horizon
   float az = atan(rd.z, rd.x) / 6.28318;
@@ -78,13 +79,13 @@ export function makeSky() {
     side: THREE.BackSide, depthWrite: false,
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: `${GLSL_COMMON}\n${GLSL_SKY}
-      varying vec3 vDir;
+      varying vec3 vDir; uniform float uDisc;
       void main(){
         vec3 rd = normalize(vDir);
         if (uUnder.x > 0.5) { gl_FragColor = vec4(waterHaze(rd), 1.0); return; }
         vec3 c = skyColor(rd, true, true);
         float s = dot(rd, uSunPos), low = smoothstep(0.42, 0.0, uSunPos.y); // near the horizon the sun swells and turns red
-        c += mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.34, 0.08), low) * mix(14.0, 7.0, low) * smoothstep(mix(0.99962, 0.99915, low), mix(0.99986, 0.99938, low), s) * smoothstep(-0.05, -0.02, uSunPos.y);
+        c += mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.34, 0.08), low) * mix(14.0, 7.0, low) * smoothstep(mix(0.99962, 0.99915, low), mix(0.99986, 0.99938, low), s) * smoothstep(-0.05, -0.02, uSunPos.y) * max(0.0, uDisc * 1.18 - 0.18);
         gl_FragColor = vec4(c, 1.0);
       }`,
   });

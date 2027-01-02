@@ -24,7 +24,7 @@ export const U = {
   uGlow: { value: new THREE.Color(0.55, 0.36, 0.16) }, uCloudLit: { value: new THREE.Color(1.55, 1.45, 1.30) }, uCloudDark: { value: new THREE.Color(0.58, 0.67, 0.82) },
   uHeaven: { value: new THREE.Vector4(0, 0, 0, 0) }, // stars, afterglow, moon, turn of the sky
   uLum: { value: new THREE.Color(1, 1, 1) }, // brightness and tint of the light compared with full day, for things that are not lit by the sun itself
-  uMist: { value: 1 },
+  uMist: { value: 1 }, uDisc: { value: 1 }, uWeather: { value: new THREE.Vector4(0, 0, 0, 0) }, // clouds (-1 clear to 1 closed), rain, how wet the ground is, lightning; see world/weather.js
   uShadeTex: { value: null }, uShade: { value: new THREE.Vector2(0, 0) }, // shadows of the mountains, see shade.js
   uLampTex: { value: null }, uLampDir: { value: null }, uLampAt: { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1, 0)) }, // lantern light round the houses, see world/lamps.js
   uLamp: { value: new THREE.Vector2(0, 1) }, // lanterns lit, windows still awake
@@ -33,6 +33,7 @@ export const U = {
   uWaterCol: { value: new THREE.Color(0.05, 0.37, 0.33) },
   uCamRight: { value: new THREE.Vector3() },
   uPit: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1e6, 1e6, 0, 0)) }, uPits: { value: 0 }, // pitfalls, see world/pits.js: middle, radius, grass left on the cover (from 2 on: filled in again, 2 bare earth, 3 grown over)
+  uHearth: { value: new THREE.Vector3(1e6, 1e6, 0) }, // where a campfire is laid no grass stands: middle, radius
 };
 
 /** Tileable 4-channel noise: R soft fbm, G blotches, B cracks, A fine grain. */
@@ -78,7 +79,7 @@ uniform vec3 uGndAmb;
 uniform vec3 uPlayer;
 uniform vec4 uUnder;
 uniform vec3 uWaterCol, uHazeA, uHazeB, uGlow, uLum;
-uniform float uMist;
+uniform float uMist; uniform vec4 uWeather;
 uniform highp sampler2D uShadeTex;
 uniform vec2 uShade;
 // The map mirrors past its borders, so the horizon never ends.
@@ -99,13 +100,13 @@ vec3 groundNormal(vec4 nm, vec2 xz) {
   return normalize(vec3(n.x, sqrt(max(0.02, 1.0 - dot(n, n))), n.y));
 }
 // Pitfalls: where the ground is cut away, and how much grass is left standing. The outline is the one in world/pits.js.
-uniform vec4 uPit[4]; uniform float uPits;
+uniform vec4 uPit[4]; uniform float uPits; uniform vec3 uHearth;
 bool inPit(vec2 xz) {
   if (uPits > 0.5) for (int i = 0; i < 4; i++) { vec2 d = xz - uPit[i].xy; float r = uPit[i].z, q = dot(d, d); if (uPit[i].w > 1.5 || q > r * r * 1.14) continue; float a = atan(d.y, d.x); if (sqrt(q) < r * (1.0 + 0.035 * sin(a * 3.0 + 1.0) + 0.025 * sin(a * 7.0 + 2.0))) return true; }
   return false;
 }
 float pitGrass(vec2 xz) {
-  float k = 1.0; if (uPits > 0.5) for (int i = 0; i < 4; i++) { vec2 d = xz - uPit[i].xy; float r = uPit[i].z * 1.17; if (dot(d, d) < r * r) k = min(k, uPit[i].w > 1.5 ? uPit[i].w - 2.0 : uPit[i].w); } return k;
+  float k = 1.0; if (uPits > 0.5) for (int i = 0; i < 4; i++) { vec2 d = xz - uPit[i].xy; float r = uPit[i].z * 1.17; if (dot(d, d) < r * r) k = min(k, uPit[i].w > 1.5 ? uPit[i].w - 2.0 : uPit[i].w); } return k * smoothstep(uHearth.z * 0.8, uHearth.z * 1.15 + 0.001, distance(xz, uHearth.xy));
 }
 // How much of the sun or moon reaches wp past the mountains. uShadeTex: the height up to which each spot lies in shade.
 float bakedSun(vec3 wp) { return smoothstep(-1.0, -0.08, (wp.y - texture2D(uShadeTex, mapCoord(wp.xz)).r - uShade.x) * uShade.y); }

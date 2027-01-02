@@ -157,7 +157,7 @@ export class Terrain {
         gWet = smoothstep(0.55, 0.0, lvl) * step(-60.0, lvl);
         col *= mix(1.0, 0.55, gWet);
         col *= mix(0.42, 1.0, gAO) * mix(1.0, 0.74, bio.r);
-        diffuseColor.rgb = col;
+        diffuseColor.rgb = col * (1.0 - 0.34 * uWeather.z);
         // screen-space bump from the combined detail height
         vec3 dpx = dFdx(vWPos), dpy = dFdy(vWPos);
         float hs = mix(0.016, 0.34, rk) * mix(1.0 - smoothstep(3.0, 28.0, camD), 1.0 - smoothstep(60.0, 420.0, camD), rk);

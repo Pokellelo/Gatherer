@@ -5,6 +5,7 @@ import { Skin, M as HM, creatureMaterial } from '../player/skin.js';
 import { both, curve, horn, surfaceOf, zloft } from '../pets/armadillo.js';
 import { PLANTS } from '../world/flora.js';
 import { foliageMaterial } from '../world/vegetation.js';
+import { Plates } from './plates.js';
 import { clamp01, lerp, rng, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
@@ -29,9 +30,11 @@ const zb = (z) => (z < -0.05 ? [['body', smooth(-0.55, -0.08, z) + 0.001], ['rum
 const HD = [['head', 1]], JW = [['jaw', 1]], range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
 
 /** One great scale growing from p along d, domed towards n. L, W, H: length, half width, height. */
-function scute(s, p, d, n, L, W, H, b, { nu = 6, nv = 7, tip = 0.25 } = {}) {
+function scute(s, p, d, n, L, W, H, b, { nu = 6, nv = 7, tip = 0.25, loose = false } = {}) {
+  const from = s.p.length / 3;
   const x = V().crossVectors(d, n).normalize(), c0 = new THREE.Color(C.jade[Math.floor(s.r() * 3)]).lerp(new THREE.Color('#5a6a3a'), s.r() * 0.35);
   for (const f of [1, -0.25]) s.sheet(Array.from({ length: nv + 1 }, (_, j) => { const v = j / nv, w = W * Math.min(1, 0.55 + 1.1 * v) * Math.sqrt(Math.max(0.0001, 1 - Math.max(0, (v - 0.5) / 0.505) ** 2.4)); return Array.from({ length: nu + 1 }, (_, i) => { const u = (i / nu) * 2 - 1, e = Math.max(Math.abs(u) ** 2, smooth(0.5, 1, v)); return s.v(p.clone().addScaledVector(d, L * v).addScaledVector(x, w * u).addScaledVector(n, f * H * (1 - u * u * 0.8) * Math.sin(Math.PI * (0.12 + 0.8 * v)) + tip * L * v * v * 0.3), c0.clone().multiplyScalar(lerp(0.55, 1.1, smooth(0, 0.5, v))), M.horny(e), b); }); }));
+  if (loose) s.plates.push({ bone: b.reduce((a, c) => (c[1] > a[1] ? c : a))[0], p: p.clone().addScaledVector(d, L * 0.5), from, to: s.p.length / 3 });
 }
 
 function buildBody(s) {
@@ -41,10 +44,10 @@ function buildBody(s) {
   // great scales: five rows along the back, overlapping towards the tail, leaving a mossy hollow in the middle
   for (let row = 0, z = 0.86; z > -1.05; row++, z -= 0.155) {
     const [, w] = torso(z), big = smooth(0.15, 0.45, w), n = 5;
-    for (let i = 0; i < n; i++) { const k = i - 2 + (row % 2 ? 0.5 : 0); if (row % 2 && i === n - 1) continue; const a = k * 0.5, q = Math.abs(a), p = S(z, a, -0.006), N = S(z, a, 0.1).sub(S(z, a, 0)).normalize(), D = S(z - 0.05, a).sub(S(z + 0.05, a)).normalize(), up = lerp(0.06, 0.24, smooth(0.3, 0.95, q)); scute(s, p, D.clone().multiplyScalar(Math.cos(up)).addScaledVector(N, Math.sin(up)), N.clone().multiplyScalar(Math.cos(up)).addScaledVector(D, -Math.sin(up)), lerp(0.18, 0.3, big), lerp(0.07, 0.145, big), lerp(0.018, 0.03, big), zb(z)); }
+    for (let i = 0; i < n; i++) { const k = i - 2 + (row % 2 ? 0.5 : 0); if (row % 2 && i === n - 1) continue; const a = k * 0.5, q = Math.abs(a), p = S(z, a, -0.006), N = S(z, a, 0.1).sub(S(z, a, 0)).normalize(), D = S(z - 0.05, a).sub(S(z + 0.05, a)).normalize(), up = lerp(0.06, 0.24, smooth(0.3, 0.95, q)); scute(s, p, D.clone().multiplyScalar(Math.cos(up)).addScaledVector(N, Math.sin(up)), N.clone().multiplyScalar(Math.cos(up)).addScaledVector(D, -Math.sin(up)), lerp(0.18, 0.3, big), lerp(0.07, 0.145, big), lerp(0.018, 0.03, big), zb(z), { loose: true }); }
   }
   // a fringe of pointed plates down each flank
-  for (const sd of [1, -1]) for (let i = 0; i < 15; i++) { const z = lerp(0.72, -1.0, i / 14), a = sd * 1.36, N = S(z, a, 0.1).sub(S(z, a, 0)).normalize(), D = V(0, -0.25, -1).addScaledVector(N, 0.5).normalize(); scute(s, S(z, a, -0.01), D, N.clone().add(V(0, 0.8, 0)).normalize(), 0.2, 0.06, 0.02, zb(z), { nu: 4, nv: 6 }); }
+  for (const sd of [1, -1]) for (let i = 0; i < 15; i++) { const z = lerp(0.72, -1.0, i / 14), a = sd * 1.36, N = S(z, a, 0.1).sub(S(z, a, 0)).normalize(), D = V(0, -0.25, -1).addScaledVector(N, 0.5).normalize(); scute(s, S(z, a, -0.01), D, N.clone().add(V(0, 0.8, 0)).normalize(), 0.2, 0.06, 0.02, zb(z), { nu: 4, nv: 6, loose: true }); }
 
   // skull, lips, brow
   const top = (a) => skin(a).lerp(new THREE.Color('#8a5a22'), 0.35 * Math.max(0, Math.cos(a)));
@@ -74,7 +77,7 @@ function buildBody(s) {
   const T = ['tail1', 'tail2', 'tail3', 'tail4'], tp = [...T, 'tailE'].map((k) => V(...BONES[k].slice(1))), line = [V(0, 0.81, -0.86), ...tp], cur = new THREE.CatmullRomCurve3(line), rad = (t) => lerp(0.27, 0.05, Math.pow(t, 0.8));
   const tb = (t) => { const q = clamp01((t - 0.08) / 0.92) * 4, i = Math.min(3, Math.floor(q)); return t < 0.08 ? [['rump', 1 - t * 8], ['tail1', t * 8 + 0.01]] : [[T[i], 1], ...(i && q - i < 0.4 ? [[T[i - 1], 0.4 - (q - i)]] : [])]; };
   s.sheet(range(0, 1, 60).map((t) => { const p = cur.getPoint(t), d = cur.getTangent(t), up = V(0, 1, 0).addScaledVector(d, -d.y).normalize(), x = V().crossVectors(up, d).normalize(), R = rad(t); return Array.from({ length: 23 }, (_, i) => { const a = (i / 22) * TAU; return s.v(p.clone().addScaledVector(up, Math.cos(a) * R * 0.92).addScaledVector(x, Math.sin(a) * R), skin(a), M.hide(side(a)), tb(t)); }); }));
-  for (let i = 0; i < 15; i++) { const t = lerp(0.04, 0.94, i / 14), p = cur.getPoint(t), d = cur.getTangent(t), up = V(0, 1, 0).addScaledVector(d, -d.y).normalize(), x = V().crossVectors(up, d).normalize(), R = rad(t); for (const sd of [1, -1]) { const N = up.clone().multiplyScalar(0.86).addScaledVector(x, sd * 0.5).normalize(), k = 0.55; scute(s, p.clone().addScaledVector(N, R * 0.88), d.clone().multiplyScalar(Math.cos(k)).addScaledVector(N, Math.sin(k)).normalize(), N.clone().multiplyScalar(Math.cos(k)).addScaledVector(d, -Math.sin(k)), lerp(0.24, 0.13, t), lerp(0.1, 0.045, t), 0.02, tb(t), { nu: 4, nv: 6 }); } }
+  for (let i = 0; i < 15; i++) { const t = lerp(0.04, 0.94, i / 14), p = cur.getPoint(t), d = cur.getTangent(t), up = V(0, 1, 0).addScaledVector(d, -d.y).normalize(), x = V().crossVectors(up, d).normalize(), R = rad(t); for (const sd of [1, -1]) { const N = up.clone().multiplyScalar(0.86).addScaledVector(x, sd * 0.5).normalize(), k = 0.55; scute(s, p.clone().addScaledVector(N, R * 0.88), d.clone().multiplyScalar(Math.cos(k)).addScaledVector(N, Math.sin(k)).normalize(), N.clone().multiplyScalar(Math.cos(k)).addScaledVector(d, -Math.sin(k)), lerp(0.24, 0.13, t), lerp(0.1, 0.045, t), 0.02, tb(t), { nu: 4, nv: 6, loose: true }); } }
   for (const a of [-1.1, -0.55, 0, 0.55, 1.1]) scute(s, tp[4].clone().add(V(0, 0.01, 0.06)), V(Math.sin(a), 0.22, -Math.cos(a) * 1.1).normalize(), V(0, 1, 0.2).normalize(), 0.34, 0.07, 0.022, [['tail4', 1]], { nu: 4, nv: 7 });
 }
 
@@ -91,8 +94,8 @@ function garden(bones, atlas) {
 export function buildDrake(env, atlas) {
   const index = Object.fromEntries(NAMES.map((n, i) => [n, i])), bones = {}, list = [];
   for (const n of NAMES) { const [p, x, y, z] = BONES[n], b = new THREE.Bone(); b.name = n; if (p) { const q = BONES[p]; b.position.set(x - q[1], y - q[2], z - q[3]); bones[p].add(b); } else b.position.set(x, y, z); bones[n] = b; list.push(b); }
-  const root = new THREE.Group(), mat = creatureMaterial(env), skeleton = new THREE.Skeleton(list), s = new Skin(index); root.add(bones.body); buildBody(s);
+  const root = new THREE.Group(), mat = creatureMaterial(env), skeleton = new THREE.Skeleton(list), s = new Skin(index); s.plates = []; root.add(bones.body); buildBody(s);
   const mesh = new THREE.SkinnedMesh(s.geometry(), mat.material); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); root.updateMatrixWorld(true); skeleton.calculateInverses(); mesh.bind(skeleton, new THREE.Matrix4()); if (atlas) garden(bones, atlas); root.scale.setScalar(SIZE);
-  return { root, bones, rest: BONES, damage: mat.damage, legs: [['thigh', 'shin', 'foot', 1, 0], ['arm', 'fore', 'paw', -1, 1]], tail: T4 };
+  return { root, bones, rest: BONES, damage: mat.damage, legs: [['thigh', 'shin', 'foot', 1, 0], ['arm', 'fore', 'paw', -1, 1]], tail: T4, plates: new Plates(mesh, s.plates, bones, (n) => V(...BONES[n].slice(1))) };
 }
 const T4 = ['tail1', 'tail2', 'tail3', 'tail4'];

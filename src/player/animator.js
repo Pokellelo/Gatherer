@@ -25,13 +25,17 @@ const BASE = { hy: -0.022, aLz: 0.17, aRz: 0.17, aLx: 0.06, aRx: 0.04, eL: 0.32,
 const DIG = [[0, 0.1, 0.14, -0.1, 0.1, 0.06, -0.05, 0.1, 0.12, 1.12, 0.2, 0.0, 0.7, 0.42], [0.17, 0.06, 0.06, -0.06, 0.04, 0.02, -0.05, 0.16, 0.12, 1.26, 0.24, 0.0, 0.82, 0.44], [0.36, 0.26, 0.34, -0.12, 0.26, 0.14, -0.06, 0.0, 0.1, 0.84, 0.34, 0.0, 0.44, 0.52], [0.55, 0.28, 0.26, -0.2, 0.22, 0.14, -0.12, 0.04, 0.17, 0.62, 0.14, -0.02, 0.44, 0.54], [0.74, 0.07, 0.04, 0.16, 0.02, -0.04, 0.3, 0.02, 0.17, 0.84, 0.16, -0.03, 1.02, 0.54], [0.84, 0.06, 0.03, 0.2, 0.0, -0.06, 0.36, 0.02, 0.15, 0.92, 0.2, -0.04, 1.14, 0.54], [1, 0.1, 0.14, -0.1, 0.1, 0.06, -0.05, 0.1, 0.12, 1.12, 0.2, 0.0, 0.7, 0.42]];
 const LAY = [[0, 0.16, 0.16, 0.2, 0.12, 0.08, 0.3, 0.02, 0.24, 0.7, -0.02, 0.08, 0.68, 0.46], [0.22, 0.05, 0.04, 0.1, 0.02, 0.0, 0.2, 0.06, 0.2, 0.98, 0.0, 0.06, 0.96, 0.5], [0.58, 0.26, 0.36, -0.06, 0.3, 0.16, -0.05, -0.06, 0.13, 0.52, 0.34, 0.02, 0.36, 0.78], [0.72, 0.3, 0.38, -0.06, 0.32, 0.18, -0.05, -0.08, 0.2, 0.34, 0.5, -0.1, 0.28, 0.66], [1, 0.16, 0.16, 0.2, 0.12, 0.08, 0.3, 0.02, 0.24, 0.7, -0.02, 0.08, 0.68, 0.46]];
 const STREW = [[0, 0.09, 0.12, 0.1, 0.1, 0.06, 0.16, 0.16, 0.2, 0.98, 0.27, 0.05, 1.0, 0.32], [0.24, 0.1, 0.14, 0.14, 0.12, 0.08, 0.22, 0.14, 0.2, 0.98, 0.27, 0.07, 0.99, 0.31], [0.5, 0.16, 0.24, -0.1, 0.18, 0.1, -0.22, 0.02, 0.2, 0.93, 0.28, -0.32, 0.9, 0.62], [0.66, 0.15, 0.2, -0.16, 0.15, 0.08, -0.3, 0.04, 0.2, 0.94, 0.28, -0.52, 0.98, 0.42], [1, 0.09, 0.12, 0.1, 0.1, 0.06, 0.16, 0.16, 0.2, 0.98, 0.27, 0.05, 1.0, 0.32]];
+const SPIN = [[0, 0.04, -0.02, -0.16, -0.04, -0.06, -0.2, -0.24, 0.2, 1.72, 0.36, -0.14, 1.16, 0.4], [0.25, 0.06, 0.04, 0, 0.02, 0, 0, -0.1, 0.3, 1.42, 0.3, -0.3, 1.42, 0.3], [0.5, 0.04, -0.02, 0.16, -0.04, -0.06, 0.2, -0.24, 0.14, 1.16, 0.4, -0.2, 1.72, 0.36], [0.75, 0.06, 0.04, 0, 0.02, 0, 0, -0.1, 0.12, 1.42, 0.46, -0.12, 1.42, 0.46], [1, 0.04, -0.02, -0.16, -0.04, -0.06, -0.2, -0.24, 0.2, 1.72, 0.36, -0.14, 1.16, 0.4]];
+const PRISE = [[0, 0.08, 0.1, -0.12, 0.12, 0.05, -0.1, 0.06, 0.14, 1.2, 0.46, -0.03, 1.14, 0.5], [0.22, 0.05, 0.04, 0.1, 0.05, 0, 0.16, 0.06, 0.13, 1.26, 0.42, -0.08, 1.26, 0.38], [0.36, 0.12, 0.2, -0.16, 0.18, 0.1, -0.16, 0.0, 0.13, 1.16, 0.5, 0.0, 1.12, 0.6], [0.62, 0.22, 0.06, -0.22, 0.16, 0.06, -0.26, 0.02, 0.12, 1.1, 0.5, -0.06, 0.94, 0.5], [0.8, 0.2, 0.02, -0.2, 0.14, 0.04, -0.24, 0.03, 0.12, 1.12, 0.48, -0.07, 0.96, 0.46], [1, 0.08, 0.1, -0.12, 0.12, 0.05, -0.1, 0.06, 0.14, 1.2, 0.46, -0.03, 1.14, 0.5]];
+const STRIKE = [[0, 0.42, 0.36, -0.08, 0.3, 0.2, -0.1, -0.1, 0.07, 0.34, 0.52, -0.13, 0.5, 0.36], [0.24, 0.4, 0.3, 0.02, 0.28, 0.16, 0.08, -0.08, 0.07, 0.35, 0.52, -0.15, 0.6, 0.3], [0.4, 0.44, 0.4, -0.14, 0.32, 0.22, -0.18, -0.12, 0.07, 0.32, 0.54, 0.0, 0.3, 0.56], [0.58, 0.44, 0.4, -0.14, 0.32, 0.22, -0.18, -0.14, 0.07, 0.32, 0.54, 0.03, 0.25, 0.58], [1, 0.42, 0.36, -0.08, 0.3, 0.2, -0.1, -0.1, 0.07, 0.34, 0.52, -0.13, 0.5, 0.36]];
+const FOCUS = [[0, 0.42, 0.34, -0.05, 0.28, 0.2, -0.06, -0.06, 0.2, 0.5, 0.26, -0.04, 0.5, 0.5], [0.5, 0.43, 0.35, -0.05, 0.29, 0.2, -0.06, -0.08, 0.2, 0.49, 0.26, -0.035, 0.485, 0.51], [1, 0.42, 0.34, -0.05, 0.28, 0.2, -0.06, -0.06, 0.2, 0.5, 0.26, -0.04, 0.5, 0.5]];
 // Channels that trail behind the legs and hips: [stiffness in rad/s, damping ratio]. The further from the hips, the looser.
 const FOLLOW = [[['sx', 'sy', 'sz'], 30, 0.8], [['cx', 'cy', 'cz'], 24, 0.72], [['nx', 'ny', 'nz'], 17, 0.8], [['aLx', 'aRx', 'aLy', 'aRy', 'aLz', 'aRz'], 24, 0.66], [['eL', 'eR'], 19, 0.62], [['wL', 'wR'], 15, 0.5], [['fL', 'fR'], 16, 0.8], [['hy', 'hx', 'hz'], 34, 0.85], [['Gx', 'Gy', 'Gz', 'Hx', 'Hy', 'Hz'], 34, 0.85]].flatMap(([c, w, z]) => c.map((k) => [I[k], w * w, 2 * z * w]));
 
 export class Animator {
   constructor(hunter) {
     Object.assign(this, hunter);
-    this.phase = 0; this.cph = 0; this.t = 0; this.cur = pose(); this.tmp = pose(); this.w = { move: 0, air: 0, swim: 0, gather: 0, prone: 0, sneak: 0, haul: 0, climb: 0, tired: 0, water: 0, ride: 0, faint: 0, hurt: 0, flinch: 0, wai: 0, aim: 0, pluck: 0, dive: 0, spade: 0 }; this.throwK = -1;
+    this.phase = 0; this.cph = 0; this.t = 0; this.cur = pose(); this.tmp = pose(); this.w = { move: 0, air: 0, swim: 0, gather: 0, prone: 0, sneak: 0, haul: 0, climb: 0, tired: 0, water: 0, ride: 0, faint: 0, hurt: 0, flinch: 0, wai: 0, aim: 0, pluck: 0, dive: 0, spade: 0, sit: 0, eat: 0 }; this.throwK = -1;
     this.lean = V(); this.dip = 0; this.dipV = 0; this.footY = [0, 0]; this.pelvis = 0; this.step = 0; this.look = { yaw: 0, pitch: 0 };
     this.fol = { x: null, v: new Float32Array(CH.length) }; this.feet = [0, 1].map(() => ({ ox: 0, oz: 0, ow: 0, x: 0, z: 0, w: 0, on: false, step: -1, fx: 0, fz: 0, fw: 0, fy: 0 })); this.rest0 = 0; this.still = 0; this.sway = { x: 0, v: 0, z: 0, u: 0 }; this.face = { next: 2, k: 1, gx: 0, gy: 0, tx: 0, ty: 0, look: 1 };
     this.rest = {}; for (const n in BONES) this.rest[n] = this.bones[n].position.clone();
@@ -147,6 +151,18 @@ export class Animator {
   lay(p, k) { return this.labour(p, LAY, (k * 2) % 1); }
   unlay(p, k) { return this.labour(p, LAY, 1 - ((k * 2) % 1)); }
   strew(p, k) { return this.labour(p, STREW, (k * 2) % 1, 0.45, 0.4 + 0.9 * (1 - smooth(0.2, 0.42, (k * 2) % 1))); }
+  /** Paying out silk, hand over hand. */
+  spin(p, k) { return this.labour(p, SPIN, (k * 2) % 1, 0.9, 0.9); }
+  /** Stirring a pot on a stove, one hand on its handle, now and then a look and a shake of the pan. */
+  stir(p, k) {
+    const a = k * TAU * 1.6, s = smooth(0.7, 0.95, Math.sin(k * 1.3)), q = Math.sin(this.t * 9) * s; p.fill(0); set(p, BASE);
+    return set(p, { hx: 0.02 * Math.sin(k * 2), hrx: 0.05, sx: 0.1, cx: 0.1, cy: 0.06 * Math.sin(a), nx: 0.26 - 0.12 * s, ny: 0.1, Lx: 0.14, Lz: 0.05, Rx: -0.14, Rz: -0.03, aLx: 0.6, aRx: 0.7, aLz: 0.25, aRz: 0.3, eL: 1, eR: 1, fL: 1.2, fR: 1.2, ikL: 1, ikR: 1, Gx: 0.2, Gy: 1.0 + 0.03 * q, Gz: 0.42 + 0.04 * q, Hx: -0.06 + 0.07 * Math.cos(a), Hy: 1.1 + 0.01 * Math.sin(a * 2), Hz: 0.46 + 0.06 * Math.sin(a) });
+  }
+  /** Down at the tinder: a stroke on the steel, or a steady hand with the burning glass. */
+  strike(p, k) { return this.labour(p, STRIKE, k % 1, 1.1, 1.2); }
+  focus(p, k) { return this.labour(p, FOCUS, (k * 1.5) % 1, 0.4, 1.2); }
+  /** Levering something off with a knife. */
+  prise(p, k) { return this.labour(p, PRISE, (k * 3) % 1, 0.5, 1.4); }
   /** c: 0..1 of a stroke through the key poses K: [moment, pelvis down, lean, twist, spine, chest, chest twist, head, left hand xyz, right hand xyz]. fL, fR: how far the fingers close. */
   labour(p, K, c, fL = 1.3, fR = 1.3) {
     let i = 0; while (i < K.length - 2 && c > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], t = smooth(a[0], b[0], c), v = (n) => lerp(a[n], b[n], t); p.fill(0); set(p, BASE);
@@ -204,6 +220,31 @@ export class Animator {
     return set(p, { hry: lerp(-0.3, 0.3, a), sy: lerp(-0.34, 0.34, a), cy: lerp(-0.34, 0.3, a), sx: lerp(-0.1 - e * 0.12, 0.22, a), cx: lerp(-0.06, 0.14, a), ny: lerp(0.78, -0.5, a), nx: -0.04 - e * 0.15, aRx: 1, aRz: 0.5, eR: 1.6, fR: hold ? 1.15 : lerp(1.15, 0.2, a), wR: lerp(-0.5, 0.5, a), ikR: 1, Hx: lerp(-0.44, lerp(-0.2, 0.16, f), a), Hy: lerp(1.56, lerp(1.78, 1.02, f), a) + 0.006 * Math.sin(this.t * 2), Hz: lerp(-0.2, lerp(0.42, 0.46, f), a), aLx: lerp(1.3 + e * 0.5, 0.1, a), aLz: lerp(0.15, 0.45, a), eL: lerp(0.25, 0.9, a), fL: 0.2 });
   }
 
+  /** Hips and legs of somebody on a stool, or squatting low over the ground. s: { h: height of the seat, low } */
+  sit(p, s) {
+    const b = Math.sin(this.t * 1.5), l = s.low; return set(p, { hx: 0, hy: s.h + 0.1 - HIP, hz: l ? -0.06 : -0.02, hrx: l ? 0.3 : 0.02, hry: 0, hrz: 0, sx: (l ? 0.16 : 0.07) + 0.01 * b, sy: 0, sz: 0, cx: (l ? 0.04 : 0.05) + 0.012 * b, cy: 0, cz: 0, nx: l ? -0.18 : 0.02, ny: 0, nz: 0, aLx: 0.5, aRx: 0.5, aLz: 0.22, aRz: 0.22, eL: 1.1, eR: 1.1, fL: 0.5, fR: 0.5, body: 0, Lx: l ? 0.15 : 0.13, Ly: ANKLE, Lz: l ? 0.13 : 0.35, Lp: 0, Lt: 0, Lw: l ? 0.5 : 0.18, Rx: l ? -0.15 : -0.12, Ry: l ? 0.15 : ANKLE, Rz: l ? -0.02 : 0.27, Rp: l ? 0.55 : 0, Rt: l ? 0.5 : 0, Rw: l ? -0.5 : -0.22, kL: l ? 0.7 : 0.2, kR: l ? 0.7 : 0.2,
+      ikL: l ? 0 : 1, ikR: l ? 0 : 1, Gx: 0.14, Gy: s.h + 0.16, Gz: 0.24, Hx: -0.14, Hy: s.h + 0.16, Hz: 0.22 });
+  }
+  /** Bringing something to the mouth. e: { act, c: 0..1 of one mouthful, last }; the mouth is where the head had it a moment ago. */
+  eat(p, e) {
+    const c = e.c, up = smooth(0.06, 0.38, c) * smooth(0.78, 0.54, c), y0 = p[I.hy], M = this.mouth || V(0, 1.565 + y0, 0.12), dy = -0.04 - this.pelvis, chew = smooth(0.5, 0.62, c) * smooth(1, 0.9, c) * 0.028 * Math.sin(this.t * 15), to = (k, a, b) => lerp(a, b, k), rest = (x, y, z) => [x, y + y0, z];
+    const R = (v, x, y, z) => set(p, { ikR: 1, Hx: v[0] + (x ?? 0), Hy: v[1] + dy + (y ?? 0), Hz: v[2] + 0.04 + (z ?? 0) }), L = (v) => set(p, { ikL: 1, Gx: v[0], Gy: v[1] + dy, Gz: v[2] + 0.04 }), between = (a, b, k) => [to(k, a[0], b[0]), to(k, a[1], b[1]), to(k, a[2], b[2])], nod = (k) => { p[I.nx] += k + chew; };
+    set(p, { aRx: 0.6, aRz: 0.3, aRy: 0, eR: 1.4, wR: 0.25, fR: 0.85 }); this.tipUp = 0; this.biteUp = up; p[I.ny] *= 0.4;
+    if (e.act === 'bowl') { // the left hand holds the bowl, the right one works the spoon; the last mouthful is drunk from the rim
+      const tip = e.last ? smooth(0.1, 0.42, c) * smooth(0.92, 0.66, c) : 0, B = this.bowlAt || V(0.02, 1.22 + y0, 0.3), hb = [0.105, M.y - 0.33, Math.max(0.3, M.z + 0.05)]; this.tipUp = tip; L(between(hb, [M.x + 0.075, M.y - 0.105, M.z + 0.07], tip)); set(p, { aLx: 0.6, aLz: 0.3, eL: 1.5, fL: 0.55, wL: 0.1 });
+      const sp = (this.spoonAt ||= V()), q = e.last ? 0 : up; sp.set(to(q, B.x - 0.01, M.x), to(q, B.y + 0.062 - 0.012 * Math.sin(Math.min(1, c * 6) * PI), M.y - 0.004), to(q, B.z, M.z + 0.012)); const w = between([sp.x - 0.115, sp.y + 0.03, sp.z + 0.085], [M.x - 0.085, M.y - 0.1, M.z + 0.08], tip); R(w); p[I.fR] = 1.25; nod(0.1 + 0.16 * (1 - q) * (1 - tip) - 0.34 * tip); return p;
+    }
+    if (e.act === 'drink') { const d = smooth(0.04, 0.24, c) * smooth(0.98, 0.84, c); this.tipUp = this.biteUp = d; R(between(rest(-0.15, 1.14, 0.3), [M.x - 0.02, M.y - 0.045 + 0.02 * d, M.z + 0.125], d)); set(p, { aRz: 0.3 + 0.35 * d, wR: 0.2, fR: 0.95 }); p[I.nx] += -0.34 * d + 0.012 * Math.sin(this.t * 11) * d; p[I.cx] -= 0.05 * d; return p; }
+    if (e.act === 'flask') { const d = smooth(0.04, 0.26, c) * smooth(0.98, 0.82, c), T = e.tall * 0.55; this.tipUp = this.biteUp = d; R(between(rest(-0.15, 1.16, 0.28), [M.x - 0.062, M.y - 0.088 + 0.03 * d, M.z + 0.03 + T], d)); set(p, { aRz: 0.3 + 0.12 * d, wR: 0.2, fR: 1.2 }); p[I.nx] += -0.4 * d + 0.012 * Math.sin(this.t * 11) * d; p[I.cx] -= 0.06 * d; return p; }
+    if (e.act === 'straw') { const d = smooth(0.02, 0.2, c) * smooth(1, 0.86, c); this.biteUp = d; R(between(rest(-0.1, 1.12, 0.3), [M.x - 0.105, M.y - 0.19, M.z + 0.045], d)); L(between(rest(0.1, 1.12, 0.3), [M.x + 0.105, M.y - 0.19, M.z + 0.045], d)); set(p, { aLx: 0.6, aLz: 0.3, eL: 1.5, fL: 0.5, fR: 0.5 }); p[I.nx] += 0.26 * d + 0.01 * Math.sin(this.t * 9) * d; return p; }
+    if (e.act === 'skewer') { const pull = smooth(0.42, 0.56, c) * smooth(0.95, 0.7, c); R(between(rest(-0.17, 1.14, 0.3), [M.x - 0.245 + 0.035 * e.i - 0.1 * pull, M.y - 0.055 - 0.01 * pull, M.z + 0.045 + 0.04 * pull], Math.max(up, pull * 0.9))); this.biteUp = Math.max(up, pull * 0.9); set(p, { wR: 0.1, aRz: 0.55 }); p[I.ny] += 0.18 * pull - 0.06 * up; p[I.nz] += 0.08 * pull; nod(0.08 * up); return p; }
+    if (e.act === 'scoop' || e.act === 'shell') { // something in the left hand, the right one takes from it
+      const sip = e.act === 'shell' ? smooth(0.34, 0.5, c) * smooth(0.74, 0.62, c) : 0, l = rest(0.11, 1.15, 0.27), B = this.bowlAt || V(0.04, 1.18 + y0, 0.3); L(l); set(p, { aLx: 0.6, aLz: 0.3, eL: 1.5, fL: 0.45, wL: 0.1, fR: lerp(0.5, 1.15, smooth(0.02, 0.1, c)) }); R(between([B.x - 0.06, B.y + 0.1, B.z + 0.02], [M.x - 0.045, M.y - 0.09 + 0.02 * sip, M.z + 0.07], up)); nod(0.14 * (1 - up) + 0.08 * up - 0.36 * sip); return p;
+    }
+    // held in one hand and bitten into
+    R(between(rest(-0.16, 1.15, 0.28), [M.x - 0.045, M.y - 0.108, M.z + 0.062], up)); nod(0.13 * up); return p;
+  }
+
   blend(w, fn) {
     if (w <= 0.001) return;
     fn(this.tmp); const a = this.cur, b = this.tmp;
@@ -228,7 +269,7 @@ export class Animator {
 
     this.idle(this.cur, this.t);
     // habits: only when nothing else is going on
-    const quiet = this.basket && st.grounded && st.speed < 0.15 && !st.gather && !st.ride && !st.aim && !st.faint && !st.swimming && !st.stance && !st.carry && !st.climb && w.hurt < 0.3 && w.tired < 0.1; this.still = quiet ? this.still + dt : 0;
+    const quiet = this.basket && st.grounded && st.speed < 0.15 && !st.gather && !st.ride && !st.aim && !st.faint && !st.swimming && !st.stance && !st.carry && !st.climb && !st.eat && !st.sit && w.hurt < 0.3 && w.tired < 0.1; this.still = quiet ? this.still + dt : 0;
     if (this.still > 7 && !this.fid) this.fid = { kind: (this.fidN = ((this.fidN ?? -1) + 1) % 3), k: 0 };
     if (this.fid) { const f = this.fid; f.k += dt / (quiet ? 2.1 : 0.5); if (f.k >= 1) { this.fid = null; this.still = 0; } else { f.w = (f.w ?? 0) + ((quiet ? 1 : 0) - (f.w ?? 0)) * damp(9, dt); this.blend(f.w * smooth(0, 0.15, f.k) * smooth(1, 0.85, f.k), (p) => { p.set(this.cur); this.fidget(p, f.kind, f.k); }); } }
     this.blend(w.move * smooth(0.1, 0.9, st.speed), (p) => this.move(p, this.phase, this.sv, st.dir || 0));
@@ -241,6 +282,8 @@ export class Animator {
     this.blend(w.prone, (p) => this.crawl(p, this.phase, smooth(0.05, 0.4, st.speed)));
     if (w.climb > 0.001 && this.cs) this.blend(w.climb, (p) => this.climbing(p, this.cs));
     this.blend(w.ride, (p) => this.ride(p, this.t, this.rd));
+    to('sit', st.sit ? 1 : 0, st.sit ? 6 : 7); if (st.sit) this.seatAt = st.sit; if (w.sit > 0.01) this.blend(w.sit, (p) => { p.set(this.cur); this.sit(p, this.seatAt); });
+    { const e = st.eat; to('eat', e?.on ? 1 : 0, 10); if (e) this.ev = e; if (w.eat > 0.01) this.blend(w.eat * (1 - w.faint) * (1 - w.swim) * (1 - w.climb), (p) => { p.set(this.cur); this.eat(p, this.ev); }); else this.tipUp = 0; }
     this.blend(w.faint, (p) => this.faint(p, this.ft));
     const P = this.cur, g = (k) => P[I[k]];
     { const k = w.sneak * (1 - w.gather) * (1 - w.swim) * (1 - w.air * 0.7) * (1 - w.ride) * (1 - w.faint); if (k > 0.01) this.sneak(P, k); }
@@ -249,7 +292,7 @@ export class Animator {
     // wounded: hunched, an arm pressed to the ribs, favouring the right leg; flinch: a sharp jolt
     const free = (1 - w.prone) * (1 - w.swim) * (1 - w.faint) * (1 - w.climb), hu = w.hurt * free, fl = w.flinch * w.flinch * free;
     if (hu > 0.01) {
-      const b = Math.sin(this.t * 4.2), lp = Math.max(0, Math.sin((this.phase + 0.12) * TAU)) * w.move, hold = hu * (1 - w.gather) * (1 - w.ride) * (1 - w.haul);
+      const b = Math.sin(this.t * 4.2), lp = Math.max(0, Math.sin((this.phase + 0.12) * TAU)) * w.move, hold = hu * (1 - w.gather) * (1 - w.ride) * (1 - w.haul) * (1 - w.eat) * (1 - w.sit);
       P[I.sx] += (0.15 + 0.025 * b) * hu; P[I.cx] += (0.12 + 0.035 * b) * hu; P[I.sz] += 0.1 * hu; P[I.nx] += 0.1 * hu; P[I.hy] -= (0.035 + 0.055 * lp) * hu * (1 - w.ride); P[I.hrz] += 0.09 * lp * hu; P[I.aLz] += 0.06 * hu;
       if (hold > 0.01) { P[I.ikL] = Math.max(P[I.ikL], hold); P[I.Gx] = lerp(P[I.Gx], -0.02, hold); P[I.Gy] = lerp(P[I.Gy], 1.07 + P[I.hy], hold); P[I.Gz] = lerp(P[I.Gz], 0.2 + 0.16 * (g('sx') + g('hrx')), hold); P[I.fL] = lerp(P[I.fL], 0.35, hold); }
     }

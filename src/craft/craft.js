@@ -2,26 +2,33 @@
 import { ITEMS, ITEM } from '../world/items.js';
 import { RECIPES, GRADES, grade } from './recipes.js';
 import { Bench } from './bench.js';
+import { DISHES } from './dishes.js';
+import { BREWS, FUNGI } from '../player/flasks.js';
 
 const DIRS = ['up', 'down', 'left', 'right'], BEAT = 0.4; // the ring closes on the fourth beat
 const SNUG = 0.17, TIGHT = 0.075; // seconds either side of the beat
 const ARROW = '<svg viewBox="0 0 40 40"><path d="M20 5 34 20h-8v14H14V20H6z"/></svg>';
-const ANY = { Berry: 'mao', Herb: 'kaphrao', Mushroom: 'khon', Fruit: 'maphrao' }; // shown while nothing of that kind is at hand
+const ANY = { Berry: 'mao', Herb: 'kaphrao', Mushroom: 'khon', Fruit: 'maphrao', Silk: 'yai', Grain: 'khao', Shell: 'hoi' }; // shown while nothing of that kind is at hand
 
-const NOISE = { wrap: 'twist', lay: 'twist', pull: 'cinch', grind: 'grind', string: 'thread', wind: 'ratchet' }; // the sound of a step, where the scene does not make it itself
+const NOISE = { wrap: 'twist', lay: 'twist', pull: 'cinch', grind: 'grind', string: 'thread', wind: 'ratchet', spin: 'thread', stir: 'simmer', whirl: 'simmer' }; // the sound of a step, where the scene does not make it itself
 
 export class Craft {
-  /** bag: { count(id), take(id), tools, full(recipe), give(recipe, ids), face(sheet tabs html) } */
+  /** bag: { count(id), take(id), held(recipe), full(recipe), give(recipe, n, id), tabs() } */
   constructor(hud, input, sound, bag) {
     Object.assign(this, { hud, input, sound, bag }); this.phase = 'pick'; this.root = hud.el.craft;
     this.root.innerHTML = `<div class="sheet"><h2></h2><div id="bench"><canvas></canvas><div class="call"></div><svg class="knot" viewBox="-60 -60 120 120"><circle class="goal" r="20"/><circle class="close" r="20"/></svg><div class="won"><b></b><span></span></div><div id="picks"></div><div id="recipe"></div></div><div id="combo"></div><div class="ft"></div></div>`;
     const $ = (s) => this.root.querySelector(s); this.$ = { head: $('h2'), stage: $('#bench'), call: $('.call'), knot: $('.knot'), goal: $('.goal'), close: $('.close'), won: $('.won'), info: $('#recipe'), picks: $('#picks'), combo: $('#combo'), ft: $('.ft') };
-    const b = (this.bench = new Bench($('canvas'))); b.onPlop = (n) => sound.plop(n); b.onThud = (i) => { sound.mash(i); input.rumble(0.9, 0.3, 120 + i * 60); }; b.onLeaf = () => sound.rustle(); b.onLand = (i) => sound.pop(i); b.onPack = (i) => { sound.pack(i); input.rumble(0.8, 0.3, 120 + i * 60); }; b.onChop = () => { sound.chop(); input.rumble(1, 0.5, 200); }; b.onScoop = (i) => { sound.scoop(i); input.rumble(0.2, 0.6, 130); }; b.onClack = () => sound.clack(0.9);
+    const b = (this.bench = new Bench($('canvas'))); b.onPlop = (n) => sound.plop(n); b.onThud = (i) => { sound.mash(i); input.rumble(0.9, 0.3, 120 + i * 60); }; b.onLeaf = () => sound.rustle(); b.onLand = (i) => sound.pop(i); b.onPack = (i) => { sound.pack(i); input.rumble(0.8, 0.3, 120 + i * 60); }; b.onChop = () => { sound.chop(); input.rumble(1, 0.5, 200); }; b.onScoop = (i) => { sound.scoop(i); input.rumble(0.2, 0.6, 130); }; b.onClack = () => sound.clack(0.9); b.onStick = () => { sound.bamboo(); input.rumble(0.4, 0.3, 80); };
+    b.onPour = () => { sound.rice(); input.rumble(0.1, 0.4, 200); }; b.onCut = (i) => { sound.cut(i); input.rumble(0.7, 0.3, 90); }; b.onStick2 = (i) => { sound.pop(i); input.rumble(0.3, 0.3, 60); }; b.onSizzle = (i) => { sound.sizzle(i); input.rumble(0.2, 0.5, 160); }; b.onShell = (i) => sound.shell(i); b.onFan = (i) => { sound.fan(i); input.rumble(0.1, 0.4, 110); }; b.onSwirl = (i) => sound.plop(i + 2); b.onDish = (q) => sound.dish(q); b.onTrickle = (i, k) => { sound.trickle(k); input.rumble(0.1, 0.35, 220); }; b.onCork = (q) => { sound.cork(q); input.rumble(0.5 + q * 0.2, 0.3, 90); }; this.book = RECIPES; this.cap = FUNGI[0]; this.fungus(this.cap);
     this.use(RECIPES[0]);
   }
   use(r) { this.recipe = r; this.tiles = null; this.keys = r.steps.flatMap((s, g) => s.keys.map((k, i) => ({ k, i, g, s }))); }
   /** Look at another recipe. */
   choose(r) { if (r === this.recipe && this.phase === 'pick') return; this.use(r); this.sound.ui(true); this.toPick(); }
+
+  /** Which mushroom goes into the bottles; that decides what they do. */
+  fungus(id) { this.cap = id; for (const r of RECIPES) if (r.pick) { const b = BREWS[id][r.id]; r.needs[0].item = id; r.needs[0].label = ITEM[id].name; r.name = b.name; r.desc = b.text; } }
+  swap(id) { if (id === this.cap || !this.recipe.pick) return; this.fungus(id); this.sound.ui(true); this.toPick(); }
 
   // --- what is at hand
   /** Items a recipe would use up, commonest first, or null if something is missing. */
@@ -33,11 +40,12 @@ export class Craft {
   }
   has(n) { return n.item ? this.bag.count(n.item) : ITEMS.reduce((a, i) => a + (i.kind === n.kind ? this.bag.count(i.id) : 0), 0); }
   /** The three berries or herbs about to be used. */
-  parts(plan, r = this.recipe) { const b = (plan || []).filter((id) => ITEM[id].kind === r.keeps); return b.length === 3 ? b : Array(3).fill(ANY[r.keeps]); }
+  parts(plan, r = this.recipe) { if (r.pick) return Array(3).fill(this.cap); const b = (plan || []).filter((id) => ITEM[id].kind === r.keeps); return b.length === 3 ? b : Array(3).fill(ANY[r.keeps]); }
 
   /** Lays out what the recipe takes. */
-  lay() { this.bench.reset(this.parts(this.ids), this.recipe.id, this.ids?.find((id) => ITEM[id].kind === 'Herb')); }
-  open() { this.toPick(); }
+  lay() { if (this.recipe.cook) { const r = this.recipe; this.bench.reset(null, r.id, undefined, this.ids || r.needs.flatMap((n) => Array(n.n).fill(n.item || ANY[n.kind]))); return; } this.bench.reset(this.parts(this.ids), this.recipe.id, this.ids?.find((id) => ITEM[id].kind === 'Herb')); }
+  /** fire: cook something instead of working at the bench. */
+  open(fire = false) { const most = [...FUNGI].sort((a, b) => this.bag.count(b) - this.bag.count(a))[0]; if (!this.bag.count(this.cap) && this.bag.count(most)) this.fungus(most); const book = fire ? DISHES : RECIPES; if (book !== this.book) { this.book = book; this.use(book.find((r) => this.plan(r)) || book[0]); } this.toPick(); }
   close() { this.input.single = false; this.phase = 'pick'; }
   toPick() { this.phase = 'pick'; this.input.single = false; this.ids = this.plan(); this.lay(); this.draw(); }
   start() {
@@ -59,7 +67,7 @@ export class Craft {
   }
   pull(off) {
     const q = off < TIGHT ? 2 : off < SNUG ? 1 : 0, r = this.recipe; this.knot = q; this.at++; this.ring = -1; this.grade = grade(this.misses, q); this.$.knot.classList.remove('on'); this.tiles[this.keys.length - 1].className = `tile ${q ? 'ok' : 'bad'}`; this.groups[this.groups.length - 1].classList.add('ok');
-    this.bench.work('tie', q); this.sound.tie(q); this.input.rumble(0.5 + q * 0.25, 0.5 + q * 0.25, 120 + q * 60); this.say(['Loose knot', 'Snug', 'Tight!'][q], q > 1 ? 'gold' : ''); this.$.stage.classList.toggle('flash', q === 2);
+    this.bench.work('tie', q); if (!r.cook && !r.pick) this.sound.tie(q); this.input.rumble(0.5 + q * 0.25, 0.5 + q * 0.25, 120 + q * 60); this.say((r.cook || r.pick ? ['Not quite', 'Well timed', 'Just right!'] : ['Loose knot', 'Snug', 'Tight!'])[q], q > 1 ? 'gold' : ''); this.$.stage.classList.toggle('flash', q === 2);
     for (const id of this.ids) this.bag.take(id); this.made = this.bag.give(r, r.yields[this.grade], this.ids.find((id) => ITEM[id].kind === r.keeps)); this.phase = 'tied'; this.t = 0; this.$.ft.innerHTML = '<span>&nbsp;</span>';
   }
 
@@ -72,8 +80,8 @@ export class Craft {
       return null;
     }
     if (hit('back') || hit('pause') || hit('craft')) return 'close';
-    const d = hit('right') - hit('left'); if (d) { const n = RECIPES.length; this.choose(RECIPES[(RECIPES.indexOf(this.recipe) + d + n) % n]); return null; }
-    if (hit('confirm')) this.phase === 'done' && !this.canMake() ? this.toPick() : this.start(); else if (hit('prev')) return 'prev'; else if (hit('next')) return 'next';
+    const d = hit('right') - hit('left'); if (d) { const l = this.book, n = l.length; this.choose(l[(l.indexOf(this.recipe) + d + n) % n]); return null; } const e = hit('down') - hit('up'); if (e && this.recipe.pick) { const n = FUNGI.length; this.swap(FUNGI[(FUNGI.indexOf(this.cap) + e + n) % n]); return null; }
+    if (hit('confirm')) this.phase === 'done' && !this.canMake() ? this.toPick() : this.start(); else if (this.book === DISHES) return null; else if (hit('prev')) return 'prev'; else if (hit('next')) return 'next';
     return null;
   }
   canMake() { return !!this.plan() && !this.bag.full(this.recipe); }
@@ -97,18 +105,18 @@ export class Craft {
 
   draw() {
     const { hud, recipe: r } = this, $ = this.$, K = (a) => hud.key(a), play = this.phase === 'play' || this.phase === 'tied', done = this.phase === 'done'; this.root.dataset.phase = this.phase; if (!done && this.phase !== 'tied') $.stage.classList.remove('flash');
-    $.head.innerHTML = play ? r.name : this.bag.tabs(); if (!play) hud.hookTabs($.head);
+    const cook = this.book === DISHES; $.head.innerHTML = play ? r.name : cook ? 'Cooking' : this.bag.tabs(); if (!play && !cook) hud.hookTabs($.head);
     if (!play || !this.tiles || this.phase === 'play' && this.at === 0) {
       let n = 0; $.combo.innerHTML = r.steps.map((s) => `<div class="group"><div>${s.keys.map((k) => { const i = n++; return `<i class="tile ${k === 'confirm' ? 'key' : 'd-' + k} ${done ? 'ok' : play && i === 0 ? 'next' : ''}">${k === 'confirm' ? K('dodge') : ARROW}</i>`; }).join('')}</div><span>${s.name}</span></div>`).join('');
       this.tiles = [...$.combo.querySelectorAll('.tile')]; this.groups = [...$.combo.querySelectorAll('.group')];
     } else this.tiles[this.keys.length - 1].innerHTML = K('dodge');
     $.knot.classList.remove('on'); if (!play) $.call.className = 'call';
-    const full = this.bag.full(r), can = this.canMake();
-    if (done) { $.won.className = 'won g' + this.grade; $.won.innerHTML = `<b>${GRADES[this.grade]}</b><span>${this.made} ${r.made[this.made === 1 ? 0 : 1]}</span><small>${this.misses ? `${this.misses} slip${this.misses > 1 ? 's' : ''}` : 'No slips'}, ${['loose', 'snug', 'tight'][this.knot]} knot</small>`; void $.won.offsetWidth; $.won.classList.add('in'); } else $.won.className = 'won';
+    const full = this.bag.full(r), can = this.canMake(), caps = r.pick && !play ? `<div class="caps">${K('up')}${FUNGI.map((id) => `<a class="${id === this.cap ? 'on' : ''}" data-c="${id}" style="--c:${BREWS[id].color}" title="${ITEM[id].name}"><img src="${hud.icons[id]}" alt=""><u>${this.bag.count(id)}</u></a>`).join('')}${K('down')}</div>` : '';
+    if (done) { $.won.className = 'won g' + this.grade; $.won.innerHTML = `<b>${GRADES[this.grade]}</b><span>${this.made} ${r.made[this.made === 1 ? 0 : 1]}</span><small>${this.misses ? `${this.misses} slip${this.misses > 1 ? 's' : ''}` : 'No slips'}, ${cook || r.pick ? ['poor', 'good', 'perfect'][this.knot] + ' timing' : ['loose', 'snug', 'tight'][this.knot] + ' knot'}</small>`; void $.won.offsetWidth; $.won.classList.add('in'); } else $.won.className = 'won';
     const plan = this.plan(), icons = (n) => { const ids = plan ? [...new Set(plan.filter((id) => (n.item ? id === n.item : ITEM[id].kind === n.kind)))] : [n.item || ANY[n.kind]]; return ids.slice(0, 2).map((id) => `<img src="${hud.icons[id]}" alt="">`).join(''); };
-    $.picks.innerHTML = play ? '' : K('left') + RECIPES.map((q, i) => `<a class="${q === r ? 'on' : ''}" data-i="${i}" title="${q.name}"><img src="${this.icon(q.id, this.parts(this.plan(q), q)[0])}" alt=""><u>${this.bag.held(q)}</u>${q === r ? `<span>${q.name}<small>${this.bag.held(q)} of ${q.max}</small></span>` : ''}</a>`).join('') + K('right'); for (const a of $.picks.querySelectorAll('a')) a.onclick = () => this.choose(RECIPES[a.dataset.i]);
-    $.info.innerHTML = `<h3>${r.name}</h3><p>${r.desc}</p><ul class="n${r.needs.length}">${r.needs.map((n) => `<li class="${this.has(n) >= n.n ? '' : 'short'}"><span class="ic">${icons(n)}</span>${n.label}<b>${this.has(n)} / ${n.n}</b></li>`).join('')}</ul><p class="dim">A perfect job makes ${r.yields[2]}, a rough one ${r.yields[0]}.</p><button class="eat on" ${can ? '' : 'disabled'}>${full ? 'Nothing more fits' : can ? `${K('confirm')} Start` : 'Gather what is missing'}</button>`;
-    const b = $.info.querySelector('button'); b.onclick = () => this.start();
+    $.picks.innerHTML = play ? '' : K('left') + this.book.map((q, i) => `<a class="${q === r ? 'on' : ''}" data-i="${i}" title="${q.name}"><img src="${q.cook ? hud.icons[q.id] : this.icon(q.id, this.parts(this.plan(q), q)[0])}" alt=""><u>${this.bag.held(q)}</u>${q === r ? `<span>${q.cook ? q.name : ''}<small>${q.cook ? `${this.bag.held(q)} in the pouch` : `${this.bag.held(q)} of ${q.max}`}</small></span>` : ''}</a>`).join('') + K('right'); for (const a of $.picks.querySelectorAll('a')) a.onclick = () => this.choose(this.book[a.dataset.i]);
+    $.info.innerHTML = `<h3>${r.name}</h3>${caps}${r.pick && hud.lasts(r.id, this.cap) || `<p>${r.desc}</p>`}<ul class="n${r.needs.length}">${r.needs.map((n) => `<li class="${this.has(n) >= n.n ? '' : 'short'}"><span class="ic">${icons(n)}</span>${n.label}<b>${this.has(n)} / ${n.n}</b></li>`).join('')}</ul>${r.cook ? hud.serves(r.id, `Perfect makes ${r.yields[2]}, rough ${r.yields[0]}.`) : `<p class="dim">A perfect job makes ${r.yields[2]}, a rough one ${r.yields[0]}.</p>`}<button class="eat on" ${can ? '' : 'disabled'}>${full ? (full === true ? 'Nothing more fits' : full) : can ? `${K('confirm')} Start` : 'Gather what is missing'}</button>`;
+    const b = $.info.querySelector('button'); b.onclick = () => this.start(); for (const a of $.info.querySelectorAll('.caps a')) a.onclick = () => this.swap(a.dataset.c);
     $.ft.innerHTML = play ? `<span>${K('back')} Stop, nothing is used up</span>` : done ? `<span>${K('confirm')} ${can ? 'Make more' : 'Done'}</span><span>${K('left')} ${K('right')} Other recipe</span><span>${K('back')} Close</span>` : `<span>${K('back')} Close</span><span>${hud.input.device === 'kb' ? 'Arrow keys or WASD' : 'D-pad or left stick'} for the combination</span>`;
   }
 }

@@ -1,0 +1,76 @@
+// The cookhouse on the road to the pier: an open pavilion with a cook, pots on clay stoves and low tables. Built in its own frame, +z looks out to the road.
+import { K, V } from './kit.js';
+import { basketOf, gable, jar, lantern, pot, rail } from './buildings.js';
+import { clamp01, lerp } from '../core/math.js';
+
+const { WOOD, PLASTER, CLOTH, GOLD, STONE, THATCH } = K, DARK = 0x4a2d1a, TEAK = 0x7a4a28, PALE = 0xa47a4b, BAMBOO = 0xb59a5c, LEAF = 0xd9a032, CLAY = 0xa8542e, IRON = 0x3b3f44, TIN = 0xaab2b6, WHITE = 0xe9e2d2;
+const S = Math.sin, C = Math.cos, PI = Math.PI;
+
+/** Where it stands, in metres from the centre of the village. */
+export const KITCHEN = { x: 34, z: -7.9, rot: 0, w: 6.4, d: 4.6 };
+const F = 0.3, H = 2.6; // floor and eaves
+export const SEAT = { u: 1.35, v: 0.22, top: F + 0.42 }, TABLE = { u: 1.35, v: 1.02, top: F + 0.64 }, GUEST = [-2.28, 1.02]; // the hunter's stool, the table before it and where a guest sits
+export const PRICE = 40;
+/** What the cook makes, another dish each day, and how it helps afterwards. broth: what the bowl looks like. */
+export const MEALS = [
+  { name: 'Khao Soi', text: 'curry noodles', boon: 'legs', broth: '#d8862c', bits: ['#f3d58a', '#f3d58a', '#b8402c', '#6b9a3c'] },
+  { name: 'Tom Yam', text: 'hot and sour soup', boon: 'sated', broth: '#c9502a', bits: ['#e8d6b4', '#e8d6b4', '#d8432c', '#8fb04a'] },
+  { name: 'Som Tam and Sticky Rice', text: 'green papaya salad', boon: 'grip', broth: '#e6dcc0', bits: ['#cfe08a', '#e06a2c', '#cfe08a', '#7fa84a'] },
+  { name: 'Green Curry', text: 'coconut, basil and round aubergines', boon: 'swift', broth: '#9db55e', bits: ['#d9e6a0', '#5f8a30', '#f0ead0', '#c23a26'] },
+  { name: 'Khao Tom', text: 'rice soup with lake fish', boon: 'breath', broth: '#efe6cc', bits: ['#fbf6e6', '#e8c8a8', '#7fa84a', '#fbf6e6'] },
+];
+export const mealOf = (day) => MEALS[((day % MEALS.length) + MEALS.length) % MEALS.length];
+
+/** A bucket-shaped clay stove with its fire hole; the rim is at y + 0.3. */
+function stove(k, x, y, z, turn = 0) {
+  k.lathe(x, y, z, [[0.15, 0], [0.17, 0.02], [0.215, 0.24], [0.225, 0.3], [0.185, 0.3], [0.15, 0.2], [0, 0.16]], CLAY, PLASTER, 14); k.lathe(x, y + 0.05, z, [[0.182, 0], [0.19, 0.018], [0.188, 0.036]], 0xc27a48, PLASTER, 14);
+  k.at(x, y, z, turn, () => { k.box(0, 0.045, 0.165, 0.15, 0.085, 0.05, 0x160c07, PLASTER); k.ball(0, 0.07, 0.186, 0.032, 0xff6a1c, K.LAMP, 6, 0.6); });
+}
+const cauldron = (k, x, y, z, r, h, broth) => { k.lathe(x, y, z, [[r * 0.5, 0], [r * 0.9, h * 0.18], [r, h * 0.5], [r * 0.98, h], [r * 1.07, h + 0.015], [r * 0.94, h + 0.02], [r * 0.93, h * 0.84], [0, h * 0.82]], TIN, STONE, 18, { hexes: [IRON, TIN, TIN, TIN, TIN, TIN, broth] }); for (const s of [1, -1]) k.tube([V(x + s * r, y + h * 0.72, z - 0.05), V(x + s * (r + 0.055), y + h * 0.78, z - 0.02), V(x + s * (r + 0.055), y + h * 0.78, z + 0.02), V(x + s * r, y + h * 0.72, z + 0.05)], 0.011, IRON, STONE, 5); };
+const wok = (k, x, y, z, r) => { k.lathe(x, y, z, [[0, 0], [r * 0.45, 0.02], [r * 0.82, 0.07], [r, 0.14], [r * 1.02, 0.145], [r * 0.97, 0.14], [r * 0.78, 0.085], [0, 0.045]], IRON, STONE, 18); for (let i = 0; i < 16; i++) { const a = i * 2.4, d = r * 0.6 * Math.sqrt(i / 16); k.ball(x + S(a) * d, y + 0.085 + 0.01 * (i % 3), z + C(a) * d, 0.03, [0x6b9a3c, 0xe6d2a2, 0xc23a26, 0x8fb04a][i % 4], PLASTER, 5, 0.6); } };
+export const bowlOf = (k, x, y, z, r, hex, fill) => { k.lathe(x, y, z, [[r * 0.45, 0], [r * 0.48, r * 0.1], [r * 0.85, r * 0.45], [r, r * 0.8], [r * 0.95, r * 0.8], [r * 0.9, r * 0.62], [0, r * 0.6]], hex, PLASTER, 14, fill ? { hexes: [hex, hex, hex, WHITE, WHITE, fill] } : {}); };
+const stool = (k, x, z, hex = TEAK) => { k.lathe(x, F + 0.36, z, [[0.14, 0], [0.19, 0.02], [0.19, 0.055], [0.17, 0.06], [0, 0.055]], hex, WOOD, 12); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; k.pole(V(x + S(a) * 0.16, F, z + C(a) * 0.16), V(x + S(a) * 0.11, F + 0.37, z + C(a) * 0.11), 0.02, 0.018, DARK, WOOD, 5); } };
+
+export function kitchen(k, place) {
+  const b = KITCHEN, w = b.w / 2, d = b.d / 2;
+  k.at(b.x, 0, b.z, b.rot, () => {
+    // floor of planks on stone, a broad step in front
+    k.box(0, -0.5, 0, b.w, 0.5 + F - 0.08, b.d, 0x8b857a, STONE); for (let x = -w; x < w - 0.01; x += 0.4) k.box(x + 0.2, F - 0.08, 0, 0.385, 0.08, b.d + 0.12, 0x9a6b40); k.box(0, 0, d + 0.28, 3.4, 0.15, 0.56, 0x9a948a, STONE);
+    for (const x of [-w + 0.14, 0, w - 0.14]) for (const s of [1, -1]) { const z = s * (d - 0.16); if (s > 0 && !x) continue; k.pole(V(x, F, z), V(x, F + H, z), 0.1, 0.085, DARK, WOOD, 9); for (const e of x ? [x > 0 ? -1 : 1] : [1, -1]) k.beam(V(x, F + H - 0.42, z), V(x + e * 0.42, F + H, z), 0.07, 0.08, DARK); }
+    for (const s of [1, -1]) k.beam(V(-w, F + H, s * (d - 0.16)), V(w, F + H, s * (d - 0.16)), 0.15, 0.19, DARK); for (const x of [-w + 0.14, 0, w - 0.14]) k.beam(V(x, F + H, -d), V(x, F + H, d), 0.12, 0.15, DARK);
+    gable(k, { W: d + 0.95, L: w + 0.7, y: F + H + 0.04, H: 2.1, hex: 0x8f7a48, band: 0x6f5a30, kind: THATCH, finial: 'kalae', wall: [0x9a6336, WOOD], inset: 0.75, turn: true });
+    // woven back wall, rails at the sides, a gap to the west for the cook
+    for (let i = 0; i < 2; i++) k.quad(V(-w + 0.14, F + 0.04, -d + 0.13 + i * 0.03), V(w - 0.14, F + 0.04, -d + 0.13 + i * 0.03), V(w - 0.14, F + 1.25, -d + 0.13 + i * 0.03), V(-w + 0.14, F + 1.25, -d + 0.13 + i * 0.03), 0xb39455, THATCH, [[0, 0], [5.8, 0], [5.8, 1.6], [0, 1.6]]); k.beam(V(-w + 0.14, F + 1.27, -d + 0.14), V(w - 0.14, F + 1.27, -d + 0.14), 0.09, 0.07, DARK);
+    rail(k, V(w - 0.14, 0, -d + 0.2), V(w - 0.14, 0, d - 0.2), F, TEAK); rail(k, V(-w + 0.14, 0, 0.1), V(-w + 0.14, 0, d - 0.2), F, TEAK);
+    // the long counter: the middle is low, where the stoves stand
+    const zc = -0.98, top = F + 0.86, low = F + 0.46; for (const [x, W] of [[-0.86, 1.1], [2.18, 1.56]]) { k.box(x, F, zc, W, 0.8, 0.58, 0x8a5530); for (let i = 0; i < Math.round(W / 0.28); i++) k.box(x - W / 2 + 0.14 + i * 0.28, F + 0.08, zc + 0.3, 0.24, 0.62, 0.02, i % 2 ? 0x9c6b3c : 0x7f4f2c); k.box(x, top - 0.06, zc, W + 0.08, 0.06, 0.68, PALE); }
+    k.box(0.55, F, zc, 1.72, 0.46, 0.66, 0x9a8f80, STONE); k.box(0.55, low, zc, 1.74, 0.03, 0.68, 0xb4543a, K.TILE); k.box(0.55, F + 0.08, zc + 0.335, 1.4, 0.22, 0.01, 0x1a0e08, PLASTER); for (let i = 0; i < 9; i++) k.pole(V(-0.02 + i * 0.145, F + 0.12 + 0.07 * (i % 2), zc + 0.1), V(-0.02 + i * 0.145, F + 0.12 + 0.07 * (i % 2), zc + 0.38), 0.035, 0.03, 0x6b4a2c, WOOD, 6);
+    stove(k, 0.14, low + 0.03, zc); cauldron(k, 0.14, low + 0.33, zc, 0.245, 0.3, 0xc8702c); stove(k, 0.96, low + 0.03, zc); wok(k, 0.96, low + 0.31, zc, 0.3); k.pole(V(0.28, low + 0.56, zc - 0.08), V(0.36, low + 0.9, zc - 0.2), 0.012, 0.01, PALE, WOOD, 5);
+    // left: where things are cut. Right: rice steamer, bowls, sauces
+    k.lathe(-0.78, top, zc + 0.02, [[0.2, 0], [0.2, 0.06], [0, 0.06]], 0xc49a63, WOOD, 16); k.at(-0.72, top + 0.06, zc + 0.02, 0.6, () => { k.box(0, 0, 0, 0.2, 0.012, 0.07, 0xb9c0c4, STONE); k.pole(V(0.1, 0.012, 0.01), V(0.22, 0.014, 0.01), 0.014, 0.013, DARK, WOOD, 5); }); for (let i = 0; i < 5; i++) k.ball(-0.9 + i * 0.045, top + 0.075, zc + 0.1 - (i % 2) * 0.03, 0.022, [0xc23a26, 0x6b9a3c][i % 2], PLASTER, 5); bowlOf(k, -1.2, top, zc - 0.08, 0.13, 0x3f7a86, 0x8fb04a); bowlOf(k, -1.18, top, zc + 0.2, 0.1, WHITE, 0xc23a26); basketOf(k, -0.48, top, zc - 0.14, 0.15, [0x9fc04a, 0x8fb04a, 0xe0405a], 8);
+    k.lathe(1.66, top, zc - 0.02, [[0.13, 0], [0.16, 0.1], [0.13, 0.17], [0.16, 0.2]], TIN, STONE, 14); k.lathe(1.66, top + 0.16, zc - 0.02, [[0.1, 0], [0.2, 0.24], [0.205, 0.26], [0, 0.26]], 0xc9a85c, THATCH, 14); k.lathe(1.66, top + 0.41, zc - 0.02, [[0.19, 0], [0.13, 0.05], [0, 0.07]], 0xe8dcc0, CLOTH, 12);
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 4 - j; i++) bowlOf(k, 2.06 + j * 0.27, top + i * 0.045, zc - 0.1 + j * 0.06, 0.115, i % 2 ? 0x3f6f9a : WHITE); for (let i = 0; i < 4; i++) { const x = 2.1 + i * 0.1, c = [0x3a1a0c, 0xb8541c, 0x7f9a3c, 0xd8b45a][i]; k.lathe(x, top, zc + 0.2, [[0.032, 0], [0.035, 0.12], [0.014, 0.17], [0.014, 0.21], [0, 0.215]], c, PLASTER, 8); } k.lathe(2.76, top, zc + 0.02, [[0.06, 0], [0.07, 0.11], [0.062, 0.11], [0, 0.03]], BAMBOO, WOOD, 9); for (let i = 0; i < 7; i++) { const a = i * 0.9; k.pole(V(2.76 + S(a) * 0.02, top + 0.03, zc + 0.02 + C(a) * 0.02), V(2.76 + S(a) * 0.055, top + 0.27, zc + 0.02 + C(a) * 0.055), 0.006, 0.007, i % 2 ? 0xe6d2a2 : TIN, WOOD, 4); }
+    // overhead: ladles, garlic, chillies, a hand of bananas
+    k.pole(V(-1.5, F + 1.98, zc), V(2.95, F + 1.98, zc), 0.022, 0.022, BAMBOO, WOOD, 6); for (const x of [-1.45, 0.72, 2.9]) k.pole(V(x, F + 1.98, zc), V(x, F + H + 0.02, zc), 0.008, 0.008, 0xcbb88a, CLOTH, 4);
+    [-1.2, -0.95].forEach((x, i) => { for (let j = 0; j < 7; j++) k.ball(x + 0.022 * S(j * 2.4), F + 1.9 - j * 0.055, zc + 0.022 * C(j * 2.4), 0.032, i ? 0xf0e6d0 : 0xe9dcc4, PLASTER, 6); }); for (const x of [-0.66, -0.5]) for (let j = 0; j < 12; j++) { const a = j * 2.1, y = F + 1.9 - j * 0.032; k.pole(V(x, y, zc), V(x + S(a) * 0.045, y - 0.06, zc + C(a) * 0.045), 0.009, 0.003, j % 4 ? 0xc22a1c : 0xe0502c, PLASTER, 4); }
+    for (const [x, t] of [[1.5, 0], [1.66, 1], [1.84, 2]]) { k.pole(V(x, F + 1.96, zc), V(x, F + 1.66, zc), 0.008, 0.009, t === 2 ? PALE : TIN, t === 2 ? WOOD : STONE, 5); if (t === 1) k.lathe(x, F + 1.56, zc, [[0, 0], [0.05, 0.012], [0.07, 0.05], [0.075, 0.055]], TIN, STONE, 10); else k.box(x, F + 1.55, zc, 0.075, 0.12, 0.01, t ? PALE : TIN, t ? WOOD : STONE); } for (let j = 0; j < 9; j++) { const a = (j / 9) * 2 * PI; k.tube([V(2.35 + S(a) * 0.02, F + 1.88, zc + C(a) * 0.02), V(2.35 + S(a) * 0.07, F + 1.8, zc + C(a) * 0.07), V(2.35 + S(a) * 0.08, F + 1.7, zc + C(a) * 0.08)], [0.012, 0.022, 0.009], 0xe9c23c, PLASTER, 5); }
+    // shelf along the back wall: jars and a few big pots, and sacks of rice beneath
+    k.box(0.9, F + 0.78, -d + 0.3, 4, 0.05, 0.3, TEAK); for (const x of [-0.95, 0.9, 2.7]) k.beam(V(x, F + 0.5, -d + 0.17), V(x, F + 0.78, -d + 0.4), 0.05, 0.05, DARK); [0x9a4b2a, 0x4f6f6a, 0xb98a4a, 0x6a3f2a, 0x3f6f78, 0x9a4b2a].forEach((c, i) => jar(k, -0.75 + i * 0.34, F + 0.83, -d + 0.3, 0.1 + 0.02 * (i % 3), c)); cauldron(k, 1.72, F + 0.83, -d + 0.3, 0.14, 0.17, IRON); basketOf(k, 2.25, F + 0.83, -d + 0.3, 0.16, [0xd9c7a4, 0xf0a024, 0xe8d6b0], 9);
+    for (const [x, c] of [[1.2, 0xd9c49a], [1.75, 0xcdb688], [2.45, 0xd9c49a]]) k.lathe(x, F, -d + 0.42, [[0.2, 0], [0.25, 0.12], [0.235, 0.34], [0.16, 0.46], [0.11, 0.5], [0.15, 0.56], [0, 0.54]], c, CLOTH, 11);
+    // two low tables with stools; the hunter's faces the road
+    for (const u of [-1.55, TABLE.u]) { k.box(u, TABLE.top - 0.05, TABLE.v, 1.0, 0.05, 0.74, 0x9a6336); for (const x of [-0.42, 0.42]) for (const z of [-0.29, 0.29]) k.box(u + x, F, TABLE.v + z, 0.06, 0.6, 0.06, DARK); k.box(u, TABLE.top, TABLE.v + 0.16, 0.14, 0.02, 0.1, PALE); for (let i = 0; i < 3; i++) k.lathe(u - 0.04 + i * 0.04, TABLE.top + 0.02, TABLE.v + 0.16, [[0.016, 0], [0.018, 0.05], [0.008, 0.07], [0, 0.085]], [0x8a2a18, 0xd8b45a, 0x5f8a30][i], PLASTER, 7); k.lathe(u + 0.3, TABLE.top, TABLE.v + 0.14, [[0.03, 0], [0.034, 0.06], [0.02, 0.1], [0.012, 0.13], [0.018, 0.15]], 0x4f8a8a, PLASTER, 8); for (let i = 0; i < 3; i++) { const a = i * 2.1; k.tube([V(u + 0.3, TABLE.top + 0.13, TABLE.v + 0.14), V(u + 0.3 + S(a) * 0.05, TABLE.top + 0.24, TABLE.v + 0.14 + C(a) * 0.05)], [0.004, 0.003], 0x4f7a2c, CLOTH, 4); k.ball(u + 0.3 + S(a) * 0.055, TABLE.top + 0.25, TABLE.v + 0.14 + C(a) * 0.055, 0.022, [0xe0486a, 0xffb52e, 0xf0e6d0][i], CLOTH, 6); } }
+    for (const [x, z, c] of [[SEAT.u, SEAT.v, 0x8e3f2a], [2.1, 1.02, TEAK], [0.58, 1.1, TEAK], [-1.55, 0.3, 0x2f6a66], [GUEST[0], GUEST[1], 0x8e3f2a], [-0.8, 1.06, TEAK]]) stool(k, x, z, c); bowlOf(k, -1.92, TABLE.top, 1.02, 0.11, WHITE, 0xd8862c);
+    // lanterns along the eaves, a painted sign, flowers at the step
+    for (const [x, c, s] of [[-2.1, 0xffb23e, 1.1], [0, 0xff7a34, 1.35], [2.1, 0xffb23e, 1.1]]) lantern(k, x, F + H - 0.66, d + 0.1, c, s); lantern(k, 0.5, F + H - 0.5, -0.2, 0xffd890, 1.2); k.lamps.push({ p: k.world(0.55, low + 0.4, zc + 0.4), hex: 0xff7a22, s: 0.8 });
+    for (const x of [-0.5, 0.5]) k.pole(V(x, F + H - 0.1, d + 0.62), V(x, F + H - 0.3, d + 0.62), 0.008, 0.008, 0xcbb88a, CLOTH, 4); k.beam(V(-0.75, F + H - 0.08, d + 0.62), V(0.75, F + H - 0.08, d + 0.62), 0.05, 0.05, DARK); k.box(0, F + H - 0.72, d + 0.62, 1.25, 0.42, 0.05, 0x3c2416); for (const s of [1, -1]) { k.box(0, F + H - 0.7, d + 0.62 + s * 0.03, 1.15, 0.02, 0.01, LEAF, GOLD); k.box(0, F + H - 0.34, d + 0.62 + s * 0.03, 1.15, 0.02, 0.01, LEAF, GOLD); k.sheet((u, v) => { const a = lerp(-PI / 2, PI / 2, u); return V(0.19 * S(a) * (1 - v), F + H - 0.5 - 0.13 * C(a) * (1 - v), d + 0.62 + s * 0.032); }, 12, 1, LEAF, GOLD); for (const q of [-0.07, 0, 0.07]) k.tube(Array.from({ length: 5 }, (_, i) => V(q + 0.014 * S(i * 1.7), F + H - 0.48 + i * 0.025, d + 0.62 + s * 0.034)), 0.006, LEAF, GOLD, 4, false); k.pole(V(0.3, F + H - 0.62, d + 0.62 + s * 0.034), V(0.42, F + H - 0.4, d + 0.62 + s * 0.034), 0.008, 0.008, LEAF, GOLD, 4); k.pole(V(-0.42, F + H - 0.62, d + 0.62 + s * 0.034), V(-0.3, F + H - 0.4, d + 0.62 + s * 0.034), 0.008, 0.008, LEAF, GOLD, 4); }
+    k.sheet((u, v) => V((u * 2 - 1) * (w - 0.3), F + H - 0.1 - v * (0.2 + 0.05 * Math.abs(S(u * PI * 9))), d - 0.05 + 0.015 * S(u * 40)), 36, 1, (u) => (Math.floor(u * 9) % 2 ? 0xb8402c : 0xf0e2c4), CLOTH, { sway: (p) => 0.05 * clamp01(F + H - 0.1 - p.y) });
+    pot(k, -2.1, 0, d + 0.35, 0xf0b030); pot(k, 2.1, 0, d + 0.35, 0xe0486a); jar(k, -w - 0.42, 0, 0.9, 0.42); jar(k, w + 0.45, 0, -1.1, 0.36, 0x4f4a42); for (let i = 0; i < 9; i++) k.pole(V(w + 0.25, 0.08 + 0.15 * Math.floor(i / 3), 0.1 + (i % 3) * 0.2), V(w + 0.85, 0.08 + 0.15 * Math.floor(i / 3), 0.14 + (i % 3) * 0.2), 0.07, 0.065, 0x6b4a2c, WOOD, 6);
+  });
+  place.data.pave(place.O.x + b.x, place.O.z + b.z, w, d); const wall = (...a) => place.boxes.push(place.rect(b, ...a)); place.floors.push(place.rect(b, 0, 0, w, d, 0, F, { edge: 0.22 }), place.rect(b, 0, d + 0.28, 1.7, 0.28, 0, 0.15, { edge: 0.12 }));
+  for (const x of [-w + 0.14, 0, w - 0.14]) for (const s of [1, -1]) if (s < 0 || x) place.post(b, x, s * (d - 0.16), 0.11, 3); wall(0, -d + 0.14, w - 0.1, 0.06, -1, 1.7); wall(w - 0.14, 0, 0.06, d - 0.2, -1, 1.25); wall(-w + 0.14, (d - 0.1) / 2, 0.06, (d - 0.3) / 2, -1, 1.25); wall(0.77, -0.98, 2.2, 0.34, -1, 1.25); wall(1.85, -d + 0.35, 1.05, 0.3, -1, 1.2);
+  for (const u of [-1.55, TABLE.u]) wall(u, TABLE.v, 0.5, 0.37, -1, TABLE.top); for (const [x, z] of [[SEAT.u, SEAT.v], [2.1, 1.02], [0.58, 1.1], [-1.55, 0.3], [-0.8, 1.06]]) place.post(b, x, z, 0.14, 0.8); place.post(b, -w - 0.42, 0.9, 0.4, 0.8); place.post(b, w + 0.45, -1.1, 0.34, 0.7); wall(w + 0.55, 0.32, 0.32, 0.32, -1, 0.55);
+  place.roofs.push(place.rect(b, 0, 0, w + 0.5, d + 0.7, F + H, F + H + 1.9)); place.spots.meal = place.rect(b, 0.35, 1.75, 0, 0, F, F + 1.75);
+  const at = (u, v, y) => { const q = place.rect(b, u, v, 0, 0, y, y); return { x: q.x, y: q.y0, z: q.z, yaw: b.rot }; };
+  return { seat: at(SEAT.u, SEAT.v, F), table: at(TABLE.u, TABLE.v - 0.16, TABLE.top), up: at(SEAT.u - 0.95, 1.9, F), pots: [at(0.14, -0.98, low0() + 0.6), at(0.96, -0.98, low0() + 0.46)], rice: at(1.66, -1.0, F + 0.86 + 0.46) };
+}
+const low0 = () => F + 0.46;

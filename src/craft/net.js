@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { heart, mix, tint } from '../world/gatherables.js';
 import { greens, kitGeometry } from './trap.js';
-import { spade } from '../player/digging.js';
+import { digger } from '../player/blades.js';
 import { lerp } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), N = 6, GAP = 0.46, W = (GAP * (N - 1)) / 2, out = (k) => 1 - (1 - k) ** 3, back = (k) => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
@@ -24,7 +24,7 @@ export class Net {
     this.strands = Array.from({ length: N * 2 }, (_, i) => { const o = add(strand(i)); o.userData.n = o.geometry.attributes.position.count; o.frustumCulled = false; return o; });
     const kg = tint(new THREE.TorusKnotGeometry(0.036, 0.019, 30, 6, 2, 3).rotateX(Math.PI / 2), (x, y) => mix('#8a9c3c', '#dbe08a', 0.5 + y * 12)); this.knots = new THREE.InstancedMesh(kg, bench.mat, N * N); this.knots.castShadow = true; this.knots.frustumCulled = false; g.add(this.knots);
     this.leaves = Array.from({ length: 18 }, () => add(heart(V(), 0, 1, 1.25))); this.kits = [0, 1].map(() => bench.add(kitGeometry('kaphrao'), bench.mat)); [this.kit] = this.kits;
-    this.spade = bench.add(spade().rotateZ(Math.PI / 2).translate(-0.65, 0, 0).scale(1.55, 1.55, 1.55), bench.mat); this.reset();
+    this.spade = bench.add(digger().clone().rotateZ(Math.PI / 2).translate(-0.65, 0, 0).scale(1.55, 1.55, 1.55), bench.mat); this.reset();
   }
   /** ids: the three herbs about to be used. */
   reset(ids = ['kaphrao', 'kaphrao', 'kaphrao']) {

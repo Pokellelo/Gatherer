@@ -8,7 +8,7 @@ import { clamp01, hash2, lerp } from '../core/math.js';
 const TIME = [0, 420, 660, 1080], CROP = [0, [3, 4], [2, 3], [2, 2]]; // seconds of play until ripe and how many it bears, by rarity
 const WET = 300, THIRST = 0.55; // how long watered soil stays wet; growth in dry soil compared with wet
 /** What takes root in a bed: no lotus, nothing off a tree or out of the water. */
-export const SEEDS = ITEMS.filter((i) => ['Mushroom', 'Herb', 'Berry', 'Vine'].includes(i.kind) && !['bua', 'sarai'].includes(i.id));
+export const SEEDS = ITEMS.filter((i) => ['Mushroom', 'Herb', 'Berry', 'Vine', 'Grain'].includes(i.kind) && !['bua', 'sarai'].includes(i.id));
 
 /** Minutes until ripe in wet soil, and how many a plant bears. */
 export const cropOf = (it) => ({ minutes: TIME[it.rare] / 60, lo: CROP[it.rare][0], hi: CROP[it.rare][1] });

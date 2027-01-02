@@ -26,5 +26,5 @@ export class Fireflies {
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 71; this.mesh.visible = false;
   }
   /** They come out once it is dark and grow fewer after midnight. */
-  update(clock) { const h = clock.h, n = clock.dark * (h < 12 && h > 1 ? Math.max(0.35, 1 - (h - 1) * 0.2) : 1); this.amount.value = n; this.mesh.visible = n > 0.25; }
+  update(clock) { const h = clock.h, n = clock.dark * (h < 12 && h > 1 ? Math.max(0.35, 1 - (h - 1) * 0.2) : 1); this.amount.value = n * Math.max(0, 1 - 2 * U.uWeather.value.y); this.mesh.visible = n > 0.25; }
 }

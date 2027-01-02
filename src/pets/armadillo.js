@@ -38,7 +38,7 @@ export function horn(s, pts, r, col, mat, b, n = 18, seg = 12) {
   for (let i = 0; i <= n + 4; i++) {
     const t = Math.min(1, i / n), q = Math.max(0, i - n) / 4, T = cur.getTangent(t), p = cur.getPoint(t).addScaledVector(T, Math.sin(q * 1.571) * r(1)), R = r(t) * Math.max(0.001, Math.cos(q * 1.571)), c = col(t), row = [];
     side = side || V().crossVectors(T, V(0, 1, 0)); side.addScaledVector(T, -side.dot(T)).normalize(); const nn = V().crossVectors(side, T);
-    for (let k = 0; k <= seg; k++) { const a = ((k % seg) / seg) * TAU; row.push(s.v(p.clone().addScaledVector(side, Math.cos(a) * R).addScaledVector(nn, Math.sin(a) * R), c, mat, b)); } g.push(row);
+    for (let k = 0; k <= seg; k++) { const a = ((k % seg) / seg) * TAU; row.push(s.v(p.clone().addScaledVector(side, Math.cos(a) * R).addScaledVector(nn, Math.sin(a) * R), c, mat, typeof b === 'function' ? b(t) : b)); } g.push(row);
   }
   s.sheet(g);
 }

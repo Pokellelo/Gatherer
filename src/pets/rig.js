@@ -69,7 +69,7 @@ export class QuadRig {
 }
 
 /** Two-bone IK. face = +1 if the joint points forwards, -1 if backwards, so the mesh never twists round. */
-function ik(a, t, pole, l1, l2, face) {
+export function ik(a, t, pole, l1, l2, face) {
   const d = V().subVectors(t, a); let L = clamp(d.length(), 0.14, (l1 + l2) * 0.998); d.setLength(L); const dir = d.clone().divideScalar(L), pn = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
   const ca = clamp((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1), knee = a.clone().addScaledVector(dir, ca * l1).addScaledVector(pn, Math.sqrt(1 - ca * ca) * l1), end = a.clone().add(d), f = pn.clone().multiplyScalar(face);
   const mk = (p, q) => { const y = V().subVectors(p, q).normalize(), x = V().crossVectors(y, f).normalize(); return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, V().crossVectors(x, y))); };

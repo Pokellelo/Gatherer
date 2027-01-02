@@ -176,8 +176,8 @@ export class Nests {
   put(o, at, yaw) { this.unstrap(o); o.held = false; o.yaw = yaw; o.pos.copy(at); this.rest(o); const loose = this.items.filter((q) => !q.home && !q.held); if (loose.length > LOOSE) this.drop(loose[0]); }
 
   /** A dropped egg bursts into shell and yolk. */
-  smash(o) {
-    const p = o.mesh.position, c = new THREE.Color(o.def.color), pale = new THREE.Color('#efe0c0'), yolk = new THREE.Color('#f0a020'); this.drop(o); this.chips = Array.from({ length: BITS }, (_, i) => { const a = (i / BITS) * TAU * 5, k = hash2(i, 1, 51), up = hash2(i, 2, 51); this.bits.setColorAt(i, i % 3 === 0 ? yolk : i % 3 === 1 ? pale : c); return { p: p.clone().add(V(Math.cos(a) * 0.15, (up - 0.5) * 0.4, Math.sin(a) * 0.15)), v: V(Math.cos(a) * (0.5 + k * 2), 0.6 + up * 2, Math.sin(a) * (0.5 + k * 2)), r: V(k * 9, up * 9, a), s: i % 3 === 0 ? 0.5 + k * 0.5 : 0.6 + k }; });
+  smash(o, dry = false) {
+    const p = o.mesh.position, c = new THREE.Color(o.def.color), pale = new THREE.Color('#efe0c0'), yolk = new THREE.Color(dry ? '#f4ead6' : '#f0a020'); this.drop(o); this.chips = Array.from({ length: BITS }, (_, i) => { const a = (i / BITS) * TAU * 5, k = hash2(i, 1, 51), up = hash2(i, 2, 51); this.bits.setColorAt(i, i % 3 === 0 ? yolk : i % 3 === 1 ? pale : c); return { p: p.clone().add(V(Math.cos(a) * 0.15, (up - 0.5) * 0.4, Math.sin(a) * 0.15)), v: V(Math.cos(a) * (0.5 + k * 2), 0.6 + up * 2, Math.sin(a) * (0.5 + k * 2)), r: V(k * 9, up * 9, a), s: i % 3 === 0 ? 0.5 + k * 0.5 : 0.6 + k }; });
     this.bits.instanceColor.needsUpdate = true; this.chipT = 0; this.bits.visible = true;
   }
   shatter(dt) {

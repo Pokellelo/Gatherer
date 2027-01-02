@@ -9,6 +9,10 @@ const PLAIN = {
   noise: 1, // how far footsteps and other sounds carry
   sight: 1, // from how far away creatures notice the hunter
   scent: 1, // from how far away they can smell the hunter
+  hunger: 1, // how fast food is used up
+  regen: 1, // how fast stamina comes back
+  tough: 1, // how much a blow or a fall hurts
+  mend: 1, // how fast wounds close
 };
 export const FITS = {
   trail: { name: 'Trail Tunic', text: 'Hard-wearing, comfortable and at home anywhere. It does nothing badly.', does: {}, blend: {} },
@@ -21,8 +25,12 @@ export const BAGS = {
   pack: { name: 'Pack Basket', size: 100, text: 'The basket every gatherer starts out with.', does: {} },
   great: { name: 'Great Basket', size: 150, text: 'Half as much again fits in. You will feel it on every slope.', does: { run: 0.94, tire: 1.15, climb: 1.25, noise: 1.12, scent: 1.2 }, needs: { thao: 14, dala: 3 }, price: 560 },
 };
-/** Everything a set of clothes and a basket do together. */
-export const effect = (fit, bag) => { const o = { ...PLAIN }; for (const d of [FITS[fit].does, BAGS[bag].does]) for (const k in d) o[k] *= d[k]; o.blend = FITS[fit].blend; return o; };
+/** What hangs on the legs. It can be left at home. */
+export const LEGS = {
+  pouch: { name: 'Leg Pouch', text: 'Loops for four small bottles and sleeves for three long ones, brewed from mushrooms at the bench. It slaps against the leg, so you are a little slower and tire a little sooner.', does: { run: 0.97, tire: 1.1, climb: 1.05 } },
+};
+/** Everything a set of clothes and a basket do together, and the leg pouch if it is worn. */
+export const effect = (fit, bag, leg = false) => { const o = { ...PLAIN }; for (const d of [FITS[fit].does, BAGS[bag].does, leg ? LEGS.pouch.does : {}]) for (const k in d) o[k] *= d[k]; o.blend = FITS[fit].blend; return o; };
 const best = (o) => Math.min(1, ...Object.values(o.blend));
 
 // How that is shown: a name and how long the bar is, half of it for the plain tunic and the pack basket.
@@ -34,12 +42,13 @@ export const TRAITS = [
 
 /** The wardrobe at home: what has been made so far and what is worn. Keeps clean whatever a save holds. */
 export class Wardrobe {
-  constructor(s = {}) { const pick = (l, all) => new Set((Array.isArray(l) ? l : []).filter((k) => Object.hasOwn(all, k))); this.fits = pick(s.fits, FITS).add('trail'); this.bags = pick(s.bags, BAGS).add('pack'); this.fit = this.fits.has(s.fit) ? s.fit : 'trail'; this.bag = this.bags.has(s.bag) ? s.bag : 'pack'; }
-  data() { return { fits: [...this.fits], bags: [...this.bags], fit: this.fit, bag: this.bag }; }
-  /** Every row of the screen: clothes first, then baskets. */
-  get rows() { return [...Object.keys(FITS).map((id) => ({ kind: 'fit', id, ...FITS[id] })), ...Object.keys(BAGS).map((id) => ({ kind: 'bag', id, ...BAGS[id] }))]; }
-  has(r) { return (r.kind === 'fit' ? this.fits : this.bags).has(r.id); }
-  on(r) { return this[r.kind] === r.id; }
+  constructor(s = {}) { const pick = (l, all) => new Set((Array.isArray(l) ? l : []).filter((k) => Object.hasOwn(all, k))); this.fits = pick(s.fits, FITS).add('trail'); this.bags = pick(s.bags, BAGS).add('pack'); this.fit = this.fits.has(s.fit) ? s.fit : 'trail'; this.bag = this.bags.has(s.bag) ? s.bag : 'pack'; this.leg = s.leg !== false; }
+  data() { return { fits: [...this.fits], bags: [...this.bags], fit: this.fit, bag: this.bag, leg: this.leg }; }
+  /** Every row of the screen: clothes first, then baskets, then the leg pouch. */
+  get rows() { return [...Object.keys(FITS).map((id) => ({ kind: 'fit', id, ...FITS[id] })), ...Object.keys(BAGS).map((id) => ({ kind: 'bag', id, ...BAGS[id] })), { kind: 'leg', id: 'pouch', ...LEGS.pouch }]; }
+  has(r) { return r.kind === 'leg' || (r.kind === 'fit' ? this.fits : this.bags).has(r.id); }
+  on(r) { return r.kind === 'leg' ? this.leg : this[r.kind] === r.id; }
   add(r) { (r.kind === 'fit' ? this.fits : this.bags).add(r.id); }
-  wear(r) { this[r.kind] = r.id; }
+  /** The leg pouch goes on and off, everything else is changed for something else. */
+  wear(r) { if (r.kind === 'leg') this.leg = !this.leg; else this[r.kind] = r.id; }
 }

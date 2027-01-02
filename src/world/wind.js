@@ -7,12 +7,14 @@ const S = Math.sin, WRAP = 20; // the drift starts over after this much, which e
 export class Wind {
   constructor() { this.fix = null; this.a = 0; this.s = 0.5; this.seeds = new Seeds(); this.turn(20); }
   /** The same hour of the same day always has the same wind. a: heading it blows towards, like a yaw. s: 0 a breath, 1 a stiff breeze. */
-  turn(hours) { const T = hours; this.a = 0.7 + 1.45 * S(T * 0.26 + 1) + 1.1 * S(T * 0.113 + 2.2); this.s = clamp01(0.58 + 0.42 * S(T * 0.83) * S(T * 0.37 + 2) + 0.1 * S(T * 2.1)); if (this.fix) Object.assign(this, this.fix); this.dx = S(this.a); this.dz = Math.cos(this.a); const v = 1.5 + 4.5 * this.s; this.x = this.dx * v; this.z = this.dz * v; }
-  update(dt, clock) {
-    this.turn(clock.day * 24 + clock.h); const k = (0.4 + 0.6 * this.s) * dt, d = U.uDrift.value; U.uWind.value.set(this.dx, this.dz, this.s); d.set((d.x + this.dx * k + WRAP) % WRAP, (d.y + this.dz * k + WRAP) % WRAP); this.seeds.update(clock);
+  turn(hours) { const T = hours; this.a = 0.7 + 1.45 * S(T * 0.26 + 1) + 1.1 * S(T * 0.113 + 2.2); this.s = clamp01(0.58 + 0.42 * S(T * 0.83) * S(T * 0.37 + 2) + 0.1 * S(T * 2.1)); this.s = Math.max(0.05, this.s + (this.blow > 0 ? (1.55 - this.s) * this.blow : this.blow || 0)); if (this.fix) Object.assign(this, this.fix); this.dx = S(this.a); this.dz = Math.cos(this.a); const v = 1.5 + 4.5 * this.s; this.x = this.dx * v; this.z = this.dz * v; }
+  /** weather: a gale makes it blow far harder, haze and heat let it drop. */
+  update(dt, clock, weather) {
+    this.blow = weather?.wind || 0;
+    this.turn(clock.day * 24 + clock.h); const k = (0.4 + 0.6 * this.s) * dt, d = U.uDrift.value; U.uWind.value.set(this.dx, this.dz, this.s); d.set((d.x + this.dx * k + WRAP) % WRAP, (d.y + this.dz * k + WRAP) % WRAP); this.seeds.update(clock); if (weather?.rain > 0) this.seeds.amount.value *= Math.max(0, 1 - weather.rain * 3);
   }
   /** How much farther than in still air a smell gets in the direction (dx, dz). */
-  stretch(dx, dz) { const c = (dx * this.dx + dz * this.dz) / (Math.hypot(dx, dz) || 1), s = 0.4 + 0.6 * this.s, side = 1 - 0.3 * s; return c > 0 ? lerp(side, 1 + 0.9 * s, c ** 1.5) : lerp(side, 1 - 0.76 * s, -c); }
+  stretch(dx, dz) { const c = (dx * this.dx + dz * this.dz) / (Math.hypot(dx, dz) || 1), s = 0.4 + 0.6 * Math.min(1.25, this.s), side = 1 - 0.3 * s; return c > 0 ? lerp(side, 1 + 0.9 * s, c ** 1.5) : lerp(side, 1 - 0.76 * s, -c); }
   /** 0..1, how strongly something at a that can be smelt r metres away in still air reaches b. */
   carry(a, b, r) { const dx = b.x - a.x, dz = b.z - a.z; return clamp01(1 - Math.hypot(dx, dz) / (r * this.stretch(dx, dz))); }
 }

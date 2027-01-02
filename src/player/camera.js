@@ -26,8 +26,8 @@ export class FollowCamera {
       this.yaw += Math.sin(d) * 0.75 * dt * smooth(1, 5, player.speed) * (Math.abs(d) < 2.5 ? 1 : 0);
     }
     const aim = player.aiming ? 1 : 0; this.side += (aim - this.side) * damp(9, dt); if (aim) this.recenter = null;
-    this.dist += ((aim ? 3.1 : DIST[this.zoom] + (player.mount ? 2.1 : 0)) - this.dist) * damp(7, dt);
-    const sink = player.mount ? 2.0 : player.state === 'faint' ? 0.5 : player.swimming ? 0.95 : player.state === 'climb' ? 1.15 : player.state === 'gather' || player.state === 'lift' || player.state === 'drop' ? 1.12 : [1.42, 1.1, 0.55][player.stance];
+    this.dist += ((aim ? 3.1 : player.state === 'dine' ? 2.7 : DIST[this.zoom] + (player.mount ? 2.1 : 0)) - this.dist) * damp(7, dt);
+    const sink = player.mount ? 2.0 : player.state === 'faint' ? 0.5 : player.state === 'dine' ? 0.92 : player.swimming ? 0.95 : player.state === 'climb' ? 1.15 : player.state === 'gather' || player.state === 'lift' || player.state === 'drop' ? 1.12 : [1.42, 1.1, 0.55][player.stance];
     const kx = damp(16, dt), ky = damp(player.grounded ? 9 : 14, dt);
     this.focus.x += (player.pos.x - this.focus.x) * kx; this.focus.z += (player.pos.z - this.focus.z) * kx;
     this.focus.y += (player.pos.y + sink - this.focus.y) * ky;
