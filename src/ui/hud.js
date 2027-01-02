@@ -1,7 +1,8 @@
 import { NAME_MAX, PARTS } from '../player/looks.js';
 import { BOONS } from '../player/boons.js';
 import { SERVE } from '../craft/dishes.js';
-import { usesOf } from '../craft/uses.js';
+import { RECIPES } from '../craft/recipes.js';
+import { HANDLING, usesOf } from '../craft/uses.js';
 import { BREWS, FLASKS, SHELF, flask } from '../player/flasks.js';
 import { KINDS, SORTS } from '../player/ankle.js';
 import { ITEMS, ITEM } from '../world/items.js';
@@ -14,6 +15,7 @@ import { BAGS, FITS, TRAITS, effect } from '../player/wardrobe.js';
 import { LANDS } from '../player/traces.js';
 import { RANKS } from '../town/requests.js';
 import { GROWS, paintGrowth } from './growth.js';
+import { Layout, WIDGETS } from './layout.js';
 import { clamp, lerp } from '../core/math.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -24,7 +26,7 @@ const LABELS = { town: [TOWN.x - 30, TOWN.z - 95], home: [HOME.x - 20, HOME.z + 
 
 /** What the buttons do on foot, and what changes in the water, on a wall and in the saddle. */
 const HINTS = {
-  foot: [['move', 'Move'], ['look', 'Camera'], ['sprint', 'Dash (hold)'], ['dodge', 'Jump'], ['sneak', 'Sneak'], ['crawl', 'Crawl'], ['gather', 'Gather'], ['recenter', 'Camera behind'], ['ride', 'Call / ride'], ['order', 'Pet orders'], ['pet', 'Companion'], ['craft', 'Craft'], ['aim', 'Use tool, drink (hold)'], ['pouch', 'Pouch'], ['map', 'Map']],
+  foot: [['move', 'Move'], ['look', 'Camera'], ['sprint', 'Dash (hold)'], ['dodge', 'Jump'], ['sneak', 'Sneak'], ['crawl', 'Crawl'], ['gather', 'Gather'], ['recenter', 'Camera behind'], ['ride', 'Call / ride'], ['order', 'Pet orders'], ['pet', 'Companion'], ['craft', 'Craft'], ['aim', 'Use item (hold)'], ['pouch', 'Pouch'], ['map', 'Map']],
   swim: [['move', 'Swim'], ['look', 'Camera, steers a dive'], ['sprint', 'Swim fast (hold)'], ['sneak', 'Dive (hold)'], ['dodge', 'Come up (hold)'], ['gather', 'Gather'], ['ride', 'Call / ride'], ['pouch', 'Pouch'], ['map', 'Map']],
   climb: [['move', 'Climb'], ['look', 'Camera'], ['sprint', 'Climb fast (hold)'], ['dodge', 'Leap off'], ['sneak', 'Let go'], ['gather', 'Pick'], ['map', 'Map']],
   float: [['move', 'Ride'], ['look', 'Camera, steers a dive'], ['sprint', 'Swim fast (hold)'], ['sneak', 'Dive (hold)'], ['dodge', 'Come up (hold)'], ['gather', 'Gather'], ['ride', 'Hop off'], ['pouch', 'Pouch'], ['map', 'Map']],
@@ -33,25 +35,28 @@ const HINTS = {
 const PIN = '#ff5d73'; // the hunter's own markers
 
 export class Hud {
-  constructor(input) {
+  /** places: saved places of the widgets, see layout.js. */
+  constructor(input, places) {
     this.input = input;
     const ui = (this.ui = document.createElement('div')); ui.id = 'ui';
     ui.innerHTML = `
       <div id="hud" class="hide">
-        <div id="vitals"><div class="nm">Stamina</div><div class="bar"><i></i><s></s></div><div class="nm">Food</div><div class="bar food"><i></i></div><div id="air" class="hide"><div class="nm">Air</div><div class="bar air"><i></i></div></div><div id="boons"></div><div id="purse">${COIN}<b>0</b></div><div id="order" class="hide"></div><div id="steed" class="hide"><div class="nm"></div><div class="bar hp"><i></i><s></s></div><div class="bar food"><i></i></div></div><div id="quests"></div></div>
-        <div id="mini"><canvas width="380" height="380"></canvas><div class="tm"><svg viewBox="0 0 48 27"><path d="M4 24A20 20 0 0 1 44 24M1 24H47"/><circle class="su" r="5"/><path class="mo" d="M2.6-4.6A5.3 5.3 0 1 0 2.6 4.6A4.3 4.3 0 0 1 2.6-4.6z"/></svg><span></span></div><div class="rg"></div><div id="trace" class="hide"><svg viewBox="0 0 24 24"><path d="M2 12Q12 1 22 12Q12 23 2 12z"/><circle cx="12" cy="12" r="3.2"/></svg><svg viewBox="0 0 24 24"><path d="M4 13.5a8 5 0 0 0 16 0M.8 14a11.2 8.4 0 0 0 22.4 0"/><path class="so" d="M9.2 2.5h5.2v6.4l2.2 2.2v2.2H7.4v-2.2l1.8-2.2z"/></svg><span></span></div></div>
+        <div class="dock tl"><div id="vitals"><div class="nm">Stamina</div><div class="bar"><i></i><s></s></div><div class="nm">Food</div><div class="bar food"><i></i></div><div id="air" class="hide"><div class="nm">Air</div><div class="bar air"><i></i></div></div><div id="boons"></div><div id="purse">${COIN}<b>0</b></div><div id="order" class="hide"></div><div id="steed" class="hide"><div class="nm"></div><div class="bar hp"><i></i><s></s></div><div class="bar food"><i></i></div></div></div><div id="quests"></div></div>
+        <div class="dock tr"><div id="feed"></div><div id="mini"><canvas width="380" height="380"></canvas><div class="tm"><svg viewBox="0 0 48 27"><path d="M4 24A20 20 0 0 1 44 24M1 24H47"/><circle class="su" r="5"/><path class="mo" d="M2.6-4.6A5.3 5.3 0 1 0 2.6 4.6A4.3 4.3 0 0 1 2.6-4.6z"/></svg><span></span></div><div class="rg"></div><div id="trace" class="hide"><svg viewBox="0 0 24 24"><path d="M2 12Q12 1 22 12Q12 23 2 12z"/><circle cx="12" cy="12" r="3.2"/></svg><svg viewBox="0 0 24 24"><path d="M4 13.5a8 5 0 0 0 16 0M.8 14a11.2 8.4 0 0 0 22.4 0"/><path class="so" d="M9.2 2.5h5.2v6.4l2.2 2.2v2.2H7.4v-2.2l1.8-2.2z"/></svg><span></span></div></div></div>
+        <div class="dock br"><div id="tool" class="hide"><img alt=""><b></b><span></span><div class="row"></div></div></div>
+        <div class="dock bl"><div id="hints"></div></div>
         <div id="prompt" class="hide"></div><div id="watch" class="hide"><svg viewBox="0 0 48 30"><defs><clipPath id="wc"><rect x="0" y="30" width="48" height="30"/></clipPath></defs><path class="bk" d="M2 15Q24-7 46 15Q24 37 2 15z"/><path class="fl" clip-path="url(#wc)" d="M2 15Q24-7 46 15Q24 37 2 15z"/><path class="ln" d="M2 15Q24-7 46 15Q24 37 2 15z"/><ellipse class="pu" cx="24" cy="15" rx="3.4" ry="8"/><path class="sh" d="M4 14Q24 28 44 14M12 20l-3 5M24 22v6M36 20l3 5"/><g class="ri"><path class="bk" d="M2 15a22 13 0 0 1 44 0a22 13 0 0 1-44 0z"/><path class="fl" clip-path="url(#wc)" d="M2 15a22 13 0 0 1 44 0a22 13 0 0 1-44 0z"/><path class="ln" d="M2 15a22 13 0 0 1 44 0a22 13 0 0 1-44 0zM10 15a14 8 0 0 1 28 0a14 8 0 0 1-28 0z"/><ellipse class="pu" cx="24" cy="15" rx="5.4" ry="3.2"/></g></svg><span></span></div><div id="alarm" class="hide"></div>
         <div id="ring" class="hide"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="30"/><circle cx="37" cy="37" r="30"/><circle class="sp" cx="37" cy="37" r="30"/><path class="hd" d="M60 37h14"/></svg><img alt=""></div>
-        <div id="tool" class="hide"><img alt=""><b></b><span></span><div class="row"></div></div><div id="orders" class="hide"></div><div id="trip" class="hide"></div><div id="feed"></div><div id="place" class="hide"><h2></h2><p></p></div><div id="hints"></div><div id="toast" class="hide"></div><div id="mark" class="hide"><svg viewBox="0 0 24 32"><path d="M12 31C5 20 2 16 2 11a10 10 0 0 1 20 0c0 5-3 9-10 20z"/><circle cx="12" cy="11" r="4"/></svg><span></span></div>
+        <div id="orders" class="hide"></div><div id="trip" class="hide"></div><div id="place" class="hide"><h2></h2><p></p></div><div id="toast" class="hide"></div><div id="mark" class="hide"><svg viewBox="0 0 24 32"><path d="M12 31C5 20 2 16 2 11a10 10 0 0 1 20 0c0 5-3 9-10 20z"/><circle cx="12" cy="11" r="4"/></svg><span></span></div>
       </div>
       <div id="title" class="hide"><h1>Gatherer</h1><p>Wander misty ridges, emerald bays and a ravine roofed with giant roots. Fill your pouch with whatever the land is growing.</p><div class="go"></div></div>
       <div id="pause" class="menu hide"><div class="sheet"></div></div><div id="pouch" class="menu hide"><div class="sheet"></div></div>
-      <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="sow" class="menu hide"><div class="sheet"></div></div><div id="pens" class="menu hide"><div class="sheet"></div></div><div id="gear" class="menu hide"><div class="sheet"></div></div><div id="look" class="menu hide"><div class="sheet"></div></div><div id="kit" class="menu hide"><div class="sheet"></div></div><div id="board" class="menu hide"><div class="sheet"></div></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><div class="land"><canvas width="1400" height="1400"></canvas><div class="grows"></div></div><div class="ft"></div></div></div>`;
+      <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="sow" class="menu hide"><div class="sheet"></div></div><div id="pens" class="menu hide"><div class="sheet"></div></div><div id="gear" class="menu hide"><div class="sheet"></div></div><div id="look" class="menu hide"><div class="sheet"></div></div><div id="kit" class="menu hide"><div class="sheet"></div></div><div id="board" class="menu hide"><div class="sheet"></div></div><div id="layout" class="menu hide"></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><div class="land"><canvas width="1400" height="1400"></canvas><div class="grows"></div></div><div class="ft"></div></div></div>`;
     document.body.append(ui);
-    this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders', 'watch', 'air', 'mark', 'sow', 'pens', 'gear', 'look', 'kit', 'alarm', 'trace', 'board', 'quests'].map((k) => [k, $('#' + k, ui)]));
+    this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders', 'watch', 'air', 'mark', 'sow', 'pens', 'gear', 'look', 'kit', 'alarm', 'trace', 'board', 'quests', 'vitals', 'layout'].map((k) => [k, $('#' + k, ui)]));
     this.bar = $('#vitals .bar', ui); this.fill = $('i', this.bar); this.cap = $('s', this.bar); this.foodBar = $('#vitals .food', ui); this.foodFill = $('i', this.foodBar); this.arc = $('#ring circle + circle', ui); this.mctx = $('#mini canvas', ui).getContext('2d'); this.rg = $('.rg', ui);
     this.show = (k, on) => this.el[k].classList.toggle('hide', !on);
-    this.device();
+    this.device(); this.layout = new Layout(this.el, places);
   }
   key(a) {
     const g = this.input.glyph(a), turn = { '▲': 0, '▶': 90, '◀': -90, '▼': 180 }[g];
@@ -194,10 +199,10 @@ export class Hud {
   }
   /** One line under the purse while the pet is off doing something. */
   doing(t) { if (t === this.doingT) return; this.doingT = t; this.show('order', !!t); this.el.order.textContent = t; }
-  /** The tool at hand, or the big find in both arms (load: its name). bar: every kind in stock, { k, n, icon }, in order; hand: the one at hand. */
+  /** The tool at hand, or the big find in both arms (load: its name). bar: every kind in stock, { k, n, icon }, in order; hand: the one at hand. While aiming all of them are shown, otherwise only its neighbours. */
   tool(icon, n, aiming, load = '', verb = '', { name = '', go = '', bar = [], hand = '' } = {}) {
     const more = !load && bar.length > 1, swap = more && (aiming || this.input.device === 'kb'), k = `${icon ? n : 0}|${aiming}|${load}|${verb}|${name}|${go}|${bar.map((b) => b.k + b.n + b.icon.length)}|${hand}|${this.input.device}`; if (k === this.toolKey && icon === this.toolIcon) return; this.toolKey = k; this.toolIcon = icon; this.show('tool', !!icon); this.el.tool.classList.toggle('aim', aiming); if (!icon) return;
-    const [img, b, s, row] = this.el.tool.children; row.innerHTML = more ? bar.map((q) => `<i class="${q.k === hand ? 'on' : ''}"><img src="${q.icon}" alt=""><u>${q.n}</u></i>`).join('') + (swap ? this.key('swap') : '') : ''; img.src = icon; b.textContent = n; b.style.display = load ? 'none' : ''; s.innerHTML = load ? `${load} &ensp;${this.key('gather')} ${verb}` : (aiming ? `${go} &ensp;${this.key('dodge')} Cancel` : `${this.key('aim')} ${name}`);
+    const [img, b, s, row] = this.el.tool.children; const few = aiming ? bar.length : 7, from = clamp(bar.findIndex((q) => q.k === hand) - 3, 0, Math.max(0, bar.length - few)), rest = bar.length - few; row.classList.toggle('all', aiming); row.innerHTML = more ? bar.slice(from, from + few).map((q) => `<i class="${q.k === hand ? 'on' : ''}"><img src="${q.icon}" alt=""><u>${q.n}</u></i>`).join('') + (rest > 0 ? `<em>+${rest}</em>` : '') + (swap ? this.key('swap') : '') : ''; img.src = icon; b.textContent = n; b.style.display = load ? 'none' : ''; s.innerHTML = load ? `${load} &ensp;${this.key('gather')} ${verb}` : (aiming ? `${go} &ensp;${this.key('dodge')} Cancel` : `${this.key('aim')} ${name}`);
   }
   /** Coming home: what the trip was worth. */
   trip(t, pet, from) {
@@ -354,19 +359,43 @@ export class Hud {
   }
   /** What a dish does, for the recipe and for the pouch. */
   serves(id, more = '') { const d = SERVE[id]; if (!d) return ''; const b = BOONS[d.boon]; return `<div class="serves" style="--c:${b.color}"><svg viewBox="0 0 24 24" fill="currentColor">${b.icon}</svg><div><b>${b.name}</b> ${Math.round(d.sec / 60)} min<br>${b.text}. ${d.squat ? 'Eaten sitting down.' : 'Eaten while you walk.'} ${more}</div></div>`; }
-  /** The pouch: a list on the left, all about the one picked on the right. part: 0 what can be used, 1 what is only for crafting; counts: kinds in each. wanted: the accepted requests that ask for the one picked; asked: is there any for this item. */
-  drawPouch({ inv, shown, sel, part, counts, food, pet, cap, wanted, asked }, pick, eat, turn) {
-    const it = ITEMS[sel], n = shown.includes(sel) ? inv[it.id] : 0, tot = Object.values(inv).reduce((a, b) => a + b, 0), root = $('#pouch .sheet', this.ui), top = $('.list', root)?.scrollTop || 0, full = food > 99 && !SERVE[it.id], uses = usesOf(it), row = (t, d) => `<dt>${t}</dt><dd>${d}</dd>`;
-    root.innerHTML = `<h2>${this.tabs('pouch', pet.name)}</h2><div id="meal"><span>Food</span><div class="bar food ${food < 15 ? 'low' : ''}"><i style="transform:scaleX(${food / 100})"></i>${n && it.food && food <= 99 ? `<u style="left:${food}%;width:${Math.min(100 - food, it.food)}%"></u>` : ''}</div></div>
+  /** The pouch: a list on the left, all about the one picked on the right. part: 0 what can be used, 1 what is only for crafting; counts: kinds in each. made: what the bench made, { id, n, icon }, listed from the end of ITEMS on; hand: what is at hand. wanted: the accepted requests that ask for the one picked; asked: is there any for this item. */
+  drawPouch({ inv, shown, sel, part, counts, food, pet, cap, wanted, asked, made, hand }, pick, act, turn) {
+    const m = made[sel - ITEMS.length], r = m && RECIPES.find((q) => q.id === m.id), it = ITEMS[sel] || ITEMS[0], n = m || !shown.includes(sel) ? 0 : inv[it.id], tot = Object.values(inv).reduce((a, b) => a + b, 0), root = $('#pouch .sheet', this.ui), top = $('.list', root)?.scrollTop || 0, full = food > 99 && !SERVE[it.id], uses = usesOf(it), row = (t, d) => `<dt>${t}</dt><dd>${d}</dd>`;
+    root.innerHTML = `<h2>${this.tabs('pouch', pet.name)}</h2><div id="meal"><span>Food</span><div class="bar food ${food < 15 ? 'low' : ''}"><i style="transform:scaleX(${food / 100})"></i>${n && it.food && food <= 99 ? `<u style="left:${food}%;width:${Math.min(100 - food, it.food)}%"></u>` : ''}</div><b>${Math.round(food)} / 100</b><span>Basket</span><div class="bar load ${tot >= cap ? 'full' : ''}"><i style="transform:scaleX(${Math.min(1, tot / cap)})"></i></div><b>${tot} / ${cap}</b></div>
       <div class="finds"><div class="sorts">${this.key('left')}${['Usable', 'For crafting'].map((t, i) => `<a class="on ${i === part ? 'cur' : ''}" data-p="${i}">${t} <small>${counts[i]}</small></a>`).join('')}${this.key('right')}</div>
-        <div class="list on">${shown.map((k) => { const i = ITEMS[k]; return `<button class="find on ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${this.icons[i.id]}" alt=""><span>${i.name}</span>${asked(i.id) ? '<em>Request</em>' : ''}<b>${inv[i.id]}</b></button>`; }).join('')}${shown.length ? '' : `<p class="none">${tot ? (part ? 'Nothing here that is only for crafting.' : 'Nothing here that you can use.') : 'Your basket is empty.'}</p>`}</div></div>
-      <div class="item">${n ? `<div class="top"><img src="${this.icons[it.id]}" alt=""><div><h3>${it.name}</h3><div class="th">${it.thai}</div><p>${it.desc}</p></div></div>
+        <div class="list on">${shown.map((k) => { const t = made[k - ITEMS.length], i = t ? { id: t.id, name: RECIPES.find((q) => q.id === t.id).name } : ITEMS[k]; return `<button class="find on ${k === sel ? 'sel' : ''}" data-i="${k}"><img src="${t ? t.icon : this.icons[i.id]}" alt=""><span>${i.name}</span>${i.id === hand ? '<em class="held">In hand</em>' : ''}${asked(i.id) ? '<em>Request</em>' : ''}<b>${t ? t.n : inv[i.id]}</b></button>`; }).join('')}${shown.length ? '' : `<p class="none">${tot ? (part ? 'Nothing here that is only for crafting.' : 'Nothing here that you can use.') : 'Your basket is empty.'}</p>`}</div></div>
+      <div class="item">${m?.n ? `<div class="top"><img src="${m.icon}" alt=""><div><h3>${r.name}</h3><p>${r.desc}</p></div></div><dl class="facts">${row('Kind', HANDLING[m.id][0])}${row('Use', `${HANDLING[m.id][1]}: hold ${this.key('aim')}, aim, let go`)}${row('Carried', `${m.n} of ${r.max}, they take no room in the basket`)}${row('Made from', r.needs.map((q) => `${q.n} ${q.label}`).join(', '))}</dl><button class="eat on" data-a="confirm">${this.key('confirm')} ${m.id === hand ? 'Close, it is in your hand' : 'Take in hand'}</button>` : n ? `<div class="top"><img src="${this.icons[it.id]}" alt=""><div><h3>${it.name}</h3><div class="th">${it.thai}</div><p>${it.desc}</p></div></div>
         ${wanted.map((q) => `<div class="ask ${q.ready ? 'ok' : ''}"><b>${q.who} asked for ${q.n}</b><span>${Math.min(q.have, q.n)} / ${q.n}</span><small>${q.ready ? 'You have enough. Take them to the notice board in the village.' : `${q.n - q.have} more to find.`} ${q.left} left.</small></div>`).join('')}${this.serves(it.id)}
         ${uses.length || !it.food ? '<h4>Used for</h4>' : ''}<dl>${uses.map(([t, l]) => row(t, l.join(', '))).join('')}${uses.length || it.food ? '' : row('Village', 'Selling and requests')}${it.food && it.kind === pet.sp.likes && it.kind !== 'Dish' ? row('Pet food', `${pet.name}'s favourite`) : ''}</dl><dl class="facts">${row('Kind', `${it.kind}, ${['', 'common', 'uncommon', 'rare'][it.rare]}`)}${row('Found', it.where)}${it.food ? row('Food', `+${it.food}`) : ''}${row('Worth', `<span class="sum">${COIN}${it.price}</span>`)}</dl>
-        ${it.food ? `<button class="eat on" ${full ? 'disabled' : ''}>${full ? 'You are full' : `${this.key('confirm')} Eat one`}</button>` : ''}` : tot ? '' : '<p class="none">What you gather on the way shows up here.</p>'}</div>
-      <div class="ft"><span>${this.key('up')}${this.key('down')} Choose</span><span>${this.key('back')} Close</span><span>${tot} of ${cap} carried</span></div>`;
+        ${it.food ? `<div class="acts two"><button class="eat on" data-a="confirm" ${full ? 'disabled' : ''}>${full ? 'You are full' : `${this.key('confirm')} Eat one`}</button><button class="eat on" data-a="take">${this.key('take')} ${it.id === hand ? 'Keep in hand' : 'Take in hand'}</button></div>` : ''}` : tot ? '' : '<p class="none">What you gather on the way shows up here.</p>'}</div>
+      <div class="ft"><span>${this.key('up')}${this.key('down')} Choose</span><span>${this.key('back')} Close</span></div>`;
     const list = $('.list', root), at = $('.find.sel', root); list.scrollTop = top; if (at) { const a = at.offsetTop - list.offsetTop, b = a + at.offsetHeight; if (a < list.scrollTop) list.scrollTop = a; else if (b > list.scrollTop + list.clientHeight) list.scrollTop = b - list.clientHeight; }
-    root.querySelectorAll('.find').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('[data-p]').forEach((e) => (e.onclick = () => turn(+e.dataset.p))); const btn = $('.eat', root); if (btn) btn.onclick = eat; this.hookTabs(root);
+    root.querySelectorAll('.find').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('[data-p]').forEach((e) => (e.onclick = () => turn(+e.dataset.p))); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a))); this.hookTabs(root);
+  }
+  /** Moving the widgets about: an example in those that are empty right now, and a frame around each to take hold of. */
+  arrange(on, { pick, drop } = {}) {
+    document.body.classList.toggle('arranging', on); this.ui.querySelectorAll('.sample').forEach((e) => e.remove()); if (!on) { if (this.toolDemo) { this.toolDemo = false; this.toolKey = null; this.show('tool', false); } this.layout.place(); return; }
+    const it = ITEM.mao, e = document.createElement('div'); e.className = 'got sample'; e.style.setProperty('--c', it.color); e.innerHTML = `<img src="${this.icons[it.id]}" alt=""><div><b>${it.name}</b> <span>+3</span></div>`; this.el.feed.append(e);
+    if (!this.el.quests.childElementCount) { const q = document.createElement('div'); q.className = 'sample'; q.innerHTML = `<img src="${this.icons[it.id]}" alt=""><span><b>3 / 10</b> ${it.name}</span><small>20 min</small>`; this.el.quests.append(q); }
+    if (this.el.tool.classList.contains('hide')) { this.toolDemo = true; this.toolKey = null; this.tool(this.icons.mao, 3, false, '', '', { name: 'Berry Bait' }); }
+    const root = this.el.layout; root.innerHTML = Object.entries(WIDGETS).map(([id, t]) => `<div class="frame on" data-w="${id}"><b>${t}</b></div>`).join('') + '<div class="sheet on"></div>';
+    root.querySelectorAll('.frame').forEach((f, i) => {
+      let grip = null; const id = f.dataset.w;
+      f.onpointerdown = (e) => { if (e.button) return; const r = this.el[id].getBoundingClientRect(); grip = [e.clientX - r.left, e.clientY - r.top, e.clientX, e.clientY]; f.setPointerCapture(e.pointerId); pick(i); };
+      f.onpointermove = (e) => { if (!grip || (grip.length > 2 && Math.hypot(e.clientX - grip[2], e.clientY - grip[3]) < 4)) return; grip.length = 2; this.layout.put(id, e.clientX - grip[0], e.clientY - grip[1]); this.frames(); };
+      f.onpointerup = f.onpointercancel = () => { if (grip) drop(); grip = null; };
+    });
+  }
+  /** The frames follow the widgets. */
+  frames() { this.el.layout.querySelectorAll('.frame').forEach((f) => { const r = this.el[f.dataset.w].getBoundingClientRect(); Object.assign(f.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` }); }); }
+  drawLayout(sel, pick, act) {
+    const root = $('#layout .sheet', this.ui), G = (a) => this.key(a), kb = this.input.device === 'kb', ids = Object.keys(WIDGETS);
+    this.el.layout.querySelectorAll('.frame').forEach((f, i) => { f.classList.toggle('sel', i === sel); f.classList.toggle('no', this.layout.off.has(f.dataset.w)); });
+    root.innerHTML = `<h2>Screen layout</h2>${ids.map((id, i) => `<button class="row on ${i === sel ? 'sel' : ''}" data-i="${i}">${WIDGETS[id]}<b>${this.layout.off.has(id) ? 'Hidden' : 'Shown'}</b></button>`).join('')}
+      <div class="acts two"><button class="eat on" data-a="confirm">${G('confirm')} ${this.layout.off.has(ids[sel]) ? 'Show' : 'Hide'}</button><button class="eat on" data-a="feed">${G('feed')} Reset all</button></div>
+      <div class="ft"><span>${G('prev')}${G('next')} Choose</span><span>${kb ? 'Drag, or ' : ''}${G('move')} Move</span><button class="eat on" data-a="back">${G('back')} Done</button></div>`;
+    root.querySelectorAll('.row').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a))); this.frames();
   }
   drawPause(rows, sel, pick, when) {
     const root = $('#pause .sheet', this.ui), G = (a) => this.key(a), d = this.input.device, other = (a) => { const s = this.input.device; this.input.device = 'kb'; const k = this.key(a); this.input.device = d === 'kb' ? 'xbox' : d; const p = this.key(a); this.input.device = s; return [k, p]; };

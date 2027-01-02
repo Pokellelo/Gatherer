@@ -259,9 +259,11 @@ Whether a kind of pet can do this is the `hauls` line in `src/pets/species.js`.
 
 ## Food and the basket
 
-The food bar drains over about 14 minutes, and 2.5 times faster while dashing. In the village and at home neither food nor stamina is used up. Below half, the stamina bar shrinks with it, down to half length. Eat anything edible from the pouch screen.
+The HUD can be rearranged under Pause, Screen layout: drag a part with the mouse or push it with the stick, hide it, or put everything back. Status stands top left, the minimap top right, the item in hand bottom right, the control hints bottom left. Accepted requests stand below the status bars. `src/ui/layout.js` keeps the places.
 
-The pouch is a list in two parts, switched with left and right: what you can use, and what is only for crafting. Beside it stands everything about the find you picked: what it is used for, where it grows, and who in the village has asked you for it. `src/craft/uses.js` collects the uses from the recipes, so a new recipe shows up by itself.
+The food bar drains over about 14 minutes, and 2.5 times faster while dashing. In the village and at home neither food nor stamina is used up. Below half, the stamina bar shrinks with it, down to half length. Eat anything edible from the pouch screen, or take it in hand like a tool: hold the aim button, let go to eat.
+
+The pouch is a list in two parts, switched with left and right: what you can use (baits, traps and other tools from the bench, then everything edible), and what is only for crafting. A bar at the top shows how full the basket is; tools take no room in it. From here a tool or something to eat can be taken in hand. The bar at the bottom right shows the neighbours of what is in hand, and everything usable while you aim. Beside it stands everything about the find you picked: what it is used for, where it grows, and who in the village has asked you for it. `src/craft/uses.js` collects the uses from the recipes, so a new recipe shows up by itself.
 
 Everything you carry shows up in the basket on the hunter's back, one model per item.
 
