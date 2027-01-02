@@ -152,18 +152,19 @@ Nests with tiger-striped eggs have an owner. It sleeps curled round its nest, wa
 - **It notices a missing egg**: after about ten seconds in its sleep by day, after about half a minute at night, and at once when it comes home.
 - **It smells bait**, by day even in its sleep from up to 30 m, and gets up to eat it. At night only within 14 m. The wind stretches or shrinks that, see above.
 - **It smells you** when the wind blows from you to it. Awake it comes to look for you, in its light sleep by day it stirs much sooner. At night it does not notice.
-- **It sees** ahead: about 44 m if you stand, 25 m if you sneak, 11 m if you crawl, less in cover. Your clothes, darkness and a lit lantern change that.
+- **It sees** ahead: about 66 m if you stand, 30 m if you sneak, 13 m if you crawl, less in cover. In plain view it takes about a second to make up its mind. Your clothes, darkness and a lit lantern change that.
 - **It hears** how loud you are. Dashing, jumping, splashing and galloping carry farthest.
 - The eye above it fills as it grows suspicious and turns red when it hunts you.
 - A pet told to **lure** draws it away for a while, and so do the tools from the bench.
 - **It can go for your pet** as well: one that lures it, strays too close, or is the only one in reach while you sit in a tree. Pets dodge most charges, less surely each time. A red `!` means yours has frozen: whistle, and it jumps aside and comes back.
 - It cannot follow up a wall or a tree or into deep water, and gives up far from its nest. It charges in a straight line, so step aside late.
+- **You cannot outrun it.** It is faster than your dash and follows you up to 170 m from its nest, farther if you carry its egg. Come prepared: throw your bait, then lie flat until it has taken it, and know which tree, wall or water you will flee to.
 
 ## The Boulder Crab
 
 Nests with ember eggs belong to somebody else. By day you see a mossy boulder beside the nest. At night the boulder gets up and walks. It is blind and has no nose: clothes, darkness, smoke and wind make no difference to it. It feels steps through the ground.
 
-- **How you move is all that counts.** "Felt from" beside the minimap and the ring round you on it show how far your last step carried. While it is up, running is felt from about 45 m, walking from 35 m, sneaking from 4 m, and crawling not at all. Buried by day it feels you from half as far or less.
+- **How you move is all that counts.** "Felt from" beside the minimap and the ring round you on it show how far your last step carried. While it is up, dashing is felt from about 80 m, running from 57 m, walking from 29 m, sneaking from 7 m, and crawling only right beside it. It too is faster than your dash. Buried by day it feels you from half as far or less.
 - **Stand still and you do not exist**, unless it bumps into you. It hunts the place where it felt your last step, and the farther away it was, the less exactly it knows. So steal a few metres to the side and freeze.
 - **It feels best while it stands still** and poorly while it walks. Move when it moves.
 - **It notices a missing egg within seconds**, day or night, and searches round the nest. It does not know where you are.

@@ -7,10 +7,10 @@ import { buildCrab, CrabRig, shellAt, WIDE, LONG } from './crab.js';
 import { clamp, damp, smooth } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const FEEL = 1.8, TOUCH = 0.8; // how much farther the ground carries a step than the air does; metres from its shell where it notices anybody who is there
+const FEEL = 2.4, TOUCH = 0.8; // how much farther the ground carries a step than the air does; metres from its shell where it notices anybody who is there
 export const CRAB = {
   id: 'crab', name: 'Boulder Crab', keeps: (n) => !n.high && n.kinds.includes('ember'), meet: 'It is blind, but it feels every step. Step aside softly, stand still, and it will lose you.', body: (w) => buildCrab(w.env, w.veg.atlas), blind: true, radius: 1.7,
-  walk: 1.7, trot: 4.2, run: 7.2, charge: 12, dash: 1.35, spring: 12, hit: 2.1, held: [15, 11, 8], webbed: [8, 6, 4.5], lead: 2.5, spoil: 'kradong', parts: 2, nose: [11, 7, 7], arm: 3.7, girth: 0.9, stuck: 'Digging itself out',
+  walk: 2.1, trot: 5.4, run: 8.8, charge: 14, dash: 1.35, spring: 12, hit: 2.1, held: [15, 11, 8], webbed: [8, 6, 4.5], lead: 2.5, spoil: 'kradong', parts: 2, nose: [11, 7, 7], arm: 3.7, girth: 0.9, stuck: 'Digging itself out',
 };
 
 export class Lurker extends Beast {
