@@ -17,9 +17,9 @@ const HUNGER = 100 / (14 * 60); // food lost per second at an easy pace: a full 
 const HIP = 0.95, MOUNT_T = 0.5;
 
 export class Player extends Walker {
-  constructor(world, outfit) {
+  constructor(world, outfit, who) {
     super(world, { radius: 0.3, float: FLOAT, steep: 1.12 });
-    const h = createHunter(world.env, outfit);
+    const h = createHunter(world.env, outfit, who);
     this.model = h.root; this.anim = new Animator(h); this.basket = this.anim.basket = new Basket(h.bones.back);
     this.damage = h.damage; this.health = 100; this.safe = 99; this.flash = 0; this.mount = null; this.hop = null; this.aiming = false; this.aimUp = 0;
     this.kit = { run: 1, tire: 1, climb: 1, swim: 1, air: 1, noise: 1, sight: 1, scent: 1, hunger: 1, regen: 1, tough: 1, mend: 1, blend: {} }; // what clothes and basket do, see wardrobe.js

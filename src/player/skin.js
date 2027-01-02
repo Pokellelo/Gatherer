@@ -44,7 +44,8 @@ export class Skin {
   sheet(grid) {
     const start = this.idx.length;
     for (let j = 0; j < grid.length - 1; j++) for (let i = 0; i < grid[j].length - 1; i++) { const a = grid[j][i], b = grid[j][i + 1], c = grid[j + 1][i], d = grid[j + 1][i + 1]; this.idx.push(a, b, c, b, d, c); }
-    const acc = new Map(), P = this.p, key = (i) => `${Math.round(P[i * 3] * 2e4)},${Math.round(P[i * 3 + 1] * 2e4)},${Math.round(P[i * 3 + 2] * 2e4)}`;
+    const acc = new Map(), P = this.p, Q = (v) => Math.round(v * 2e4), small = grid.every((row) => row.every((i) => Math.abs(P[i * 3]) < 3.2 && Math.abs(P[i * 3 + 1]) < 3.2 && Math.abs(P[i * 3 + 2]) < 3.2)); // a number is a much faster key than a text, but has room for 17 bits an axis only
+    const key = small ? (i) => ((Q(P[i * 3]) + 65536) * 131072 + Q(P[i * 3 + 1]) + 65536) * 131072 + Q(P[i * 3 + 2]) + 65536 : (i) => `${Q(P[i * 3])},${Q(P[i * 3 + 1])},${Q(P[i * 3 + 2])}`;
     const A = V(), B = V(), D = V();
     for (let t = start; t < this.idx.length; t += 3) {
       const [a, b, c] = [this.idx[t], this.idx[t + 1], this.idx[t + 2]];

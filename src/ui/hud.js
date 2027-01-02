@@ -1,3 +1,4 @@
+import { NAME_MAX, PARTS } from '../player/looks.js';
 import { BOONS } from '../player/boons.js';
 import { SERVE } from '../craft/dishes.js';
 import { BREWS, FLASKS, SHELF, flask } from '../player/flasks.js';
@@ -14,6 +15,8 @@ import { RANKS } from '../town/requests.js';
 import { clamp, lerp } from '../core/math.js';
 
 const $ = (s, r = document) => r.querySelector(s);
+/** What a controller writes names with. The last three are keys of their own. */
+export const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '\'', '-', 'Space', 'Delete', 'Done'];
 const COIN = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#8f5f1c"/><circle cx="10" cy="9.3" r="8.6" fill="#f0bd4f"/><circle cx="10" cy="9.3" r="6.3" fill="none" stroke="#b9802b" stroke-width="1.3"/><path d="M10 5.6l2.6 7.2H7.4z" fill="#b9802b"/></svg>'; // a little chedi on the face
 const LABELS = { town: [TOWN.x - 30, TOWN.z - 95], home: [HOME.x - 20, HOME.z + 75], camp: [CAMP.x, CAMP.z + 60], doi: [330, -1330], cloud: [-470, -800], tarn: [LAKES[2].x, LAKES[2].z], valley: [-560, -110], lake: [200, 190], jungle: [1420, -600], darklake: [1190, 480], ravine: [1210, -260], bay: [560, 1180], west: [-1500, -40] };
 
@@ -41,9 +44,9 @@ export class Hud {
       </div>
       <div id="title" class="hide"><h1>Gatherer</h1><p>Wander misty ridges, emerald bays and a ravine roofed with giant roots. Fill your pouch with whatever the land is growing.</p><div class="go"></div></div>
       <div id="pause" class="menu hide"><div class="sheet"></div></div><div id="pouch" class="menu hide"><div class="sheet"></div></div>
-      <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="sow" class="menu hide"><div class="sheet"></div></div><div id="pens" class="menu hide"><div class="sheet"></div></div><div id="gear" class="menu hide"><div class="sheet"></div></div><div id="kit" class="menu hide"><div class="sheet"></div></div><div id="board" class="menu hide"><div class="sheet"></div></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><canvas width="1400" height="1400"></canvas><div class="ft"></div></div></div>`;
+      <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="sow" class="menu hide"><div class="sheet"></div></div><div id="pens" class="menu hide"><div class="sheet"></div></div><div id="gear" class="menu hide"><div class="sheet"></div></div><div id="look" class="menu hide"><div class="sheet"></div></div><div id="kit" class="menu hide"><div class="sheet"></div></div><div id="board" class="menu hide"><div class="sheet"></div></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><canvas width="1400" height="1400"></canvas><div class="ft"></div></div></div>`;
     document.body.append(ui);
-    this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders', 'watch', 'air', 'mark', 'sow', 'pens', 'gear', 'kit', 'alarm', 'trace', 'board', 'quests'].map((k) => [k, $('#' + k, ui)]));
+    this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders', 'watch', 'air', 'mark', 'sow', 'pens', 'gear', 'look', 'kit', 'alarm', 'trace', 'board', 'quests'].map((k) => [k, $('#' + k, ui)]));
     this.bar = $('#vitals .bar', ui); this.fill = $('i', this.bar); this.cap = $('s', this.bar); this.foodBar = $('#vitals .food', ui); this.foodFill = $('i', this.foodBar); this.arc = $('#ring circle + circle', ui); this.mctx = $('#mini canvas', ui).getContext('2d'); this.rg = $('.rg', ui);
     this.show = (k, on) => this.el[k].classList.toggle('hide', !on);
     this.device();
@@ -295,9 +298,23 @@ export class Hud {
       <dl class="traits">${TRAITS.map(([t, f]) => { const a = f(now, BAGS[w.bag].size), b = f(next, BAGS[bag].size), lo = Math.min(a, b), d = Math.abs(a - b); return `<dt>${t}</dt><dd><div class="bar"><i style="transform:scaleX(${lo})"></i>${d > 0.01 ? `<u class="${b > a ? 'up' : 'down'}" style="left:${lo * 100}%;width:${d * 100}%"></u>` : ''}</div>${t === 'Room' ? `<b>${BAGS[bag].size}</b>` : ''}</dd>`; }).join('')}</dl>
       ${has ? '' : `<div class="parts">${need.map((q) => `<span class="${q.have >= q.n ? '' : 'short'}"><img src="${this.icons[q.id]}" alt="" style="${known(q.id) ? '' : 'filter:brightness(0) opacity(.5)'}"><b>${Math.min(q.have, 99)} / ${q.n}</b><small>${known(q.id) ? ITEM[q.id].name : 'Not found yet'}</small></span>`).join('')}</div>`}
       <button class="eat on" ${can && (!on || strap) ? '' : 'disabled'}>${strap ? `${this.key('confirm')} ${on ? 'Take it off' : 'Strap it on'}` : on ? (r.kind === 'fit' ? 'You are wearing this' : 'You are carrying this') : has ? `${this.key('confirm')} ${r.kind === 'fit' ? 'Put it on' : 'Take it along'}` : !can && poor ? `Not enough money, it costs <span class="sum">${COIN}${r.price}</span>` : !can ? 'You still need the finds above' : `${this.key('confirm')} Have it made <span class="sum">${COIN}${r.price}</span>`}</button>
-      <div class="ft"><span>${this.key('back')} Close</span><span>${this.input.device === 'kb' ? 'Turn round: drag or arrow keys' : `${this.key('look')} Turn round`}</span>${has ? '' : '<span>Counts the warehouse too</span>'}</div>`;
+      <div class="ft"><span>${this.key('back')} Close</span><span>${this.input.device === 'kb' ? 'Turn round: drag or arrow keys' : `${this.key('look')} Turn round`}</span><span>${this.key('feed')} Change your looks</span>${has ? '' : '<span>Counts the warehouse too</span>'}</div>`;
     root.querySelectorAll('.fit').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); $('.eat', root).onclick = act;
   }
+  /** Who the hunter is. sel: the row, 0 the name, then PARTS, then the button. grid: the letter picked while a controller writes the name, or null. fresh: the very first time. */
+  drawLook(who, sel, grid, fresh, on) {
+    const root = $('#look .sheet', this.ui), kb = this.input.device === 'kb', last = PARTS.length + 1, top = root.scrollTop;
+    const row = (p, i) => `<div class="pick ${sel === i ? 'sel' : ''}" data-i="${i}"><span>${p.label}</span><div>${Object.entries(p.all).map(([id, o]) => `<button class="${p.dot ? 'dot' : 'chip'} ${who[p.id] === id ? 'cur' : ''}" data-i="${i}" data-id="${id}" ${p.dot ? `style="--c:${p.dot(o)}" aria-label="${o.name}" title="${o.name}"` : ''}>${p.dot ? '' : o.name}</button>`).join('')}${p.dot ? `<em>${p.all[who[p.id]].name}</em>` : ''}</div></div>`;
+    root.innerHTML = `<h2>${fresh ? 'Who are you?' : 'Your looks'}</h2><div class="pick ${sel === 0 ? 'sel' : ''}" data-i="0"><span>Name</span><div><input type="text" maxlength="${NAME_MAX * 2}" value="${who.name}" placeholder="Gatherer" spellcheck="false" autocomplete="off" aria-label="Name">${grid === null && !kb && sel === 0 ? `<em>${this.key('confirm')} Write</em>` : ''}</div></div>
+      ${grid === null ? `${PARTS.map((p, i) => row(p, i + 1)).join('')}<button class="eat on ${sel === last ? 'sel' : ''}">${sel === last ? this.key('confirm') : ''} ${fresh ? 'Set out' : 'Done'}</button>` : `<div class="abc">${LETTERS.map((c, i) => `<button class="${i === grid ? 'sel' : ''} ${c.length > 1 ? 'wide' : ''}" data-l="${i}">${c}</button>`).join('')}</div>`}
+      <div class="ft">${grid === null ? `<span>${this.key('left')}${this.key('right')} Change</span><span>${kb ? 'Turn round: drag or' : ''} ${this.key('prev')}${this.key('next')}${kb ? '' : ' Turn round'}</span><span>${this.key('feed')} Surprise me</span>${fresh ? '' : `<span>${this.key('back')} Leave it as it was</span>`}` : `<span>${this.key('confirm')} Pick</span><span>${this.key('take')} Delete</span><span>${this.key('back')} Done</span>`}</div>`;
+    root.scrollTop = top; const field = $('input', root);
+    root.querySelectorAll('[data-id]').forEach((e) => (e.onclick = () => on.pick(+e.dataset.i, e.dataset.id))); root.querySelectorAll('[data-l]').forEach((e) => (e.onclick = () => on.letter(+e.dataset.l))); const go = $('.eat', root); if (go) go.onclick = on.done;
+    field.oninput = () => on.name(field.value); field.onfocus = () => on.focus(); field.onblur = () => { field.value = who.name; }; field.onkeydown = (e) => { if (['Enter', 'Tab', 'ArrowDown'].includes(e.code) && !e.isComposing) { e.preventDefault(); field.blur(); on.next(); } };
+    root.querySelector('.pick.sel')?.scrollIntoView({ block: 'nearest' });
+  }
+  /** Put the cursor into the name. */
+  writeName() { const f = $('#look input', this.ui); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
   /** What a bottle leaves behind for a while. Small ones just do their work. */
   lasts(size, id) { const d = BREWS[id][size], b = d.boon && BOONS[d.boon]; return b ? `<div class="serves" style="--c:${b.color}"><svg viewBox="0 0 24 24" fill="currentColor">${b.icon}</svg><div><b>${b.name}</b> ${d.sec < 90 ? `${d.sec} seconds` : `${Math.round(d.sec / 60)} min`}<br>${b.text}.</div></div>` : ''; }
   /** The kit: what hangs on the hunter's leg, which is shown beside it. c: the place looked at. */

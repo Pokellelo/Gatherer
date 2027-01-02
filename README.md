@@ -42,6 +42,12 @@ The first load builds the world (roughly 10 to 25 seconds). It is then cached, s
 
 On the map, move the cursor and confirm to set a marker (up to nine, joined into a route). They show on the minimap and out in the world, and a marker you reach is struck off.
 
+## Who you are
+
+Before you set out for the first time you pick a name and your looks: eight skin tones, six faces, eight eye colours, nine hairstyles in eight colours, and four sets of everyday clothes in seven dyes. Left and right change a row, Q and R (LB and RB) turn you round, F (Y) rolls everything but the name. On a controller the name is written with a letter grid.
+
+Everyday clothes differ in looks only. Special clothes from the wardrobe go over them, and your face and hair stay yours. You can change all of it later at the wardrobe at home.
+
 ## Day and night
 
 A day lasts about 23 minutes of play: long daylight, slow dawns and dusks, a shorter night. The small arc beside the minimap shows where the sun or the moon stands. Time stands still while a menu is open.
@@ -77,7 +83,7 @@ Ban Suan is your own plot between the village and the lake. "Return home" in the
 
 - **Warehouse**: put finds away without limit, and take them out again. Crafting, sowing and tailoring at home use it directly.
 - **Bed**: rest to heal yourself and your pets and to pass the time.
-- **Wardrobe**: clothes and baskets, made once from finds and money and then yours.
+- **Wardrobe**: clothes and baskets, made once from finds and money and then yours. F (Y on a controller) changes your looks.
 - **Shelter**: pets you leave at home eat hay, heal quickly and keep growing.
 - **Garden**: twelve beds. One find goes in and two to four come out after 7 to 18 minutes, faster in watered soil.
 
@@ -313,6 +319,7 @@ To add a pet, write a model builder like `src/pets/armadillo.js` and add an entr
 - `src/world/nests.js`, `towers.js`, `trunks.js`: giant nests and big finds, the climbable towers, climbing trees.
 - `src/world/pits.js`, `src/player/digging.js`: the pit trap, and the spade, bamboo and leaves in the hunter's hands. `smoke.js` draws the clouds of smoke balls.
 - `src/creatures/`: the guardians of the nests. `drake.js` is the Hill Drake's body, `beast.js` what a guardian does and notices. `crab.js` is the Boulder Crab's body and its walking legs, `lurker.js` its own senses on top of `beast.js`. `drops.js` is the table of what comes off them, with chances and requirements.
+- `src/player/looks.js`: name, skin tones, faces, hair, everyday clothes and dyes to pick from.
 - `src/player/hunter.js`, `skin.js`, `head.js`, `clothes.js`, `outfits.js`, `specials.js`: the character and everything it can wear. `wardrobe.js` lists clothes and baskets, what they cost and do, `traces.js` works out how well they blend in and how strongly the hunter smells.
 - `src/player/animator.js`, `player.js`, `camera.js`: animation, movement, camera. `gear.js` and `basket.js`: pouches, basket and what shows inside it.
 - `src/core/audio.js`: every sound, made in code. `steps.js` makes the footsteps for twelve kinds of ground, `src/world/ground.js` decides which one the hunter stands on.

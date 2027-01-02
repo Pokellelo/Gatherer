@@ -1,9 +1,10 @@
 // Outfits: a palette and a list of pieces each.
 import { M } from './skin.js';
-import { buildHead } from './head.js';
+import { buildFace, buildHair } from './head.js';
 import { buildBasket, buildLegPouch, buildAnklePouch, buildAnkleTools, buildVials } from './gear.js';
 import * as W from './clothes.js';
 import * as X from './specials.js';
+import { DYES, TONES, USUAL, headOf } from './looks.js';
 
 /** Colours shared by all outfits; an outfit replaces what it needs. */
 export const BASE = {
@@ -55,12 +56,52 @@ export const OUTFITS = {
   },
 };
 
-const look = (id) => { const o = OUTFITS[id] || OUTFITS.trail, C = { ...BASE, ...o.colors }; return { o, C, kit: { C, M, lift: o.lift || 0 } }; };
-/** Build everything the hunter has on. */
-export function dress(s, id) {
-  const { o, C, kit } = look(id); buildHead(s, { cut: o.cut, skin: C.skin, tie: C.tie }); o.dress(s, C); buildBasket(s, kit, W.trunk, W.spineAt); buildAnklePouch(s, kit);
+/** Everyday clothes, picked with the looks (looks.js). They take the place of `trail`, and a dye colours them. */
+export const EVERYDAY = {
+  tunic: OUTFITS.trail,
+  // Rice fields: short sleeves, wide trousers and a checked cloth for a belt.
+  shirt: {
+    colors: { legs: '#3b4150', linen: '#efe6d2', boot: '#7a5233', gold: '#cdb68a', goldD: '#8f7a50', trim: '#efe6d2' },
+    dress(s, C) {
+      W.base(s, C.legs); W.bodice(s, C, { seams: [1.25] }); X.buttons(s, { ...C, gold: C.linen }, { x: 0.05 }); W.skirt(s, C, { from: 0.06, to: Math.PI * 2 - 0.06, low: 0.845, pleats: 11, depth: 0.0035, trim: null }); W.collar(s, C, { col: C.main, high: 1.478, r: 0.061, open: 0.34, trim: C.linen });
+      W.skirt(s, C, { from: -2.3, to: 2.3, top: 1.04, low: 0.93, pleats: 15, depth: 0.003, col: C.sash, dark: C.sashD, hem: null, trim: null, mat: M.plaid, o: 0.007 }); W.sash(s, C, { low: 0.995, top: 1.06, edge: null }); W.sashTails(s, C);
+      for (const sd of [1, -1]) { W.arm(s, sd, C.skin, M.skin, 1.3); W.shortSleeve(s, C, sd, { cuff: C.linen }); W.hand(s, C, sd, null); X.bangles(s, C, sd, sd > 0 ? [[0.93, 0.034, 0.0034, C.sash]] : []); W.bareLeg(s, C, sd); W.trousers(s, C, sd, { loose: 1.1, low: 0.27 }); W.boot(s, C, sd, { high: 0.16, cap: null, plate: null, cuff: false }); }
+      W.thighStrap(s, C, 1, 0.655, { r: 0.0945 });
+    },
+  },
+  // Town: linen sleeves rolled to the elbow under a vest.
+  vest: {
+    colors: { legs: '#57493b', linen: '#efe6d2', under: '#efe6d2', boot: '#4a2f1f', gold: '#d8a73c' },
+    dress(s, C) {
+      W.base(s, C.legs); W.bodice(s, C, { o: 0.0095, seams: [0.3, 1.2] }); X.buttons(s, C); W.skirt(s, C, { from: -2.6, to: 2.6, pleats: 9, low: 0.87, depth: 0.003, trim: C.gold, cut: (u) => 0.05 * Math.abs(u - 0.5) * 2 }); W.collar(s, C, { col: C.linen, high: 1.49, r: 0.061, open: 0.42 }); W.neckcloth(s, C, { fat: 0.8 }); W.belt(s, C); W.crest(s, C);
+      for (const sd of [1, -1]) { W.arm(s, sd, C.skin, M.skin, 1.2); W.sleeve(s, C, sd, { col: C.linen, from: 1.5, end: 1.085, cuff: C.linen, fat: 1.08 }); W.armStrap(s, C, sd, 1.235, 0.056); W.hand(s, C, sd, null); W.trousers(s, C, sd, { loose: 0.45 }); W.boot(s, C, sd, { cap: null, plate: null }); }
+      W.thighStrap(s, C, 1);
+    },
+  },
+  // Waterside: bare arms, a checked cloth round the hips and cloth strips round the shins.
+  sarong: {
+    colors: { legs: '#4a4238', linen: '#f2e8d2', boot: '#8a5a38', wrap: '#dccfae', wrapD: '#a8976f', gold: '#e2b45a' },
+    dress(s, C) {
+      W.base(s, C.legs); W.bodice(s, C, { seams: [Math.PI - 0.5] }); W.placket(s, C); W.collar(s, C, { col: C.main, high: 1.474, r: 0.06, open: 0.3, trim: C.linen }); X.necklace(s, { ...C, hem: C.sash });
+      W.skirt(s, C, { from: -2.1, to: 2.25, pleats: 13, low: 0.68, top: 0.99, col: C.sash, dark: C.sashD, hem: null, trim: null, mat: M.plaid, cut: (u) => 0.1 * Math.abs(u - 0.62) }); W.skirt(s, C, { from: 1.9, to: 4.5, pleats: 9, low: 0.7, col: C.sash, dark: C.sashD, hem: null, trim: null, mat: M.plaid, o: -0.004 }); W.sash(s, C, { low: 0.972, top: 1.03, edge: null }); W.belt(s, C, { y: 1.035, w: 0.0125, o: 0.0235 }); W.sashTails(s, C);
+      for (const sd of [1, -1]) { W.arm(s, sd, C.skin, M.skin); X.armhole(s, C, sd, C.linen); X.bangles(s, C, sd, [[0.945, 0.0325, 0.0042, C.sash], [0.932, 0.0322, 0.003, C.linen]]); W.hand(s, C, sd, null); W.trousers(s, C, sd, { loose: 0.06, low: 0.57 }); W.bareLeg(s, C, sd, 0.64); W.boot(s, C, sd, { high: 0.16, cap: null, plate: null, strap: null, cuff: false }); X.wraps(s, C, sd, { y1: 0.37, n: 8 }); }
+      W.thighStrap(s, C, 1, 0.64, { r: 0.0775 });
+    },
+  },
+};
+
+/** who: the looks of whoever wears it. */
+const look = (id, who = USUAL) => { const own = id !== 'trail' && OUTFITS[id], o = own || EVERYDAY[who.wear], C = { ...BASE, ...o.colors, ...(own ? {} : DYES[who.dye].colors), skin: TONES[who.tone].skin }; return { o, C, kit: { C, M, lift: o.lift || 0 } }; };
+/** The hunter in three parts, each with a key that says what it depends on: whoever changes one thing need not build the rest again. */
+export function partsOf(id, who = USUAL) {
+  const { o, C } = look(id, who), hood = o.cut === 'tucked', h = { ...headOf(who, hood), tie: C.tie }, body = id !== 'trail' && OUTFITS[id] ? id : `${who.wear},${who.dye}`;
+  return [[`face,${who.tone},${who.face},${who.eyes},${who.shade}`, (s) => buildFace(s, h)], [`hair,${who.hair},${who.shade},${hood},${C.tie}`, (s) => buildHair(s, h)], [`body,${body},${who.tone}`, (s) => dress(s, id, who)]];
+}
+/** Clothes, basket and ankle pouch. */
+function dress(s, id, who) {
+  const { o, C, kit } = look(id, who); o.dress(s, C); buildBasket(s, kit, W.trunk, W.spineAt); buildAnklePouch(s, kit);
 }
 /** The leg pouch and its bottles, which are separate so that they can be changed and left at home. */
-export const legPouch = (s, id) => buildLegPouch(s, look(id).kit);
-export const ankleTools = (s, id, what) => buildAnkleTools(s, look(id).kit, what);
-export const vials = (s, id, small, long) => buildVials(s, look(id).kit, small, long);
+export const legPouch = (s, id, who) => buildLegPouch(s, look(id, who).kit);
+export const ankleTools = (s, id, what, who) => buildAnkleTools(s, look(id, who).kit, what);
+export const vials = (s, id, small, long, who) => buildVials(s, look(id, who).kit, small, long);

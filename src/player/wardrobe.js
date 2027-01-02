@@ -44,8 +44,10 @@ export const TRAITS = [
 export class Wardrobe {
   constructor(s = {}) { const pick = (l, all) => new Set((Array.isArray(l) ? l : []).filter((k) => Object.hasOwn(all, k))); this.fits = pick(s.fits, FITS).add('trail'); this.bags = pick(s.bags, BAGS).add('pack'); this.fit = this.fits.has(s.fit) ? s.fit : 'trail'; this.bag = this.bags.has(s.bag) ? s.bag : 'pack'; this.leg = s.leg !== false; }
   data() { return { fits: [...this.fits], bags: [...this.bags], fit: this.fit, bag: this.bag, leg: this.leg }; }
+  /** Name and description of the everyday clothes, which are picked with the looks. */
+  plain = null;
   /** Every row of the screen: clothes first, then baskets, then the leg pouch. */
-  get rows() { return [...Object.keys(FITS).map((id) => ({ kind: 'fit', id, ...FITS[id] })), ...Object.keys(BAGS).map((id) => ({ kind: 'bag', id, ...BAGS[id] })), { kind: 'leg', id: 'pouch', ...LEGS.pouch }]; }
+  get rows() { return [...Object.keys(FITS).map((id) => ({ kind: 'fit', id, ...FITS[id], ...(id === 'trail' ? this.plain : null) })), ...Object.keys(BAGS).map((id) => ({ kind: 'bag', id, ...BAGS[id] })), { kind: 'leg', id: 'pouch', ...LEGS.pouch }]; }
   has(r) { return r.kind === 'leg' || (r.kind === 'fit' ? this.fits : this.bags).has(r.id); }
   on(r) { return r.kind === 'leg' ? this.leg : this[r.kind] === r.id; }
   add(r) { (r.kind === 'fit' ? this.fits : this.bags).add(r.id); }
