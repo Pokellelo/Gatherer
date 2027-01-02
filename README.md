@@ -158,6 +158,17 @@ Nests with tiger-striped eggs have an owner. It sleeps curled round its nest, wa
 - A pet told to **lure** draws it away for a while, and so do the tools from the bench.
 - **It can go for your pet** as well: one that lures it, strays too close, or is the only one in reach while you sit in a tree. Pets dodge most charges, less surely each time. A red `!` means yours has frozen: whistle, and it jumps aside and comes back.
 - It cannot follow up a wall or a tree or into deep water, and gives up far from its nest. It charges in a straight line, so step aside late.
+- **It has more than its teeth**, and what it uses depends on where you are, on how tired it is and on how angry you have made it. Each needs some seconds before it can be used again.
+
+| What it does | When | What helps |
+| --- | --- | --- |
+| Charge | You are within 24 m and straight ahead | Step aside late |
+| Fire | You are 22 to 62 m away and in plain view, and it is not pouring | Change direction, or put a tree between you |
+| Tail | You are close behind or beside it | Stay out of 8 m |
+| Bellow | It is angry and you are close, or up in a tree | It costs a third of your stamina. Rest before you run out, or you lose your hold |
+| Second breath | It is furious and nearly exhausted | Hide |
+
+- **It tires.** Running, charging and breathing fire use up its strength, and so does struggling in a trap. Then it slows down, and in the end it has to stand and pant for about five seconds. Nothing on screen tells you, so watch it. Stealing, hurting, teasing and dodging make it angrier, and peace and sleep calm it.
 - **You cannot outrun it.** It is faster than your dash and follows you up to 170 m from its nest, farther if you carry its egg. Come prepared: throw your bait, then lie flat until it has taken it, and know which tree, wall or water you will flee to.
 
 ## The Boulder Crab
@@ -169,6 +180,7 @@ Nests with ember eggs belong to somebody else. By day you see a mossy boulder be
 - **It feels best while it stands still** and poorly while it walks. Move when it moves.
 - **It notices a missing egg within seconds**, day or night, and searches round the nest. It does not know where you are.
 - **Noise draws it**: a clapper from far away, even out of its sleep, and the thud of anything you throw. Bait it only smells from about 10 m, so throw it close. Lotus works on it as well.
+- **It hurls rocks** at a step it has felt 14 to 42 m away, and when it is angry and you are close it **strikes the ground**: jump over the shock. Like the drake it gets tired and angry.
 - **Smoke does nothing**, and it digs itself out of a pit in 15 seconds, then 11, then 8.
 - Galloping shakes the ground most, and a pet on the move gives itself away. Tell it to stay, or to lure.
 - In the dark the caps on its shell and the tips of its feelers glow: blue while it is calm, amber while it listens, red while it hunts.
@@ -329,7 +341,7 @@ To add a pet, write a model builder like `src/pets/armadillo.js` and add an entr
 - `src/world/gatherables.js`: models and habitat tables for those items. `hanging.js` has what grows on trees, `underwater.js` the lake beds, fish and caves.
 - `src/world/nests.js`, `towers.js`, `trunks.js`: giant nests and big finds, the climbable towers, climbing trees.
 - `src/world/pits.js`, `src/player/digging.js`: the pit trap, and the spade, bamboo and leaves in the hunter's hands. `smoke.js` draws the clouds of smoke balls.
-- `src/creatures/`: the guardians of the nests. `drake.js` is the Hill Drake's body, `beast.js` what a guardian does and notices. `crab.js` is the Boulder Crab's body and its walking legs, `lurker.js` its own senses on top of `beast.js`. `drops.js` is the table of what comes off them, with chances and requirements.
+- `src/creatures/`: the guardians of the nests. `drake.js` is the Hill Drake's body, `beast.js` what a guardian does and notices. `crab.js` is the Boulder Crab's body and its walking legs, `lurker.js` its own senses on top of `beast.js`. `abilities.js` is the table of what they can do to you, with triggers, cooldowns, and the rules for stamina and anger; `missiles.js` is the fire, the rocks and the shock. `drops.js` is the table of what comes off them, with chances and requirements.
 - `src/player/looks.js`: name, skin tones, faces, hair, everyday clothes and dyes to pick from.
 - `src/player/hunter.js`, `skin.js`, `head.js`, `clothes.js`, `outfits.js`, `specials.js`: the character and everything it can wear. `wardrobe.js` lists clothes and baskets, what they cost and do, `traces.js` works out how well they blend in and how strongly the hunter smells.
 - `src/player/animator.js`, `player.js`, `camera.js`: animation, movement, camera. `gear.js` and `basket.js`: pouches, basket and what shows inside it.

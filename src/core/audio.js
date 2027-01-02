@@ -120,6 +120,15 @@ export class Sound {
   roar(k) { if (k < 0.03) return; for (const [f, to, d, g] of [[150, 62, 1.5, 0.2], [226, 88, 1.3, 0.13], [101, 48, 1.7, 0.22], [455, 190, 1.0, 0.04]]) this.tone({ f, to, type: 'sawtooth', a: 0.12, d, g: g * k, wet: 1 }); this.burst({ f: 620, to: 210, a: 0.12, d: 1.5, g: 0.75 * k, q: 0.8 }); this.burst({ f: 1900, to: 700, a: 0.1, d: 0.9, g: 0.16 * k, q: 0.9 }); }
   cough(k) { if (k < 0.03) return; for (const [d, f] of [[0, 1], [0.24, 0.86]]) { this.burst({ f: 520 * f, to: 190, a: 0.012, d: 0.2, g: 0.95 * k, q: 1, delay: d }); this.tone({ f: 150 * f, to: 74, type: 'sawtooth', a: 0.012, d: 0.19, g: 0.2 * k, delay: d, wet: 0.6 }); } }
   yawn(k) { if (k < 0.03) return; for (const [f, to, delay, d, g] of [[82, 150, 0, 0.7, 0.15], [150, 58, 0.66, 1.3, 0.16]]) { this.tone({ f, to, type: 'sawtooth', a: 0.16, d, g: g * k, delay, wet: 0.8 }); this.tone({ f: f * 1.5, to: to * 1.5, type: 'triangle', a: 0.16, d, g: g * 0.7 * k, delay, wet: 0.8 }); } this.burst({ f: 420, to: 190, a: 0.5, d: 1.4, g: 0.36 * k, q: 1 }); }
+  /** Fire gathering in its throat, leaving it, and going off. */
+  inhale(k) { if (k < 0.03) return; this.burst({ f: 260, to: 1500, a: 0.7, d: 0.3, g: 0.6 * k, q: 0.9 }); this.tone({ f: 58, to: 120, type: 'sawtooth', a: 0.7, d: 0.3, g: 0.13 * k, wet: 0.6 }); }
+  spit(k) { if (k < 0.03) return; this.burst({ f: 1500, to: 260, a: 0.015, d: 0.75, g: 0.95 * k, q: 0.6 }); this.tone({ f: 130, to: 52, type: 'sawtooth', a: 0.02, d: 0.5, g: 0.2 * k, wet: 0.7 }); }
+  boom(k) { if (k < 0.03) return; this.burst({ f: 130, to: 45, type: 'lowpass', d: 0.6, g: 1.7 * k }); this.burst({ f: 900, to: 240, d: 0.45, g: 0.5 * k, q: 0.6 }); for (let i = 0; i < 6; i++) this.burst({ f: 2200 + Math.random() * 2600, q: 6, d: 0.025, g: 0.12 * k, delay: 0.08 + Math.random() * 0.5 }); }
+  /** A rock breaking on the ground. */
+  smash(k) { if (k < 0.03) return; this.burst({ f: 150, to: 60, type: 'lowpass', d: 0.3, g: 1.6 * k }); for (let i = 0; i < 7; i++) this.burst({ f: 700 + Math.random() * 1700, q: 2.5, d: 0.05, g: 0.4 * k, delay: i * 0.03 + Math.random() * 0.04 }); }
+  /** A tail through the air. */
+  swish(k) { if (k < 0.03) return; this.burst({ f: 240, to: 950, a: 0.16, d: 0.28, g: 0.8 * k, q: 0.8 }); }
+  pant(k) { if (k < 0.03) return; for (const [d, f] of [[0, 1], [0.72, 0.8]]) this.burst({ f: 420 * f, to: 210 * f, a: 0.2, d: 0.42, g: 0.5 * k, q: 1.1, delay: d }); }
   /** A long breath through the nose before it lifts its head, and the short ones when it smells something. */
   sigh(k) { if (k < 0.03) return; this.burst({ f: 360, to: 150, a: 0.35, d: 1.3, g: 0.42 * k, q: 1.1 }); this.tone({ f: 74, to: 58, type: 'sawtooth', a: 0.3, d: 0.9, g: 0.09 * k, wet: 0.6 }); }
   sniff(k) { if (k < 0.03) return; for (let i = 0; i < 3; i++) this.burst({ f: 700 + i * 90, to: 1100, a: 0.06, d: 0.13, g: 0.3 * k, q: 1.5, delay: i * 0.26 }); }
@@ -135,6 +144,7 @@ export class Sound {
       sigh: on((k) => { hiss(k * 0.8, 1.1, 1500); for (let i = 0; i < 4; i++) this.burst({ f: 900 + Math.random() * 700, q: 4, d: 0.04, g: 0.18 * k, delay: 0.2 + i * 0.16 + Math.random() * 0.08 }); }),
       snore: on((k, out) => { if (out) for (let i = 0, d = 0; i < 4; i++, d += 0.07 + Math.random() * 0.13) { const f = 210 + Math.random() * 150; this.tone({ f, to: f * 1.8, d: 0.06, g: 0.1 * k, delay: d, wet: 0.3 }); } }),
       yawn: on((k) => hiss(k * 1.3, 1.9, 1300)),
+      pant: on((k) => { hiss(k * 1.2, 0.5, 2200); this.burst({ f: 1900, to: 900, a: 0.2, d: 0.5, g: 0.3 * k, q: 0.8, delay: 0.72 }); }),
       scrape: on((k) => { for (let i = 0; i < 4; i++) { this.burst({ f: 800 + Math.random() * 500, to: 340, a: 0.05, d: 0.22, g: 0.34 * k, q: 0.9, delay: i * 0.3 }); clack(k * 0.4, 360 + Math.random() * 90, 0.12 + i * 0.3); } hiss(k, 1.1); }),
       crunch: on((k) => { clack(k, 410); clack(k * 1.1, 350, 0.07); this.crunch(k); }),
       dig: on((k) => { this.burst({ f: 420, to: 130, a: 0.12, d: 1.1, g: 1.2 * k, q: 0.5 }); this.burst({ f: 90, type: 'lowpass', a: 0.06, d: 0.8, g: 1.3 * k }); for (let i = 0; i < 12; i++) this.burst({ f: 500 + Math.random() * 1700, q: 2.5, d: 0.05, g: 0.24 * k, delay: 0.1 + Math.random() * 0.9 }); }),

@@ -4,11 +4,13 @@
 // A covered pit gives way under it and holds it for a while, a little less each time it is caught again soon.
 // By day its sleep is light: every so often it lifts its head and looks round, and soon it notices that an egg is gone. By night it sleeps deeply.
 // A web strung between trees holds it only for a moment, but it cannot be seen coming. While it is helpless or asleep a scale can be prised off it: see drops.js for what comes off when.
+// What it does to somebody it hunts is a table in abilities.js. Running and fighting tire it until it has to stop for breath, and what annoys it adds to its anger, which decides what it dares.
 // Smoke blinds it and makes it cough, lotus in a bait puts it to sleep, and it goes to look for anything that clatters, even out of its sleep.
 import * as THREE from 'three';
 import { Walker } from '../core/walker.js';
 import { QuadRig } from '../pets/rig.js';
 import { buildDrake, SIZE } from './drake.js';
+import { Drive } from './abilities.js';
 import { PLAY, TOWN } from '../world/layout.js';
 import { REACH } from '../player/traces.js';
 import { clamp, clamp01, damp, lerp, smooth, wrapAngle } from '../core/math.js';
@@ -17,22 +19,23 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PACE = Math.sqrt(
 const LEASH = 170, ROAM = 75; // metres from its nest: how far it goes after somebody, and how far it wanders
 const SIGHT = [66, 30, 13], EYES = [1.5, 0.95, 0.3]; // metres it can make you out: upright, sneaking, crawling. Height of what it looks at
 /** What sets one kind of guardian apart. keeps: its nests. held: seconds in a pit, the first time and when caught again, webbed: the same for a web. lead: metres from its middle to what runs into a web first. spoil: what can be prised off it, parts: how often. nose: metres it smells bait awake, in a light and in a deep sleep.
- * dash: seconds a charge lasts, spring: from how far it starts one, hit: how wide it strikes, arm: metres to what it sniffs at or eats, girth: how much farther from trees it keeps. blind: it hunts where it last felt somebody. */
+ * dash: seconds a charge lasts, hit: how wide it strikes, arm: metres to what it sniffs at or eats, girth: how much farther from trees it keeps. blind: it hunts where it last felt somebody. */
 export const DRAKE = {
   id: 'drake', name: 'Hill Drake', keeps: (n) => n.kinds[0] === 'tiger', meet: 'It sees, it hears, and it cannot be fought.', body: (w) => buildDrake(w.env, w.veg.atlas),
-  walk: 2.6, trot: 6, run: 9.2, charge: 15, dash: 2.3, spring: 24, hit: 1.75, held: [30, 22, 16, 11], webbed: [11, 8, 6, 4.5], lead: 4.6, spoil: 'klet', parts: 3, nose: [48, 30, 14], arm: 5.1, girth: 0, stuck: 'Stuck',
+  walk: 2.6, trot: 6, run: 9.2, charge: 15, dash: 2.3, hit: 1.75, held: [30, 22, 16, 11], webbed: [11, 8, 6, 4.5], lead: 4.6, spoil: 'klet', parts: 3, nose: [48, 30, 14], arm: 5.1, girth: 0, stuck: 'Stuck',
 };
 // Body as a chain of thick rings, [bone, offset along z, half width, half height]
 const RINGS = [['head', 0.5, 0.12, 0.09], ['head', 0.12, 0.24, 0.17], ['neck', 0.05, 0.27, 0.25], ['chest', 0.1, 0.48, 0.41], ['body', -0.02, 0.51, 0.44], ['rump', -0.12, 0.46, 0.41], ['tail1', 0.05, 0.25, 0.25], ['tail2', 0, 0.18, 0.18], ['tail3', 0, 0.12, 0.13], ['tail4', 0, 0.08, 0.09], ['tailE', 0, 0.03, 0.06]];
-const MOODS = { sleep: 'asleep', roam: 'calm', home: 'calm', eat: 'calm', lured: 'wary', rouse: 'wary', alert: 'wary', search: 'wary', gloat: 'wary', roar: 'angry', chase: 'angry', charge: 'angry', rest: 'angry', bay: 'angry', trapped: 'trapped', tangled: 'trapped', scramble: 'angry', choke: 'dazed', woozy: 'dazed', slumber: 'asleep', probe: 'wary', stir: 'wary' };
+const MOODS = { sleep: 'asleep', roam: 'calm', home: 'calm', eat: 'calm', lured: 'wary', rouse: 'wary', alert: 'wary', search: 'wary', gloat: 'wary', roar: 'angry', chase: 'angry', charge: 'angry', rest: 'angry', bay: 'angry', cast: 'angry', winded: 'angry', trapped: 'trapped', tangled: 'trapped', scramble: 'angry', choke: 'dazed', woozy: 'dazed', slumber: 'asleep', probe: 'wary', stir: 'wary' };
 const SINK = 2.35; // how deep it sinks into a pit
 const DOZE = [75, 52, 36, 24], CHOKE = [5.6, 4.2, 3.2], COUGH = 1.3; // the same for the sleep after a lotus bait and for smoke; seconds between coughs
+const PANT = 4.6, LASH = 0.42; // seconds it stands and pants, and seconds its tail takes to come round
 const STIR = [5.6, 1.3], LIGHT = [15, 32], DEEP = [55, 95]; // how long it looks round in its sleep and when its eyes open; seconds between two looks by day and by night
 const used = (l, n) => l[Math.min(l.length - 1, Math.max(0, Math.ceil(n - 0.05)))];
 
 export class Beast extends Walker {
   constructor(world, nests, sp = DRAKE) {
-    super(world, { radius: sp.radius || 0.85, float: 2.6, steep: 1.2 }); this.sp = sp; this.nests = nests; this.homes = nests.list.filter(sp.keeps); this.model = sp.body(world); this.root = this.model.root; this.build(); world.scene.add(this.root); this.state = 'sleep'; this.t = 0; this.aware = 0; this.rage = 0; this.bored = 0; this.seenAt = V(); this.lost = 0; this.seen = false; this.known = false; this.turn = 0; this.look = 0; this.jaw = 0; this.goal = null; this.curl = 1; this.lids = 1; this.tick = 0; this.side = 1; this.active = false; this.hidden = 0; this.breath = 0; this.onBack = false; this.laps = 0; this.wait = 2; this.stay = 60; this.nap = 60; this.still = 20; this.whiff = 0; this.miss = null; this.up = 0; this.scent = 0; this.nosed = false; this.muse = 0; this.lure = 0; this.prey = null; this.irk = 0; this.tease = 0; this.rushes = 0; this.caught = 0; this.sunk = 0; this.strain = 0; this.claw = 0; this.pit = null; this.held = 0; this.dosed = 0; this.gassed = 0; this.lungs = 0; this.toy = null; this.poke = 0; this.web = null; this.snags = 0; this.parts = sp.parts; this.tugged = 0; world.landmarks.beast ||= this; // prey: the pet it is after, or null for the hunter. irk: 0..1, how much the pet annoys it
+    super(world, { radius: sp.radius || 0.85, float: 2.6, steep: 1.2 }); this.sp = sp; this.nests = nests; this.homes = nests.list.filter(sp.keeps); this.model = sp.body(world); this.root = this.model.root; this.build(); world.scene.add(this.root); this.state = 'sleep'; this.t = 0; this.aware = 0; this.rage = 0; this.bored = 0; this.seenAt = V(); this.lost = 0; this.seen = false; this.known = false; this.turn = 0; this.look = 0; this.jaw = 0; this.goal = null; this.curl = 1; this.lids = 1; this.tick = 0; this.side = 1; this.active = false; this.hidden = 0; this.breath = 0; this.onBack = false; this.laps = 0; this.wait = 2; this.stay = 60; this.nap = 60; this.still = 20; this.whiff = 0; this.miss = null; this.up = 0; this.scent = 0; this.nosed = false; this.muse = 0; this.lure = 0; this.prey = null; this.irk = 0; this.tease = 0; this.rushes = 0; this.caught = 0; this.sunk = 0; this.strain = 0; this.claw = 0; this.pit = null; this.held = 0; this.dosed = 0; this.gassed = 0; this.lungs = 0; this.toy = null; this.poke = 0; this.web = null; this.snags = 0; this.parts = sp.parts; this.tugged = 0; this.drive = new Drive(sp.id); this.skill = null; this.did = false; this.swing = 0; this.lashed = new Set(); world.landmarks.beast ||= this; // prey: the pet it is after, or null for the hunter. irk: 0..1, how much the pet annoys it
     if (this.homes.length) this.settleAt(this.homes[0]); else this.root.visible = false;
   }
   build() { this.rig = new QuadRig(this.model); this.rings = RINGS.map(() => V()); }
@@ -42,7 +45,7 @@ export class Beast extends Walker {
   settleAt(n) {
     const d = this.world.data; let best = null; this.nest = n; this.own = true;
     for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283, x = n.x + Math.sin(a) * 6, z = n.z + Math.cos(a) * 6, q = { x, y: d.height(x, z), z }; this.world.veg.collide(q, 2.1); const s = d.slope(x, z) * 4 + Math.abs(d.height(x, z) - n.y) + Math.hypot(q.x - x, q.z - z) * 2; if (!best || s < best.s) best = { s, x, z, a }; }
-    this.bed = best; this.place(best.x, best.z, best.a + Math.PI / 2); this.own = false; this.set('sleep'); this.prey = null; if (this.pit) this.world.pits.cave(this.pit); this.pit = null; if (this.web) this.world.webs.tear(this.web); this.web = null; if (this.was0 !== n) { this.was0 = n; this.mend(1e6); } this.sunk = this.strain = 0; this.irk = this.tease = 0; this.aware = 0; this.rage = 0; this.toy = this.food = null; this.doze(); this.miss = null; this.eggs = this.count(); this.curl = this.lids = 1; this.nap = 70 + Math.random() * 60; this.rig.w.lie = 1; this.pose(1 / 60);
+    this.bed = best; this.place(best.x, best.z, best.a + Math.PI / 2); this.own = false; this.set('sleep'); this.prey = null; if (this.pit) this.world.pits.cave(this.pit); this.pit = null; if (this.web) this.world.webs.tear(this.web); this.web = null; if (this.was0 !== n) { this.was0 = n; this.mend(1e6); } this.sunk = this.strain = 0; this.irk = this.tease = 0; this.aware = 0; this.rage = 0; this.drive.reset(); this.skill = null; this.toy = this.food = null; this.doze(); this.miss = null; this.eggs = this.count(); this.curl = this.lids = 1; this.nap = 70 + Math.random() * 60; this.rig.w.lie = 1; this.pose(1 / 60);
   }
   /** Which way its body points. */
   get front() { return this.yaw; }
@@ -57,14 +60,14 @@ export class Beast extends Walker {
   /** Seconds until it stirs the next time. */
   doze() { const [a, b] = this.dormant ? DEEP : LIGHT; this.still = lerp(a, b, Math.random()); this.whiff = 0; }
   count() { return this.nests.items.filter((o) => o.home && o.home[0] === this.nest.id).length; }
-  set(s) { if (this.state !== s) { this.was = this.state; this.events.push(s); } this.state = s; this.t = 0; if (s !== 'search') this.muse = 0; } // muse: seconds it goes on sniffing at what it has bitten to pieces
+  set(s) { if (this.state !== s) { this.was = this.state; this.events.push(s); if (s === 'roar') this.drive.vex(0.25); } this.state = s; this.t = 0; if (s !== 'search') this.muse = 0; } // muse: seconds it goes on sniffing at what it has bitten to pieces
 
   // --- senses ---------------------------------------------------------------------------------------
   /** Something made a sound that carries r metres. who: 'hunter', 'pet' (its steps), 'call' (a pet's lure), 'thing' or 'clap' (a clapper, which is b). */
   hear(p, r, who = 'hunter', b = null) {
     if (!this.active) return; r *= this.world.weather?.hush ?? 1; if (this.mood === 'trapped' || this.mood === 'dazed' || this.state === 'scramble') { if (who === 'hunter' && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < r) this.seenAt.copy(p); return; } const d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z), asleep = this.asleep, R = r * (this.state === 'slumber' ? 0.2 : asleep ? (this.dormant ? 0.42 : 0.62) : 1); if (d > R) return; const k = 1 - d / R;
     if (who === 'clap' && !asleep && this.state !== 'rouse') { if (b.ignored.has(this)) return; if (this.mood === 'angry') { if (this.lost > 1.2 && !this.prey) this.seenAt.copy(p); } else if (this.state !== 'probe') { this.toy = b; this.food = null; this.poke = 0; this.seenAt.copy(p); this.set('probe'); } return; }
-    if (who === 'call') { if (this.mood === 'angry') { this.tease++; if (this.prey) { this.seenAt.copy(p); this.lost = Math.min(this.lost, 1); } if (this.prey || !this.lost) return; } this.seenAt.copy(p); if (asleep) { this.aware = Math.min(0.8, this.aware + 0.3); if (this.aware > 0.6) { this.lure = 8; this.set('rouse'); } } else { this.lure = 5; if (this.state !== 'lured' && this.state !== 'rouse') this.set('lured'); } return; }
+    if (who === 'call') { if (this.mood === 'angry') { this.tease++; this.drive.vex(0.03); if (this.prey) { this.seenAt.copy(p); this.lost = Math.min(this.lost, 1); } if (this.prey || !this.lost) return; } this.seenAt.copy(p); if (asleep) { this.aware = Math.min(0.8, this.aware + 0.3); if (this.aware > 0.6) { this.lure = 8; this.set('rouse'); } } else { this.lure = 5; if (this.state !== 'lured' && this.state !== 'rouse') this.set('lured'); } return; }
     if (this.mood === 'angry') { if (who === 'hunter') this.seenAt.copy(p); return; }
     this.aware = Math.max(this.aware, Math.min(0.82, this.aware + (0.06 + 0.3 * k) * (this.rage > 0 ? 1.5 : 1) * (who === 'pet' ? 0.8 : 1))); this.seenAt.copy(p); this.heard = 1; // ears alone never give you away for certain
     if ((who === 'thing' || who === 'clap') && this.aware > 0.1) this.aware = Math.max(this.aware, 0.45);
@@ -125,11 +128,11 @@ export class Beast extends Walker {
   // --- caught ---------------------------------------------------------------------------------------
   /** The ground gives way: o is the pit it has stepped on. */
   fall(o) {
-    this.pit = o; this.prey = this.food = null; this.irk = this.tease = 0; this.arrived = false; this.speed = 0; this.toy = null; this.held = used(this.sp.held, this.caught); this.caught = Math.min(4, this.caught + 1); this.claw = 0; this.set('trapped'); this.world.pits.spring(o);
+    this.pit = o; this.prey = this.food = null; this.irk = this.tease = 0; this.arrived = false; this.speed = 0; this.toy = null; this.held = used(this.sp.held, this.caught); this.drive.vex(0.3); this.caught = Math.min(4, this.caught + 1); this.claw = 0; this.set('trapped'); this.world.pits.spring(o);
   }
   /** Head first into a web. */
   snag(o) {
-    this.web = o; this.prey = this.food = this.toy = null; this.irk = this.tease = 0; this.arrived = false; this.held = used(this.sp.webbed, this.snags); this.snags = Math.min(4, this.snags + 1); this.claw = 0; this.world.webs.snare(o, this); this.pull = { x: 0, v: Math.min(13, this.speed), fx: o.dz * o.side, fz: -o.dx * o.side, from: [this.pos.x, this.pos.z] }; this.speed = 0; this.set('tangled');
+    this.web = o; this.prey = this.food = this.toy = null; this.irk = this.tease = 0; this.arrived = false; this.held = used(this.sp.webbed, this.snags); this.drive.vex(0.3); this.snags = Math.min(4, this.snags + 1); this.claw = 0; this.world.webs.snare(o, this); this.pull = { x: 0, v: Math.min(13, this.speed), fx: o.dz * o.side, fz: -o.dx * o.side, from: [this.pos.x, this.pos.z] }; this.speed = 0; this.set('tangled');
   }
   /** It hangs in the web as in a net of rubber: in it goes, back it swings, and every heave stretches the threads. */
   tangle(dt, player) {
@@ -148,14 +151,14 @@ export class Beast extends Walker {
     if (!this.active || this.parts < 1 || !(this.state === 'sleep' || this.stuck > 0.6) || this.state === 'choke') return null; const q = Beast.HAND.set(p.x + Math.sin(yaw) * 0.75, p.y + 1.15, p.z + Math.cos(yaw) * 0.75), o = this.model.plates.nearest(q); if (!o) return null; const dy = Math.abs(o.at.y - q.y); return Math.hypot(o.at.x - q.x, o.at.z - q.z) < 1.25 && dy < 1.35 ? o : null;
   }
   /** Off it comes. Asleep it feels that, and the more so the lighter it sleeps. */
-  part(o) { this.model.plates.take(o); this.parts--; if (this.asleep) { this.aware = Math.min(1, this.aware + (this.state === 'slumber' ? 0.1 : this.dormant ? 0.27 : 0.36)); this.seenAt.copy(this.model.plates.where(o, V())); } else if (this.stuck) this.strain = Math.max(this.strain, 0.9); this.events.push('flinch'); }
+  part(o) { this.drive.vex(0.15); this.model.plates.take(o); this.parts--; if (this.asleep) { this.aware = Math.min(1, this.aware + (this.state === 'slumber' ? 0.1 : this.dormant ? 0.27 : 0.36)); this.seenAt.copy(this.model.plates.where(o, V())); } else if (this.stuck) this.strain = Math.max(this.strain, 0.9); this.events.push('flinch'); }
   /** They grow back in their own time. */
   mend(dt) { const was = Math.floor(this.parts); this.parts = Math.min(this.sp.parts, this.parts + dt / 300); for (let n = Math.min(this.sp.parts, Math.floor(this.parts)) - was; n > 0; n--) this.model.plates.renew(); }
 
   /** Seconds it will still be out of action: in a pit or a web, coughing or drugged. */
   get stuck() { return ['trapped', 'tangled', 'choke', 'slumber'].includes(this.state) ? Math.max(0, this.held - this.t) : 0; }
   /** Smoke in its eyes and its throat. */
-  gasp() { this.hot = this.mood === 'angry' || this.rage > 0; this.prey = this.food = this.toy = null; this.irk = this.tease = 0; this.lost = Math.max(this.lost, 1.5); this.held = used(CHOKE, this.gassed); this.gassed = Math.min(3, this.gassed + 1); this.set('choke'); }
+  gasp() { this.drive.vex(0.15); this.hot = this.mood === 'angry' || this.rage > 0; this.prey = this.food = this.toy = null; this.irk = this.tease = 0; this.lost = Math.max(this.lost, 1.5); this.held = used(CHOKE, this.gassed); this.gassed = Math.min(3, this.gassed + 1); this.set('choke'); }
   /** A heading that leads out onto firm, free ground. */
   wayOut() {
     const o = this.pit, d = this.world.data, L = 5.4; for (const a of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2, -2, 2.6, -2.6, 3.14]) { const x = o.x + Math.sin(this.yaw + a) * L, z = o.z + Math.cos(this.yaw + a) * L, q = { x, y: d.height(x, z), z }; this.world.veg.collide(q, 1.5); this.world.landmarks.collide(q, 1.2); if (Math.hypot(q.x - x, q.z - z) < 0.05 && Math.abs(q.y - o.y) < 2.6 && d.waterLevel(x, z) < q.y + 0.6) return this.yaw + a; } return this.yaw;
@@ -164,7 +167,7 @@ export class Beast extends Walker {
     const o = this.pit, p = this.pos, t = this.t, k = damp(t < 0.6 ? 6 : 3, dt), s = Math.sin(this.yaw), c = Math.cos(this.yaw), left = this.held - t; this.speed = 0; this.squeeze = 0; p.x += (o.x + s * 0.7 - p.x) * k; p.z += (o.z + c * 0.7 - p.z) * k;
     const w = (t - 1.1) % 3.3, was = this.strain, go = t < 1.1 ? 0 : left < 3.5 ? 1 : smooth(0, 0.25, w) * smooth(2, 1.55, w); this.strain += (go - this.strain) * damp(9, dt); this.claw += dt * 1.55 * this.strain; if (was < 0.5 && this.strain >= 0.5) this.events.push('heave');
     this.snap(player); if (was < 0.5 && this.strain >= 0.5) this.hitOne = false; this.sunk = t < 0.42 ? SINK * (t / 0.42) ** 2 : SINK * (1 + 0.09 * Math.exp(-5 * (t - 0.42)) * Math.cos(18 * (t - 0.42)) - 0.05 * this.strain * (0.5 + 0.5 * Math.sin(this.claw * 6.283 * 2))); if (t - dt < 0.42 && t >= 0.42) this.events.push('thump');
-    const a = wrapAngle(Math.atan2(this.seenAt.x - p.x, this.seenAt.z - p.z) - this.yaw); this.tugged = Math.max(0, this.tugged - dt); if (this.lost < 3) this.yaw += clamp(a * 0.7, -0.3, 0.3) * dt * this.strain * (this.tugged ? 0.25 : 1); // tugged: somebody hangs on to one of its scales this.jaw = t < 1.1 ? 0.6 : 0.14 + 0.06 * Math.sin(t * 6) + 0.4 * this.strain;
+    const a = wrapAngle(Math.atan2(this.seenAt.x - p.x, this.seenAt.z - p.z) - this.yaw); this.tugged = Math.max(0, this.tugged - dt); if (this.lost < 3) this.yaw += clamp(a * 0.7, -0.3, 0.3) * dt * this.strain * (this.tugged ? 0.25 : 1); /* tugged: somebody hangs on to one of its scales */ this.jaw = t < 1.1 ? 0.6 : 0.14 + 0.06 * Math.sin(t * 6) + 0.4 * this.strain;
     if (left <= 0) { this.out = this.wayOut(); this.from = [p.x, p.z]; this.set('scramble'); } return clamp(a, -1, 1);
   }
   scramble(dt) {
@@ -211,14 +214,15 @@ export class Beast extends Walker {
     if (this.tick % 12 === 0) this.hidden = this.cover(h, player.mount || player.state === 'climb' ? 0 : player.stance); const k = this.sees(player), kp = this.spots(pet); this.choose(player, pet, k, kp, dt); this.seen = (this.prey ? kp : k) > 0;
     if (this.mood !== 'angry') { this.irk = kp > 0 ? Math.min(1, this.irk + dt * kp * (pet.noise ? 0.2 : 0.1) * (pet.haul?.def.fragile ? 1.6 : 1) * (this.bored > 0 ? 0.3 : 1)) : Math.max(0, this.irk - dt * 0.07); if (kp > 0 && !k) this.seenAt.copy(pet.pos); }
     if (this.prey) { if (kp > 0) { this.seenAt.copy(pet.pos); this.lost = 0; } else this.lost += dt; }
-    else if (k > 0) { this.fix(h); this.lost = 0; if (this.mood !== 'angry') this.aware = Math.min(1, this.aware + dt * (0.35 + 1.6 * k) * (player.cargo?.held && player.cargo.def.fragile ? 2 : 1) * (this.rage > 0 ? 1.7 : 1) * (this.bored > 0 ? (this.beyond(player) ? 0.03 : 0.3) : 1)); }
+    else if (k > 0) { this.fix(h); this.lost = 0; if (this.mood !== 'angry') this.aware = Math.min(1, this.aware + dt * (0.35 + 1.6 * k) * (player.cargo?.held && player.cargo.def.fragile ? 2 : 1) * (this.rage > 0 ? 1.7 : 1 + 0.5 * this.drive.anger) * (this.bored > 0 ? (this.beyond(player) ? 0.03 : 0.3) : 1)); }
     else { this.lost += dt; if (!this.heard && this.mood !== 'angry') this.aware = Math.max(0, this.aware - dt * (this.asleep ? 0.05 : this.mood === 'wary' ? 0.05 : 0.14)); }
     this.smell(dt, h, player, k); if (this.onBack && !this.asleep && this.mood !== 'dazed') this.aware = Math.min(1, this.aware + dt * (player.speed < 0.2 ? 0.02 : player.stance ? 0.07 : 0.3)); this.heard = 0;
     if (Math.hypot(p.x - this.nest.x, p.z - this.nest.z) < 14 && this.state !== 'slumber' && this.mood !== 'dazed') {
       const c = this.count(), lost = c < this.eggs; if (!lost) this.miss = null; else if (this.state === 'sleep' && this.miss === null) this.miss = this.notices(); // in its sleep it takes a while to feel that something is gone
-      if (lost && !this.blink && (this.state !== 'sleep' || (this.miss -= dt) < 0)) { this.rage = 75; this.miss = null; this.events.push('rage'); this.aware = Math.max(this.aware, 0.6); this.seenAt.copy(this.sp.blind ? this.nest : h).add(V((Math.random() - 0.5) * 16, 0, (Math.random() - 0.5) * 16)); if (this.state === 'sleep') this.set('rouse'); else if (this.mood === 'calm' || this.state === 'stir') this.set('alert'); this.eggs = c; } else if (!lost) this.eggs = c;
+      if (lost && !this.blink && (this.state !== 'sleep' || (this.miss -= dt) < 0)) { this.rage = 75; this.drive.anger = Math.max(this.drive.anger, 0.7); this.miss = null; this.events.push('rage'); this.aware = Math.max(this.aware, 0.6); this.seenAt.copy(this.sp.blind ? this.nest : h).add(V((Math.random() - 0.5) * 16, 0, (Math.random() - 0.5) * 16)); if (this.state === 'sleep') this.set('rouse'); else if (this.mood === 'calm' || this.state === 'stir') this.set('alert'); this.eggs = c; } else if (!lost) this.eggs = c;
     }
 
+    this.drive.update(dt, { state: this.state, mood: this.mood, seen: this.seen, running: this.speed > this.sp.trot + 0.6 && this.state !== 'charge', strain: this.mood === 'trapped' ? this.strain : 0, heat: this.world.weather?.heat || 0 });
     this.think(dt, player, baits, pet, far);
     if (!this.lungs && !['choke', 'trapped', 'tangled', 'scramble'].includes(this.state) && !(this.state === 'charge' && this.t < 1.3) && this.world.smoke?.inside(this.rings[1])) this.gasp();
     this.settle(dt); if (!['trapped', 'tangled', 'scramble', 'sleep', 'slumber'].includes(this.state) && !this.swimming) { const o = this.world.pits?.under(this.rings[3], 1.85), L = this.sp.lead + this.speed * dt, w = !o && this.speed > 0.25 && this.world.webs?.cross(p.x, p.z, p.x + Math.sin(this.yaw) * L, p.z + Math.cos(this.yaw) * L); if (o) this.fall(o); else if (w) this.snag(w); }
@@ -238,7 +242,7 @@ export class Beast extends Walker {
       case 'scramble': this.scramble(dt); break;
       case 'sleep': { // by night it sleeps long and deeply
         const night = this.dormant, b = this.tick % 15 ? null : baits.nearest(p, night ? nose[2] : nose[1], this, true); this.pace(dt, 0); if (!night) this.nap -= dt * (1 - 0.8 * this.idles); if (!(this.tick % 15)) this.whiff = b ? this.whiff + dt * 15 : 0;
-        if (this.aware > 0.62) this.set('rouse'); else if (this.whiff > 4 && b) { this.food = b; this.whiff = 0; this.events.push('whiff'); this.set('rouse'); } else if (this.nap < 0 && !night) { this.set('roam'); this.stay = 150 + Math.random() * 120; this.goal = null; } else if ((this.still -= dt) < 0) { this.doze(); this.set('stir'); } break;
+        if (this.aware > 0.62) this.set('rouse'); else if (this.whiff > 4 && b) { this.food = b; this.whiff = 0; this.events.push('whiff'); this.set('rouse'); } else if (this.nap < 0 && !night && this.drive.stamina > 0.6) { this.set('roam'); this.stay = 150 + Math.random() * 120; this.goal = null; } else if ((this.still -= dt) < 0) { this.doze(); this.set('stir'); } break;
       }
       case 'stir': this.pace(dt, 0); look = t < STIR[1] ? 0 : Math.sin((t - STIR[1]) * 1.65); if (this.aware > 0.45 && !this.blink) this.set('alert'); else if (t > STIR[0]) { this.aware = Math.min(this.aware, 0.3); this.set('sleep'); } break; // a slow look to either side
       case 'slumber': this.pace(dt, 0); if (this.aware > 0.62 || t > this.held) { this.aware = Math.min(this.aware, 0.5); this.set('rouse'); } break;
@@ -246,7 +250,7 @@ export class Beast extends Walker {
       case 'choke': this.pace(dt, 0); look = 0.8 * Math.sin(t * 5.2) * smooth(0, 0.5, t); this.jaw = 0.6 * Math.max(0, Math.sin(((t % COUGH) / COUGH) * 9.4)) * (t % COUGH < COUGH * 0.67 ? 1 : 0); if (Math.floor((t - dt) / COUGH) !== Math.floor(t / COUGH)) this.events.push('cough'); if (t > this.held) { this.lungs = 12; this.aware = this.hot ? 0.6 : 0.5; this.lost = Math.max(this.lost, 3); this.arrived = false; this.set(this.hot ? 'search' : 'alert'); } break;
       case 'rouse': this.pace(dt, 0); look = this.food ? 0 : at(); if (t > 1.9) this.set(this.food && !this.food.gone && this.aware < 0.4 ? 'eat' : this.lure > 0 ? 'lured' : 'alert'); break;
       case 'roam': {
-        this.stay -= dt * (this.dormant ? 12 : 1 + 7 * this.idles); if (this.stay < 0) { this.set('home'); break; }
+        this.stay -= dt * (this.dormant ? 12 : 1 + 7 * this.idles); if (this.stay < 0 || this.drive.stamina < 0.3) { this.set('home'); break; }
         if (!this.goal) { this.pace(dt, 0); this.sniff = this.wait > 1.5; look = 0.7 * Math.sin(this.t * 0.7); if ((this.wait = (this.wait ?? 2) - dt) < 0) this.goal = this.spot(14, ROAM); } else if (this.walkTo(dt, ...this.goal, WALK, 3, 0.8)) { this.goal = null; this.wait = 4 + Math.random() * 7; } break;
       }
       case 'home': if (home > 25 ? this.walkTo(dt, n.x, n.z, this.rage > 0 ? TROT : WALK * 1.3, 24) && false : this.walkTo(dt, this.bed.x, this.bed.z, WALK, 1.3, 1)) { const a = wrapAngle(this.bed.a + Math.PI / 2 - this.yaw); this.yaw += clamp(a * 2, -0.9, 0.9) * dt; if (Math.abs(a) < 0.15 || t > 40) { if (this.rage > 20) { this.set('search'); this.seenAt.set(...this.spot3()); } else { this.set('sleep'); this.doze(); this.nap = 60 + Math.random() * 70; } } } break;
@@ -262,31 +266,61 @@ export class Beast extends Walker {
       }
       case 'lured': this.lure -= dt; look = at(); if (this.walkTo(dt, this.seenAt.x, this.seenAt.z, TROT, 7, 1.4) && this.lure < 0) this.set('search'); if (home > LEASH) { this.set('home'); this.aware = 0; } break;
       case 'alert': this.pace(dt, 0); look = at(); this.face(dt, this.seenAt, 0.9); if (t > 1.5) { if (Math.max(this.aware, this.irk) > 0.3) this.set('search'); else { this.set('roam'); this.stay = Math.max(this.stay || 0, 30); this.goal = null; } } break;
-      case 'search': if (!this.arrived) { look = at(); if (this.walkTo(dt, this.seenAt.x, this.seenAt.z, this.rage > 0 ? TROT : WALK * 1.7, 4, 1.5) || t > 16) { this.arrived = true; this.t = 0; } } else { this.pace(dt, 0); this.sniff = this.t < 2.5 + this.muse; look = (this.t < this.muse ? 0.3 : 0.95) * Math.sin(this.t * 0.9); if (this.t > 6 + this.muse) { this.arrived = false; this.muse = 0; if (this.rage > 0 && this.laps++ < 5) { this.seenAt.set(...this.spot3()); this.t = 0; } else { this.laps = 0; this.aware = Math.min(this.aware, 0.1); this.set(home > 30 || Math.random() < 0.5 ? 'home' : 'roam'); this.stay = 40; this.goal = null; } } } break;
+      case 'search': if (!this.arrived) { look = at(); if (this.walkTo(dt, this.seenAt.x, this.seenAt.z, this.rage > 0 ? TROT : WALK * 1.7, 4, 1.5) || t > 16) { this.arrived = true; this.t = 0; } } else { this.pace(dt, 0); this.sniff = this.t < 2.5 + this.muse; look = (this.t < this.muse ? 0.3 : 0.95) * Math.sin(this.t * 0.9); if (this.t > 6 + this.muse) { this.arrived = false; this.muse = 0; if (this.laps++ < (this.rage > 0 ? 5 : this.drive.anger > 0.5 ? 2 : 0)) { this.seenAt.set(...this.spot3()); this.t = 0; } else { this.laps = 0; this.aware = Math.min(this.aware, 0.1); this.set(home > 30 || Math.random() < 0.5 ? 'home' : 'roam'); this.stay = 40; this.goal = null; } } } break;
       case 'roar': this.pace(dt, 0); this.face(dt, h, 2); look = at(); this.jaw = 0.72 * smooth(0.25, 0.5, t) * smooth(1.6, 1.3, t); if (t > 1.7) { this.set('chase'); this.arrived = false; } break;
       case 'chase': {
         look = at(); const up = h.y - this.world.data.height(h.x, h.z), wet = this.world.data.waterLevel(h.x, h.z) - this.world.data.height(h.x, h.z), theft = foe ? foe.haul?.def.fragile : player.cargo?.held && player.cargo.def.fragile; this.jaw = 0.12 + 0.05 * Math.sin(this.t * 5);
         if (foe?.down) { this.seenAt.copy(h); this.stood = 0; this.set('gloat'); break; } if (!foe && player.state === 'faint') { this.calm(); break; } if (home > LEASH * (theft ? 1.6 : 1)) { this.calm(25); break; }
         if (this.lost > (foe ? 5 : 7)) { this.aware = foe ? 0.3 : 0.5; this.irk = foe ? 0.3 : 0; this.prey = null; this.set('search'); this.arrived = false; break; }
         if (foe ? wet > 1.3 : (up > 2.7 && player.state !== 'move') || wet > 1.3 || (up > 2.7 && !this.onBack && player.grounded)) { if (far < 11) { this.set('bay'); break; } }
-        if (this.onBack) { this.set('bay'); break; }
-        const r = this.walkTo(dt, this.seenAt.x, this.seenAt.z, RUN, 2, 2.3), a = Math.abs(wrapAngle(Math.atan2(h.x - p.x, h.z - p.z) - this.yaw)); if (r === true) { if (this.lost > 1) this.lost += dt * 2; if (this.sp.blind) this.face(dt, h, 2.6); }
-        if (this.seen && far < this.sp.spring && far > 4.5 && a < 0.22 && !this.cool) this.rush(); else if (far < 6.5 && !this.cool && a < 0.5 && (!this.sp.blind || (this.lost < 1.5 && far > 1.2))) { this.rush(); this.t = 0.1; } break;
+        if (this.onBack) { this.set('bay'); break; } if (this.drive.spent) { this.set('winded'); break; }
+        const r = this.walkTo(dt, this.seenAt.x, this.seenAt.z, RUN * this.drive.pace, 2, 2.3), a = Math.abs(wrapAngle(Math.atan2(h.x - p.x, h.z - p.z) - this.yaw)); if (r === true) { if (this.lost > 1) this.lost += dt * 2; if (this.sp.blind) this.face(dt, h, 2.6); }
+        this.act(player, far, a); break;
       }
       case 'charge': { // head down, then a straight rush: step aside late
-        look = 0; if (t < 0.5) { this.pace(dt, 1); this.face(dt, h, 2.2); this.jaw = 0.5; } else { this.yaw += clamp(wrapAngle(Math.atan2(h.x - p.x, h.z - p.z) - this.yaw) * 2, -0.3, 0.3) * dt; this.pace(dt, CHARGE); this.jaw = 0.3; this.strike(player, pet); } if (t > this.sp.dash || (this.hitOne && t > 0.7)) { this.cool = 1; this.set('rest'); } break;
+        look = 0; if (t < 0.5) { this.pace(dt, 1); this.face(dt, h, 2.2); this.jaw = 0.5; } else { this.yaw += clamp(wrapAngle(Math.atan2(h.x - p.x, h.z - p.z) - this.yaw) * 2, -0.3, 0.3) * dt; this.pace(dt, CHARGE); this.jaw = 0.3; this.strike(player, pet); } if (t > this.sp.dash || (this.hitOne && t > 0.7)) { this.drive.vex(this.hitOne ? -0.05 : 0.07); this.cool = 1; this.set('rest'); } break;
       }
-      case 'rest': this.pace(dt, 0); look = at(); this.jaw = 0.16 + 0.08 * Math.sin(this.t * 7); if (t > (this.hitOne ? 3 : 1.1)) this.set('chase'); break;
+      case 'rest': this.pace(dt, 0); look = at(); this.jaw = 0.16 + 0.08 * Math.sin(this.t * 7); if (t > (this.hitOne ? 3 : 1.1)) this.set('chase'); else if (!this.hitOne) this.act(player, far, Math.abs(wrapAngle(Math.atan2(h.x - p.x, h.z - p.z) - this.yaw)), true); break;
+      case 'cast': this.cast(dt, player, pet, h); look = this.skill?.turn === 0 ? 0 : at(); break;
+      case 'winded': this.pace(dt, 0); this.jaw = 0.3 + 0.16 * Math.sin(t * 8.5); if (Math.floor((t - dt) / 1.5) !== Math.floor(t / 1.5)) this.events.push('pant'); if (t > PANT) { if (this.lost > 4) { this.aware = 0.5; this.arrived = false; this.set('search'); } else this.set('chase'); } break; // nothing left: now is the time to get away
       case 'gloat': if (this.walkTo(dt, this.seenAt.x, this.seenAt.z, WALK, 5, 1.2)) { look = at(); this.sniff = true; this.stood += dt; } if (this.stood > 3 || t > 14) this.calm(40); break; // the pet lies still: a sniff, and it has lost interest
       case 'bay': // out of reach: it waits below, then loses interest
-        this.pace(dt, 0); this.face(dt, h, 1.2); look = at(); this.jaw = 0.3 + 0.2 * Math.sin(this.t * 2.5); if (this.onBack) { if (t > 0.9) { this.onBack = false; this.events.push('buck'); const a = this.yaw + (Math.random() < 0.5 ? 1 : -1) * 1.57; player.knock(Math.sin(a) * 7, Math.cos(a) * 7, 5); this.cool = 1.2; this.set('chase'); } break; }
-        if (t > 20) this.calm(30); else if (t > 1.2 && far < 30 && h.y - this.world.data.height(h.x, h.z) < 2.2 && this.world.data.waterLevel(h.x, h.z) - this.world.data.height(h.x, h.z) < 1.2) this.set('chase'); else if (far > 16) this.set('chase'); break;
+        this.pace(dt, 0); this.face(dt, h, 1.2); look = at(); this.jaw = 0.3 + 0.2 * Math.sin(this.t * 2.5); if (this.onBack) { if (t > 0.9) { this.onBack = false; this.events.push('buck'); const a = this.yaw + (Math.random() < 0.5 ? 1 : -1) * 1.57; player.knock(Math.sin(a) * 7, Math.cos(a) * 7, 5); this.drive.vex(0.15); this.cool = 1.2; this.set('chase'); } break; }
+        if (t > 20) this.calm(30); else if (t > 1.2 && far < 30 && h.y - this.world.data.height(h.x, h.z) < 2.2 && this.world.data.waterLevel(h.x, h.z) - this.world.data.height(h.x, h.z) < 1.2) this.set('chase'); else if (far > 16) this.set('chase'); else this.act(player, far, Math.abs(wrapAngle(Math.atan2(h.x - p.x, h.z - p.z) - this.yaw))); break;
     }
-    if (!['charge', 'roar', 'bay', 'chase', 'rest', 'eat', 'trapped', 'tangled', 'scramble', 'choke', 'woozy', 'probe'].includes(this.state)) this.jaw = 0; this.look += (look - this.look) * damp(3.2, dt);
+    if (!['charge', 'roar', 'bay', 'chase', 'rest', 'eat', 'trapped', 'tangled', 'scramble', 'choke', 'woozy', 'probe', 'cast', 'winded'].includes(this.state)) this.jaw = 0; this.look += (look - this.look) * damp(3.2, dt);
   }
   spot3() { const [x, z] = this.spot(10, 55); return [x, 0, z]; }
   rush() { this.rushes++; this.hitOne = false; this.set('charge'); }
-  calm(bored = 12) { this.prey = null; this.irk = this.tease = 0; this.aware = 0; this.bored = bored; this.lost = 9; this.arrived = false; this.set('home'); }
+  calm(bored = 12) { this.drive.anger *= 0.6; this.prey = null; this.irk = this.tease = 0; this.aware = 0; this.bored = bored; this.lost = 9; this.arrived = false; this.set('home'); }
+  // --- abilities, see abilities.js ------------------------------------------------------------------
+  /** Uses whatever ability fits the moment; off: how far its prey is off its nose. soon: it need not wait until it has recovered. */
+  act(player, far, off, soon = false) {
+    if (this.cool && !soon) return false; const k = this.drive.pick({ state: this.state, t: this.t, far, off, sees: this.seen, lost: this.lost, up: this.beyond(this.prey || player), rain: this.world.weather?.rain || 0 }); if (!k) return false;
+    this.drive.use(k); if (k.rush !== undefined) { this.rush(); this.t = k.rush; return true; } this.back = this.state === 'bay' ? this.t : null; this.skill = k; this.did = false; this.lashed.clear(); this.events.push(k.id); this.set('cast'); return true;
+  }
+  cast(dt, player, pet, h) {
+    const k = this.skill, t = this.t; this.step1 = dt; this.pace(dt, 0); if (k.turn && t < k.wind) this.face(dt, h, k.turn); this[k.does](player, pet, h, t - k.wind, !this.did && t >= k.wind); if (t >= k.wind) this.did = true;
+    if (t > k.wind + k.rest) { this.cool = 0.6; this.skill = null; if (this.back === null) this.set('chase'); else { const b = this.back; this.set('bay'); this.t = b + t; } } // the time it waits below a tree goes on
+  }
+  // Each gets the seconds since the wind-up ended (negative before), and now: this is the moment.
+  /** Fire over a long distance. It aims at where its prey will be, more or less: who changes direction is missed. */
+  spit(player, pet, h, t, now) {
+    const m = this.rings[0]; this.jaw = t < 0 ? 0.55 * smooth(-0.55, -0.1, t) : 0.75 * smooth(0.5, 0.15, t); if (t < 0) this.world.missiles?.kindle(m, 1 + t / this.skill.wind); if (!now) return;
+    const q = this.prey || player.mount || player, lead = this.prey && Math.random() < this.prey.nerve ? 0.15 : lerp(0.55, 1, Math.random()); this.world.missiles?.send('fire', m, this.seen ? h : this.seenAt, Math.sin(q.yaw) * q.speed, Math.cos(q.yaw) * q.speed, lead); this.events.push('fire');
+  }
+  /** The tail comes round to the side where its prey stands. */
+  lash(player, pet, h, t, now) {
+    if (this.t < 0.03) { const a = wrapAngle(Math.atan2(h.x - this.pos.x, h.z - this.pos.z) - this.yaw); this.side = a > 0 ? 1 : -1; this.whirl = Math.PI - Math.abs(a) + 0.35; } if (t >= 0 && t < LASH) this.yaw -= (this.side * this.whirl * Math.min(this.step1, LASH - t)) / LASH; if (now) this.events.push('swish'); this.jaw = 0.25; if (t < 0 || t > LASH) return;
+    const near = (q, r) => this.rings.some((a, i) => i > 5 && Math.hypot(a.x - q.x, a.z - q.z) < RINGS[i][2] * SIZE + 0.55 + r && Math.abs(q.y + 0.8 - a.y) < 1.9), push = (q) => { const a = Math.atan2(q.x - this.pos.x, q.z - this.pos.z); return [Math.sin(a) * 7, Math.cos(a) * 7, a]; };
+    const mount = player.mount; if (!mount && player.state !== 'faint' && !this.lashed.has(player) && near(player.pos, 0.3)) { this.lashed.add(player); const [x, z] = push(player.pos); player.hurt(22); player.knock(x, z, 4.4); this.events.push('hit'); }
+    if (pet && !pet.home && !pet.down && !pet.high && !this.lashed.has(pet) && near(pet.pos, pet.radius)) { this.lashed.add(pet); const [x, z, a] = push(pet.pos); pet.hurt(22, 14, a); if (mount) { player.hurt(10); this.events.push('hit'); } else { pet.knock(x, z, 3.6); this.events.push('maul'); } }
+  }
+  /** Loud enough to take one's breath away, also up in a tree. */
+  bellow(player, pet, h, t, now) { this.jaw = 0.8 * smooth(-0.25, 0, t) * smooth(1.1, 0.8, t); if (now && player.state !== 'faint' && player.pos.distanceTo(this.pos) < 18) { player.stamina = Math.max(0, player.stamina - 32); player.cancelGather(); this.events.push('stun'); } }
+  /** A second breath. */
+  rave(player, pet, h, t, now) { this.jaw = 0.72 * smooth(-0.25, 0, t) * smooth(1.1, 0.8, t); if (now) { this.drive.stamina = Math.max(this.drive.stamina, 0.7); this.drive.frenzy = 12; } }
+
   /** Anything the head runs into. */
   strike(player, pet) {
     if (this.hitOne) return; const a = this.rings[0], ux = Math.sin(this.yaw), uz = Math.cos(this.yaw), near = (x, y, z, r) => Math.hypot(a.x - x, a.z - z) < r && Math.abs(y + 0.9 - a.y) < 2.6, h = player.pos;
@@ -299,9 +333,11 @@ export class Beast extends Walker {
     const s = this.state, lie = this.asleep || s === 'stir', b = this.model.bones, E = Beast.E, q = Beast.Q, add = (n, x, y, z = 0) => b[n].quaternion.multiply(q.setFromEuler(E.set(x, y, z, 'YXZ'))); this.root.position.copy(this.pos); this.root.position.y -= this.sunk; this.root.rotation.y = this.yaw; const stuck = s === 'trapped' || s === 'scramble', hu = this.strain, cl = this.claw * 6.283, sk = clamp01(this.sunk / SINK), net = s === 'tangled' ? 1 : 0; this.root.rotation.z = net * 0.05 * hu * Math.sin(cl);
     const g = (x, z) => this.world.data.height(x, z); this.rig.update(dt / PACE, { speed: (this.speed + net * 1.9 * hu) * PACE, turn: this.turn * PACE, grounded: true, vy: 0, swimming: false, lie, sniff: this.sniff, lookYaw: clamp(this.look, -0.9, 0.9), held: stuck ? { rim: this.sunk / SIZE, tilt: -0.27 * sk - 0.08 * hu + 0.06 * hu * Math.sin(cl * 2) - (s === 'scramble' ? 0.3 * Math.sin(Math.PI * clamp01(this.t / 1.1)) : 0), roll: hu * 0.1 * Math.sin(cl), heave: hu * 0.03 * Math.sin(cl * 2 + 1), claw: this.claw, strain: hu } : null }, g); if (this.rig.footfall) this.events.push('step');
     this.curl += ((lie ? 1 : 0) - this.curl) * damp(lie ? 0.9 : 2.2, dt); this.lids += ((s === 'stir' ? (this.t < STIR[1] * 0.8 || this.t > STIR[0] - 0.5 ? 1 : 0.3) : lie ? 1 : s === 'choke' ? 0.85 : s === 'woozy' ? 0.35 + 0.35 * smooth(0, 4, this.t) : 0) - this.lids) * damp(lie && s !== 'stir' ? 1.2 : 7, dt); this.up += ((s === 'stir' && this.t > 0.35 && this.t < STIR[0] - 0.7 ? 1 : 0) - this.up) * damp(3.4, dt); const curl = this.curl * smooth(0.3, 0.9, this.rig.w.lie), c = curl * (1 - this.up), sd = this.sideOf(), br = Math.sin((this.breath += dt * (lie ? 1.1 : 2.2)));
+    const id = s === 'cast' ? this.skill.id : '', roar = s === 'roar' || id === 'bellow' || id === 'fury', go = id ? this.t - this.skill.wind : 0; // rear: the neck draws back for a firebolt and snaps forward. swing: the tail draws back to one side and comes round on the other. sag: the head hangs while it pants
+    this.rear = (this.rear || 0) + ((id === 'firebolt' ? (go < 0 ? -0.5 : go < 0.3 ? 0.28 : 0) : 0) - (this.rear || 0)) * damp(go < 0 ? 4 : 16, dt); this.sag = (this.sag || 0) + ((s === 'winded' ? 1 : 0) - (this.sag || 0)) * damp(4, dt); this.swing += ((id === 'tail' ? this.side * (go < 0 ? -0.55 : go < LASH + 0.15 ? 0.45 : 0) : 0) - this.swing) * damp(go < 0 ? 6 : id ? 9 : 4, dt);
     // asleep: the tail and neck close round the nest, chin on the ground; otherwise the head follows its interest
-    this.reach = (this.reach || 0) + (((s === 'probe' && this.poke > 2.3) || (s === 'eat' && this.chew > 2.3) ? 1 : 0) - (this.reach || 0)) * damp(7, dt); add('neck', c * 0.3 - this.up * 0.42 + this.reach * 0.3 - (s === 'bay' ? 0.45 : 0) + (s === 'charge' ? 0.3 : 0) - (s === 'roar' ? 0.35 : 0) + net * hu * 0.2 * Math.sin(cl * 2), c * 0.55 * sd + this.look * 0.25 + net * hu * 0.4 * Math.sin(cl)); add('head', c * -0.05 + this.up * 0.3 + this.reach * 0.14 + (s === 'charge' ? 0.1 : 0) - (s === 'roar' ? 0.2 : 0), c * 0.5 * sd + this.look * 0.2 + net * hu * 0.35 * Math.sin(cl - 0.7), net * hu * 0.25 * Math.sin(cl + 0.5)); for (const [i, n] of this.model.tail.entries()) add(n, curl * [-0.05, 0.12, 0.1, 0.05][i] + sk * [1.05, 0.05, -0.3, -0.35][i] + sk * hu * 0.16 * Math.sin(cl + i), curl * -0.42 * sd + sk * (0.1 + 0.3 * hu) * Math.sin(this.breath * 1.6 + cl * 0.5 - i * 0.6)); add('chest', c * -0.02 - br * 0.008, 0);
-    this.jawK = (this.jawK || 0) + (this.jaw - (this.jawK || 0)) * damp(11, dt); b.jaw.quaternion.setFromEuler(E.set(this.jawK, 0, 0)); const f = (this.mood === 'angry' ? 0.5 : this.mood === 'wary' ? 0.2 : 0) + (s === 'roar' ? 0.35 : 0) + net * 0.45; this.frill = (this.frill || 0) + (f - (this.frill || 0)) * damp(6, dt); add('earL', 0, -this.frill, 0); add('earR', 0, this.frill, 0);
+    this.reach = (this.reach || 0) + (((s === 'probe' && this.poke > 2.3) || (s === 'eat' && this.chew > 2.3) ? 1 : 0) - (this.reach || 0)) * damp(7, dt); add('neck', c * 0.3 - this.up * 0.42 + this.reach * 0.3 - (s === 'bay' ? 0.45 : 0) + (s === 'charge' ? 0.3 : 0) - (roar ? 0.35 : 0) + this.rear + this.sag * (0.34 + 0.05 * Math.sin(this.t * 8.5)) + net * hu * 0.2 * Math.sin(cl * 2), c * 0.55 * sd + this.look * 0.25 + net * hu * 0.4 * Math.sin(cl)); add('head', c * -0.05 + this.up * 0.3 + this.reach * 0.14 + (s === 'charge' ? 0.1 : 0) - (roar ? 0.2 : 0) + this.rear * 0.4, c * 0.5 * sd + this.look * 0.2 + net * hu * 0.35 * Math.sin(cl - 0.7), net * hu * 0.25 * Math.sin(cl + 0.5)); for (const [i, n] of this.model.tail.entries()) add(n, curl * [-0.05, 0.12, 0.1, 0.05][i] + sk * [1.05, 0.05, -0.3, -0.35][i] + sk * hu * 0.16 * Math.sin(cl + i), curl * -0.42 * sd - this.swing * [0.3, 0.42, 0.45, 0.45][i] + sk * (0.1 + 0.3 * hu) * Math.sin(this.breath * 1.6 + cl * 0.5 - i * 0.6)); add('chest', c * -0.02 - br * 0.008, 0);
+    this.jawK = (this.jawK || 0) + (this.jaw - (this.jawK || 0)) * damp(11, dt); b.jaw.quaternion.setFromEuler(E.set(this.jawK, 0, 0)); const f = (this.mood === 'angry' ? 0.5 : this.mood === 'wary' ? 0.2 : 0) + (roar ? 0.35 : 0) + net * 0.45; this.frill = (this.frill || 0) + (f - (this.frill || 0)) * damp(6, dt); add('earL', 0, -this.frill, 0); add('earR', 0, this.frill, 0);
     for (const n of ['lidL', 'lidR']) b[n].scale.setScalar(Math.max(0.02, lie || this.lids > 0.05 ? this.lids : Math.max(0, 1 - Math.abs(((this.breath * 0.13) % 1) - 0.5) * 70)));
     this.root.updateMatrixWorld(true); RINGS.forEach(([n, z], i) => b[n].localToWorld(this.rings[i].set(0, 0, z)));
   }
