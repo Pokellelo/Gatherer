@@ -287,7 +287,7 @@ export class Hud {
     root.innerHTML = `<h2>Shelter</h2><div id="herd">${pets.map((q, i) => `<div class="pen on ${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${q.icon}" alt=""><div><h3>${q.name}</h3><p>${q.stage} ${q.sp.name}</p><p class="st">${q.down ? 'Badly hurt, resting' : along(q) ? `Travels with you${q.wound > 0 ? ', injured' : ''}` : q.wound > 0 ? `Resting, well again in ${Math.max(1, Math.round(q.heals / 60))} min` : 'At home'}</p><dl><dt>Health</dt><dd>${bar('hp', q.health / q.maxHealth, q.health < q.maxHealth * 0.25)}</dd><dt>Food</dt><dd>${bar('food', q.food / 100, q.food < 15)}</dd><dt>Growth</dt><dd>${bar('grow', q.growth)}</dd></dl></div></div>`).join('')}</div>
       <div class="acts two">${btn('confirm', along(p) ? `Leave ${p.name} at home` : `Take ${p.name} along`, true)}${btn('feed', p.food > 96 ? `${p.name} is full` : meal ? `Feed ${meal.name}` : 'Nothing to feed', p.food <= 96 && !!meal)}</div>
       <p class="dim">Pets at home eat hay, heal quickly and keep growing. Only one that travels with you learns from expeditions.</p><div class="ft"><span>${this.key('back')} Close</span></div>`;
-    root.querySelectorAll('.pen').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a)));
+    root.querySelectorAll('.pen').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); $('.pen.sel', root)?.scrollIntoView({ block: 'nearest' }); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a)));
   }
   /** The wardrobe. w: what has been made and what is worn; need: [{ id, n, have }] for the row picked; known(id): ever found. */
   drawGear(w, sel, need, money, known, pick, act) {

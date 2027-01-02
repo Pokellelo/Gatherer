@@ -12,8 +12,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2
 export const SIZE = 2.6, WIDE = 2.55, LONG = 2.0, RIM = 1.5, TALL = 1.5; // SIZE: how much larger than its surface patterns; half width, half length, height of the rim and of the dome above it
 const L1 = 2.45, L2 = 3.45, STAND = 4.55; // thigh, shank with its point, how far from the middle the feet stand
 // walking legs: angle from the front, on either side
-const LEGS = [0.98, 1.62, 2.3].flatMap((a, i) => [1, -1].map((s) => ({ a: a * s, s, i, group: (i + (s > 0 ? 0 : 1)) % 2 })));
-const hipOf = (a) => V(Math.sin(a) * WIDE * 0.72, RIM - 0.22, Math.cos(a) * LONG * 0.74);
+export const LEGS = [0.98, 1.62, 2.3].flatMap((a, i) => [1, -1].map((s) => ({ a: a * s, s, i, group: (i + (s > 0 ? 0 : 1)) % 2 })));
+export const hipOf = (a) => V(Math.sin(a) * WIDE * 0.72, RIM - 0.22, Math.cos(a) * LONG * 0.74);
 const SHOULDER = [1.25, 1.22, 1.35], WRIST = [2.3, 1.2, 2.55], HINGE = [1.72, 1.35, 3.25], FEELER = [[0.42, 1.5, 1.95], [0.85, 2.15, 3.0], [1.35, 2.3, 4.2], [1.75, 1.6, 5.5]];
 const BONES = { body: [null, 0, RIM, 0] };
 LEGS.forEach((l, k) => { const h = hipOf(l.a), d = V(Math.sin(l.a), 0, Math.cos(l.a)), e = h.clone().addScaledVector(d, L1); BONES['up' + k] = ['body', h.x, h.y, h.z]; BONES['lo' + k] = ['up' + k, e.x, e.y, e.z]; });
@@ -24,7 +24,7 @@ const C = { rock: new THREE.Color('#7d776b'), dark: new THREE.Color('#4c4942'), 
 // the shell: a dome whose sides are broken off like those of a boulder
 const CUTS = (() => { const r = rng(91), l = []; for (let i = 0; i < 19; i++) { const a = i * 2.4 + r() * 0.7, e = i < 9 ? 0.15 + r() * 0.3 : 0.55 + r() * 0.6; l.push([V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)), 0.82 + r() * 0.13]); } return l; })();
 /** Point on top of the shell. a: round it, q: 0 in the middle, 1 at the rim. */
-function top(a, q, o = 0) {
+export function top(a, q, o = 0) {
   const t = q * Math.PI * 0.5, u = V(Math.sin(a) * Math.sin(t) ** 0.92, Math.cos(t) ** 0.85, Math.cos(a) * Math.sin(t) ** 0.92); for (const [n, d] of CUTS) { const k = u.dot(n) - d; if (k > 0) u.addScaledVector(n, -k * 0.88); }
   const w = 1 + 0.018 * Math.sin(a * 7 + q * 9) + 0.014 * Math.sin(a * 13 - q * 21 + 2) + o; return V(u.x * WIDE * w, RIM + u.y * TALL * w, u.z * LONG * w * (u.z > 0 ? 0.96 : 1));
 }
@@ -70,16 +70,16 @@ function garden(bone, atlas) {
 
 /** Glowing caps among the plants and a spark at the tip of each feeler: seen only in the dark, and coloured by its temper (x: 0 calm, 1 listening, 2 hunting; y: how dark it is). */
 function lights(bones) {
-  const temper = { value: new THREE.Vector2() }, r = rng(77), m = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, temper }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec4 a; uniform float uTime; uniform vec2 temper; varying vec2 q; varying vec3 c; varying float k;
+  const temper = { value: new THREE.Vector2() }, size = { value: 1 }, r = rng(77), m = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, temper, size }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec4 a; uniform float uTime; uniform vec2 temper; uniform float size; varying vec2 q; varying vec3 c; varying float k;
       void main(){
-        q = position.xy; vec4 v = modelViewMatrix * vec4(a.xyz, 1.0); float far = -v.z, s = abs(a.w), tip = step(a.w, 0.0), t = temper.x; k = temper.y * (0.72 + 0.28 * sin(uTime * (1.1 + 1.6 * t) + a.x * 9.0 + a.z * 7.0)) * exp(-far * 0.012) * smoothstep(0.4, 1.4, far) * (1.0 + 0.35 * t) * (1.0 + 0.7 * tip);
+        q = position.xy; vec4 v = modelViewMatrix * vec4(a.xyz, 1.0); float far = -v.z, s = abs(a.w) * size, tip = step(a.w, 0.0), t = temper.x; k = temper.y * (0.72 + 0.28 * sin(uTime * (1.1 + 1.6 * t) + a.x * 9.0 + a.z * 7.0)) * exp(-far * 0.012) * smoothstep(0.4, 1.4, far) * (1.0 + 0.35 * t) * (1.0 + 0.7 * tip);
         vec3 calm = mix(vec3(0.10, 0.85, 0.80), vec3(0.34, 0.50, 1.0), fract(a.x * 7.3)); c = mix(mix(calm, vec3(1.0, 0.58, 0.10), clamp(t, 0.0, 1.0)), vec3(1.0, 0.13, 0.04), clamp(t - 1.0, 0.0, 1.0)); v.xy += position.xy * s * (1.0 + 0.012 * far); v.z += 0.1; gl_Position = projectionMatrix * v; if (temper.y < 0.02) gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
       }`,
     fragmentShader: 'varying vec2 q; varying vec3 c; varying float k; void main(){ float d = dot(q, q); if (d > 1.0) discard; float e = dot(q * vec2(1.0, 1.7), q * vec2(1.0, 1.7)); gl_FragColor = vec4((c * 0.42 * exp(-d * 5.0) + (c + 0.25) * 2.6 * smoothstep(0.045, 0.02, e)) * k * (1.0 - d), 1.0); }' });
   const put = (bone, l) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('a', new THREE.InstancedBufferAttribute(new Float32Array(l.flat()), 4)); g.instanceCount = l.length; const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 70; bone.add(o); };
   const l = []; for (let i = 0; i < 13; i++) { const a = i * 2.4 + r(), q = 0.3 + 0.6 * r(); for (let n = 2 + Math.floor(r() * 3); n > 0; n--) { const p = top(a + (r() - 0.5) * 0.34, q + (r() - 0.5) * 0.14, 0.05 + 0.03 * r()).sub(V(0, RIM, 0)).divideScalar(SIZE); l.push([p.x, p.y, p.z, 0.22 + 0.24 * r()]); } } put(bones.body, l);
-  for (const [n, s] of [['L', 1], ['R', -1]]) put(bones['f2' + n], [[((FEELER[3][0] - FEELER[2][0]) * s) / SIZE, (FEELER[3][1] - FEELER[2][1]) / SIZE, (FEELER[3][2] - FEELER[2][2]) / SIZE, -0.36]]); return temper;
+  for (const [n, s] of [['L', 1], ['R', -1]]) put(bones['f2' + n], [[((FEELER[3][0] - FEELER[2][0]) * s) / SIZE, (FEELER[3][1] - FEELER[2][1]) / SIZE, (FEELER[3][2] - FEELER[2][2]) / SIZE, -0.36]]); return { temper, size };
 }
 
 export function buildCrab(env, atlas) {
@@ -87,7 +87,7 @@ export function buildCrab(env, atlas) {
   for (const n of NAMES) { const [p, x, y, z] = BONES[n], b = new THREE.Bone(), q = p ? BONES[p] : [0, 0, 0, 0]; b.name = n; b.position.set((x - q[1]) * F, (y - q[2]) * F, (z - q[3]) * F); if (p) bones[p].add(b); bones[n] = b; list.push(b); }
   const root = new THREE.Group(), mat = creatureMaterial(env), skeleton = new THREE.Skeleton(list), s = new Skin(index); s.plates = []; root.add(bones.body); build(s); const geo = s.geometry(); geo.scale(F, F, F);
   const mesh = new THREE.SkinnedMesh(geo, mat.material); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); root.updateMatrixWorld(true); skeleton.calculateInverses(); mesh.bind(skeleton, new THREE.Matrix4()); if (atlas) garden(bones.body, atlas); root.scale.setScalar(SIZE);
-  return { root, bones, damage: mat.damage, temper: lights(bones).value, plates: new Plates(mesh, s.plates.map((o) => ({ ...o, p: o.p.multiplyScalar(F) })), bones, (n) => V(...BONES[n].slice(1)).multiplyScalar(F)) };
+  const glow = lights(bones); return { root, bones, skeleton, index, material: mat.material, damage: mat.damage, temper: glow.temper.value, glow: glow.size, plates: new Plates(mesh, s.plates.map((o) => ({ ...o, p: o.p.multiplyScalar(F) })), bones, (n) => V(...BONES[n].slice(1)).multiplyScalar(F)) };
 }
 
 const X = V(), Y = V(), Z = V(), A = V(), H = V(), N = V(), m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qb = new THREE.Quaternion(), eu = new THREE.Euler();

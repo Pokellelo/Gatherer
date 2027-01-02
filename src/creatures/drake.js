@@ -24,11 +24,12 @@ const skull = curve([[1.02, 0.95, 0.19, 0.18], [1.14, 0.965, 0.25, 0.19], [1.26,
 const chin = curve([[1.06, 0.875, 0.16, 0.1], [1.18, 0.855, 0.215, 0.085], [1.34, 0.85, 0.2, 0.066], [1.52, 0.838, 0.15, 0.054], [1.64, 0.835, 0.125, 0.046], [1.735, 0.835, 0.085, 0.034], [1.76, 0.836, 0.002, 0.002]]);
 const S0 = surfaceOf(torso), K0 = surfaceOf(skull), J0 = surfaceOf(chin);
 /** The back is broad and nearly flat, so that one could stand on it. */
-const S = (z, a, o = 0) => { const p = S0(z, a, o), y = torso(z)[0]; if (p.y > y) p.y = y + (p.y - y) * (0.86 + 0.14 * Math.abs(Math.sin(a))); return p; };
+export const back = (z, a, o = 0) => { const p = S0(z, a, o), y = torso(z)[0]; if (p.y > y) p.y = y + (p.y - y) * (0.86 + 0.14 * Math.abs(Math.sin(a))); return p; };
 const H = (z, a, o = 0) => { const p = K0(z, a, o), y = skull(z)[0]; if (p.y < y - 0.03) p.y = y - 0.03 + (p.y - y + 0.03) * 0.35; return p; }; // flat palate: the jaw closes against it
-const zb = (z) => (z < -0.05 ? [['body', smooth(-0.55, -0.08, z) + 0.001], ['rump', 1 - smooth(-0.55, -0.08, z)]] : z < 0.6 ? [['body', 1 - smooth(-0.02, 0.42, z) + 0.001], ['chest', smooth(-0.02, 0.42, z)]] : [['chest', 1 - smooth(0.62, 0.9, z) + 0.001], ['neck', smooth(0.62, 0.9, z) * (1 - smooth(1.0, 1.2, z))], ['head', smooth(1.0, 1.2, z)]]);
+export const zb = (z) => (z < -0.05 ? [['body', smooth(-0.55, -0.08, z) + 0.001], ['rump', 1 - smooth(-0.55, -0.08, z)]] : z < 0.6 ? [['body', 1 - smooth(-0.02, 0.42, z) + 0.001], ['chest', smooth(-0.02, 0.42, z)]] : [['chest', 1 - smooth(0.62, 0.9, z) + 0.001], ['neck', smooth(0.62, 0.9, z) * (1 - smooth(1.0, 1.2, z))], ['head', smooth(1.0, 1.2, z)]]);
 const HD = [['head', 1]], JW = [['jaw', 1]], range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
 
+const S = back;
 /** One great scale growing from p along d, domed towards n. L, W, H: length, half width, height. */
 function scute(s, p, d, n, L, W, H, b, { nu = 6, nv = 7, tip = 0.25, loose = false } = {}) {
   const from = s.p.length / 3;
@@ -96,6 +97,6 @@ export function buildDrake(env, atlas) {
   for (const n of NAMES) { const [p, x, y, z] = BONES[n], b = new THREE.Bone(); b.name = n; if (p) { const q = BONES[p]; b.position.set(x - q[1], y - q[2], z - q[3]); bones[p].add(b); } else b.position.set(x, y, z); bones[n] = b; list.push(b); }
   const root = new THREE.Group(), mat = creatureMaterial(env), skeleton = new THREE.Skeleton(list), s = new Skin(index); s.plates = []; root.add(bones.body); buildBody(s);
   const mesh = new THREE.SkinnedMesh(s.geometry(), mat.material); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); root.updateMatrixWorld(true); skeleton.calculateInverses(); mesh.bind(skeleton, new THREE.Matrix4()); if (atlas) garden(bones, atlas); root.scale.setScalar(SIZE);
-  return { root, bones, rest: BONES, damage: mat.damage, legs: [['thigh', 'shin', 'foot', 1, 0], ['arm', 'fore', 'paw', -1, 1]], tail: T4, plates: new Plates(mesh, s.plates, bones, (n) => V(...BONES[n].slice(1))) };
+  return { root, bones, rest: BONES, skeleton, index, material: mat.material, damage: mat.damage, legs: [['thigh', 'shin', 'foot', 1, 0], ['arm', 'fore', 'paw', -1, 1]], tail: T4, plates: new Plates(mesh, s.plates, bones, (n) => V(...BONES[n].slice(1))) };
 }
 const T4 = ['tail1', 'tail2', 'tail3', 'tail4'];

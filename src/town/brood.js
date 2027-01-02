@@ -1,34 +1,43 @@
-// The straw in the shelter: an egg laid here is kept warm by the animals, and after a while something climbs out.
+// The hatchery at home: four warm nests on a clay bench. An egg laid here opens after a while, and what climbs out is very small.
 import * as THREE from 'three';
-import { HOME } from '../world/layout.js';
+import { HATCHERY } from './home.js';
 import { clamp, hash2, smooth } from '../core/math.js';
 
-export const HATCH = 330; // seconds of play in the straw; a night's sleep counts in full
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const HATCH = 330; // seconds of play in a nest; a night's sleep counts in full
 /** What hatches from which egg. */
-export const YOUNG = { cloud: 'hornbill' };
+export const YOUNG = { speckled: 'armadillo', cloud: 'hornbill', tiger: 'drake', ember: 'crab' };
+/** Pets that find room at home, eggs in the nests included. */
+export const ROOM = 10;
 
 export class Brood {
-  /** save: what data() returned earlier. */
+  /** save: what data() returned earlier. Before the hatchery there was a single egg, in the shelter's straw. */
   constructor(world, nests, save) {
-    const q = world.landmarks.home.rect(HOME.buildings.find((b) => b.k === 'stable'), 2, -0.5, 0, 0, 0, 1.3); this.world = world; this.nests = nests; this.at = V(q.x, q.y0 + 0.3, q.z); this.place = { x: q.x, z: q.z, y0: q.y0, y1: q.y1 }; this.kind = null; this.t = 0; this.events = []; this.knockT = 0; this.nudge = 0; this.hatched = !!save?.hatched;
-    this.egg = new THREE.Mesh(nests.geo.cloud, nests.mat); this.egg.castShadow = this.egg.receiveShadow = true; this.egg.visible = false; world.scene.add(this.egg); if (YOUNG[save?.kind]) { this.kind = save.kind; this.t = clamp(+save.t || 0, 0, HATCH); } this.show();
+    this.nests = nests; this.events = []; const home = world.landmarks.home, old = Array.isArray(save?.eggs) ? save.eggs : [[save?.kind, save?.t]];
+    this.slots = HATCHERY.nests.map(([u, y, v], i) => {
+      const q = home.rect(HATCHERY, u, v, 0, 0, y, y), egg = new THREE.Mesh(nests.geo.cloud, nests.mat), s = { i, at: new THREE.Vector3(q.x, q.y0, q.z), egg, kind: null, t: 0, wait: 4, knockT: 0, nudge: 0 };
+      egg.castShadow = egg.receiveShadow = true; world.scene.add(egg); const [kind, t] = Array.isArray(old[i]) ? old[i] : []; if (typeof kind === 'string' && Object.hasOwn(YOUNG, kind)) { s.kind = kind; s.t = clamp(+t || 0, 0, HATCH); } this.show(s); return s;
+    });
+    const o = home.rect(HATCHERY, 0, 0, 0, 0, 0, 0); this.mid = new THREE.Vector3(o.x, o.y0, o.z);
   }
-  data() { return { kind: this.kind, t: Math.round(this.t), hatched: this.hatched }; }
-  show() { this.egg.visible = !!this.kind; if (this.kind) this.egg.geometry = this.nests.geo[this.kind]; }
-  lay(kind) { this.kind = kind; this.t = 0; this.show(); this.pose(); }
-  /** Is somebody at p standing over the straw? */
-  by(p) { return Math.hypot(p.x - this.at.x, p.z - this.at.z) < 1.75 && Math.abs(p.y - this.place.y0) < 1; }
-  /** 0..1 */
-  get k() { return this.t / HATCH; }
-  /** What can be seen of it. */
-  get sign() { return this.k < 0.35 ? 'Warm in the straw' : this.k < 0.7 ? 'Something moves inside' : 'It is about to hatch'; }
-  pose() { const a = Math.sin(this.knockT * 24) * 0.16 * this.nudge, m = this.egg; m.position.copy(this.at); m.position.y += 0.2 + 0.02 * Math.abs(a); m.rotation.set(-0.34 + a * 0.5, 0.6, a, 'YXZ'); }
-  /** Time in the straw. Returns the kind of egg that has just hatched. */
-  pass(dt) { if (!this.kind) return null; this.t += dt; if (this.t < HATCH) return null; const k = this.kind; this.kind = null; this.t = 0; this.hatched = true; this.show(); return k; }
-  /** near: metres to the hunter. */
-  update(dt, near) {
-    if (!this.kind) return null; if (near < 60) { this.wait = (this.wait ?? 4) - dt; if (this.wait < 0 && this.k > 0.35) { this.wait = (1 + 7 * (1 - this.k)) * (0.6 + 0.8 * hash2(Math.floor(this.t), 3, 7)); this.nudge = 1; this.knockT = 0; if (near < 9) this.events.push('knock'); } this.knockT += dt; this.nudge *= 1 - smooth(0.1, 0.8, this.knockT) * Math.min(1, dt * 6); this.pose(); }
+  data() { return { eggs: this.slots.map((s) => (s.kind ? [s.kind, Math.round(s.t)] : null)) }; }
+  get count() { return this.slots.filter((s) => s.kind).length; }
+  show(s) { s.egg.visible = !!s.kind; if (s.kind) { s.egg.geometry = this.nests.geo[s.kind]; this.pose(s); } }
+  lay(s, kind) { s.kind = kind; s.t = 0; this.show(s); }
+  /** The nest somebody at p stands in front of, or null. empty: only one without an egg. */
+  by(p, empty = false) { let best = null, bd = 1.9; for (const s of this.slots) { if (empty && s.kind) continue; const d = Math.hypot(p.x - s.at.x, p.z - s.at.z); if (d < bd && Math.abs(p.y - this.mid.y) < 1) { bd = d; best = s; } } return best; }
+  /** What can be seen of an egg. */
+  sign(s) { const k = s.t / HATCH; return k < 0.35 ? 'Lies warm' : k < 0.7 ? 'Something moves inside' : 'It is about to hatch'; }
+  /** Minutes until it opens. */
+  left(s) { return Math.max(1, Math.ceil((HATCH - s.t) / 60)); }
+  pose(s) { const a = Math.sin(s.knockT * 24) * 0.16 * s.nudge, m = s.egg; m.position.copy(s.at); m.position.y += 0.27 + 0.02 * Math.abs(a); m.rotation.set(-0.2 + a * 0.5, 0.6 + s.i * 1.9, a, 'YXZ'); }
+  /** Time in the nests. Returns the kind and nest of every egg that has just opened. */
+  pass(dt) { const out = []; for (const s of this.slots) { if (!s.kind || (s.t += dt) < HATCH) continue; out.push({ kind: s.kind, s }); s.kind = null; s.t = 0; this.show(s); } return out; }
+  /** p: the hunter. */
+  update(dt, p) {
+    const near = this.mid.distanceTo(p); if (near < 60) for (const s of this.slots) {
+      if (!s.kind) continue; const k = s.t / HATCH; s.wait -= dt; if (s.wait < 0 && k > 0.35) { s.wait = (1 + 7 * (1 - k)) * (0.6 + 0.8 * hash2(Math.floor(s.t), 3 + s.i, 7)); s.nudge = 1; s.knockT = 0; if (near < 9) this.events.push('knock'); }
+      s.knockT += dt; s.nudge *= 1 - smooth(0.1, 0.8, s.knockT) * Math.min(1, dt * 6); this.pose(s);
+    }
     return this.pass(dt);
   }
 }

@@ -16,6 +16,23 @@ function stand(k, x, y, z, rot, coat, trim, hat) {
   });
 }
 
+/** The hatchery beside the shelter. nests: x, height of the bowl, z of each, in its own frame. */
+export const HATCHERY = { x: 3.7, z: 11.6, rot: PI, w: 5.4, d: 2.7, nests: [-1.8, -0.6, 0.6, 1.8].map((x) => [x, 0.74, -0.45]) };
+function hatchery(k, b) {
+  const w = b.w / 2, d = b.d / 2, H = 2.35, CLAY = 0xa8643c, zb = -0.45;
+  for (const x of [-w + 0.15, w - 0.15]) for (const z of [-d + 0.15, d - 0.15]) k.pole(V(x, -0.5, z), V(x, H, z), 0.11, 0.095, DARK, WOOD, 8); for (const z of [-d + 0.15, d - 0.15]) k.beam(V(-w, H, z), V(w, H, z), 0.13, 0.15, DARK);
+  for (let i = 0; i < 9; i++) k.box(0, 0.1 + i * 0.21, -d + 0.15, b.w - 0.3, 0.19, 0.05, i % 2 ? TEAK : PALE); for (const s of [1, -1]) for (let i = 0; i < 5; i++) k.box(s * (w - 0.15), 0.1 + i * 0.21, -0.35, 0.05, 0.19, 1.65, i % 2 ? PALE : TEAK);
+  gable(k, { W: d + 0.75, L: w + 0.55, y: H, H: 1.45, hex: 0x8f7a48, kind: THATCH, finial: 'kalae', inset: 0.5, turn: true });
+  // the bench, with embers glowing in an oven mouth below every nest
+  k.box(0, 0, zb, b.w - 0.75, 0.62, 1.05, CLAY, PLASTER); k.box(0, 0.6, zb, b.w - 0.65, 0.07, 1.15, 0xbd7a4c, PLASTER);
+  for (const [x, y] of b.nests) {
+    k.sheet((u, v) => { const a = (u - 0.5) * PI, r = 0.25 * v; return V(x + S(a) * r, 0.09 + C(a) * r * 1.35, zb + 0.535); }, 12, 3, 0x1d1410, PLASTER); for (let i = 0; i < 9; i++) { const a = (i / 8 - 0.5) * PI; k.ball(x + S(a) * 0.29, 0.1 + C(a) * 0.38, zb + 0.53, 0.06, i % 2 ? 0x8b857a : 0x77736a, STONE, 6); } for (let i = 0; i < 5; i++) k.ball(x - 0.14 + i * 0.07, 0.11 + 0.015 * S(i * 4), zb + 0.55, 0.045, 0xff5a14, K.LAMP, 6, 0.7);
+    k.lathe(x, y - 0.08, zb, [[0.3, 0], [0.42, 0.07], [0.45, 0.17], [0.4, 0.2], [0.33, 0.13], [0.2, 0.06], [0, 0.04]], 0xc9a850, THATCH, 18); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.4 + 0.04 * S(i * 7), e = a + 0.9; k.tube([V(x + S(a) * r, y + 0.07 + 0.04 * C(i * 3), zb + C(a) * r), V(x + S((a + e) / 2) * (r + 0.05), y + 0.12 + 0.03 * S(i * 5), zb + C((a + e) / 2) * (r + 0.05)), V(x + S(e) * (r + 0.02), y + 0.05, zb + C(e) * (r + 0.02))], 0.011, i % 3 ? 0xd8b65c : 0xa9853a, THATCH, 4, false); }
+  }
+  k.lamps.push({ p: k.world(0, 0.5, 0.5), hex: 0xff7a22, s: 0.9 }); lantern(k, 0, H - 0.5, d - 0.2, 0xffc24a, 1);
+  basketOf(k, w - 0.45, 0, d - 0.45, 0.28, [0xe2c894, 0xc9a850], 9); k.sheet((u, v) => { const a = u * 2 * PI, r = Math.max(v, 0.02) * 1.0 * (1 + 0.12 * S(a * 5)); return V(S(a) * r * 1.9, 0.07 * (1 - v ** 2) + 0.015, 0.75 + C(a) * r * 0.6); }, 18, 4, 0xc9a850, THATCH, { uv: (u, v, p) => [p.x + p.z, p.z * 2] });
+}
+
 /** The house: x is its width, +z the open front with a porch. */
 function cabin(k, b) {
   const w = b.w / 2, d = b.d / 2, F = 0.44, H = 2.7, zf = 1.1, WALL = 0xb07a48;
@@ -48,7 +65,11 @@ export class Home extends Place {
   constructor(data, mat) {
     super(data, HOME, 62); const k = new Kit(77); k.m.setPosition(HOME.x, HOME.y, HOME.z);
     for (const b of HOME.buildings) { k.at(b.x, 0, b.z, b.rot, () => (b.k === 'cabin' ? cabin(k, b) : build(k, b))); this.shape(b); }
-    this.yard(k); this.group.add(k.mesh(mat)); this.lamps = k.lamps;
+    k.at(HATCHERY.x, 0, HATCHERY.z, HATCHERY.rot, () => hatchery(k, HATCHERY)); this.warm(HATCHERY); this.yard(k); this.group.add(k.mesh(mat)); this.lamps = k.lamps;
+  }
+  warm(b) {
+    const w = b.w / 2, d = b.d / 2, wall = (...a) => this.boxes.push(this.rect(b, ...a)); for (const x of [-w + 0.15, w - 0.15]) for (const z of [-d + 0.15, d - 0.15]) this.post(b, x, z, 0.13, 2.4);
+    wall(0, -0.45, w - 0.35, 0.55, -1, 1.3); wall(0, -d + 0.15, w - 0.15, 0.06, -1, 2); for (const s of [1, -1]) wall(s * (w - 0.15), -0.35, 0.06, 0.82, -1, 1.2); this.post(b, w - 0.45, d - 0.45, 0.28, 0.4); this.roofs.push(this.rect(b, 0, 0, w + 0.4, d + 0.6, 2.45, 3.5));
   }
   shape(b) {
     if (b.k !== 'cabin') { super.shape(b); if (b.k === 'stable') this.spots.pens = this.rect(b, 0, b.d / 2 + 1.1, 0, 0, 0, 1.9); return; }

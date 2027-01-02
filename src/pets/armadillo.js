@@ -173,7 +173,8 @@ function buildTack(s) {
 }
 
 /** What holds a big find on its back: cloth to lie in, a checkered sash or two over it, and crossed ropes down to the saddle. k: one metre of the world in the pet's own measure. */
-function buildLash(s, kind, k) {
+export function buildLash(s, kind, k, body = S) {
+  const S = body;
   const b = [['body', 1]], red = new THREE.Color('#b3261e'), white = new THREE.Color('#efe6d2'), pink = red.clone().lerp(white, 0.55), pad = '#cbb78c', egg = kind === 'egg', def = egg ? BIG.tiger : BIG.scale, up = S(-0.06, 0, 0.145).y + def.back[0] * k, zc = -0.06 - def.back[1] * k;
   // a point on the find, o above its surface. Egg: a round it from the top, t along it from the blunt end in front. Scale: a 0..1 across, t from tip to root
   const on = (a, t, o) => { let p; if (egg) { const [h, c] = eggAt(t); p = V(Math.sin(a) * (c + o), h + o * Math.sin(t), Math.cos(a) * (c + o)); } else { p = scaleAt(1 - a, t, 1).clone(); p.z += o; } return p.applyQuaternion(def.back[2]).multiplyScalar(k).add(V(0, up, zc)); };

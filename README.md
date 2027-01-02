@@ -85,6 +85,7 @@ Ban Suan is your own plot between the village and the lake. "Return home" in the
 - **Bed**: rest to heal yourself and your pets and to pass the time.
 - **Wardrobe**: clothes and baskets, made once from finds and money and then yours. F (Y on a controller) changes your looks.
 - **Shelter**: pets you leave at home eat hay, heal quickly and keep growing.
+- **Hatchery**: four warm nests for giant eggs. Lay one in and a tiny pet climbs out after a night, or after five and a half minutes of play.
 - **Garden**: twelve beds. One find goes in and two to four come out after 7 to 18 minutes, faster in watered soil.
 
 | Clothes | What they do | Needs |
@@ -282,7 +283,16 @@ Nim, half armadillo and half leaf-sheep sea slug, follows you, swims, and can be
 
 - **Silence**: every pet has its own. Size, speed and load make its steps louder, and creatures hear them. Sneak with it at your side and it treads softly, and learns to.
 - **Water**: Nim swims and dives with you. A pet that cannot swim waits on the bank, and one that cannot dive follows at the surface.
-- **Tong, the Lantern Hornbill**, flies. Carry a Cloud Egg from a tower nest to the shelter at home and lay it in the straw; it hatches after a night. Once it has grown a little it takes to the air when you run, climb or swim, and hops beside you when you walk. High up nothing can catch it. It carries little and cannot be ridden.
+- **The hatchery** in your yard turns giant eggs into more companions. Carry an egg home whole and lay it in one of the four warm nests. What climbs out is tiny, at 1% of its growth, and stays in the yard until you take it along from the shelter. There is room for ten pets, eggs in the nests included.
+
+| Egg | What hatches | Good at |
+| --- | --- | --- |
+| Speckled Egg | Leafback Armadillo | Swims, dives, can be ridden |
+| Cloud Egg | Lantern Hornbill | Flies |
+| Tiger-stripe Egg | Hill Drake | Carries the most and can be ridden, but is loud and cannot dive |
+| Ember Egg | Boulder Crab | Tough and quieter than the other big ones, walks under water for minutes, cannot be ridden |
+
+- **The Lantern Hornbill** flies. Once it has grown a little it takes to the air when you run, climb or swim, and hops beside you when you walk. High up nothing can catch it. It carries little and cannot be ridden.
 
 Orders, given on foot without pausing:
 
@@ -324,8 +334,8 @@ To add a pet, write a model builder like `src/pets/armadillo.js` and add an entr
 - `src/player/animator.js`, `player.js`, `camera.js`: animation, movement, camera. `gear.js` and `basket.js`: pouches, basket and what shows inside it.
 - `src/core/audio.js`: every sound, made in code. `steps.js` makes the footsteps for twelve kinds of ground, `src/world/ground.js` decides which one the hunter stands on.
 - `src/core/walker.js`: movement physics shared by the hunter, pets and guardians.
-- `src/town/`: village and home. `buildings.js` holds the houses, `town.js` and `home.js` place them, `villagers.js` the people and their hours, `market.js` prices, stock and demand, `requests.js` what hangs on the notice board and the names one earns, `garden.js` the beds.
-- `src/pets/`: species data, the armadillo model, four-legged animation, pet behaviour and injuries, expeditions.
+- `src/town/`: village and home. `buildings.js` holds the houses, `town.js` and `home.js` place them, `villagers.js` the people and their hours, `market.js` prices, stock and demand, `requests.js` what hangs on the notice board and the names one earns, `garden.js` the beds, `brood.js` the eggs in the hatchery.
+- `src/pets/`: species data, the models (`drakelet.js` and `crablet.js` dress the giants' bodies for small ones), animation, pet behaviour and injuries, expeditions.
 - `src/craft/`: `recipes.js` lists recipes and their key combinations, `craft.js` runs them, `bench.js` draws the bench, `net.js` and `nut.js` the making of the trap kit and the clapper, `throwing.js` handles whatever is thrown.
 - `src/render/`: shared shader code, mountain shadows, the final picture.
 - `src/core/input.js`: key and button bindings.
