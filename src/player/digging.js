@@ -15,11 +15,11 @@ export class Digging {
   }
   /** Takes the makes that are in the ankle pouch: { knife, digger, fire }. */
   equip(a) { const P = this.parts; P.prise.geometry = knife(a.knife); P.dig.geometry = digger(a.digger); const [l, r] = igniter(a.fire); if (l) { P.flint.geometry = l; P.strike.geometry = r; } else P.focus.geometry = r; }
-  /** Call once the hunter has moved. ready: the spade is carried in both hands while choosing a place. Returns what the hands just did: 'cut', 'fling', 'set', 'strew', 'silk', 'pry', 'slice', 'spark' or nothing. */
+  /** Call once the hunter has moved. ready: the spade is carried in both hands while choosing a place. Returns what the hands just did: 'cut', 'fling', 'set', 'strew', 'silk', 'pry', 'heave', 'slice', 'spark' or nothing. */
   update(ready) {
     const p = this.player, act = p.state === 'gather' ? p.item.act : null, k = act ? p.t / p.item.time : 0, c = (k * (act === 'prise' ? 3 : 2)) % 1, B = p.anim.bones, { a, b } = this; let e = null;
     const slice = !act && p.state === 'gather' && p.item.blade; for (const n in this.parts) this.parts[n].visible = n === (act === 'unlay' ? '' : act || (slice ? 'prise' : ready ? 'dig' : '')) && p.anim.w[act || slice ? 'gather' : 'spade'] > 0.35; this.parts.flint.visible = this.parts.strike.visible;
-    this.parts.line.visible = false; if (slice) return this.cut((p.t / p.item.time) % 1); if (act === 'spin' || act === 'prise') return this.fine(act, c); if (act === 'strike' || act === 'focus') return this.ignite(act, k % 1);
+    this.parts.line.visible = false; if (slice) return this.cut((p.t / p.item.time) % 1); if (act === 'heave') { const was = this.was; this.was = c; return was < 0.34 && c >= 0.34 ? 'heave' : null; } if (act === 'spin' || act === 'prise') return this.fine(act, c); if (act === 'strike' || act === 'focus') return this.ignite(act, k % 1);
     if (act) { const past = (t) => (this.was < t || this.was > c + 0.3) && c >= t; if (act === 'dig') e = past(0.36) ? 'cut' : past(0.72) ? 'fling' : null; else e = past(act === 'strew' ? 0.42 : 0.62) ? (act === 'strew' ? 'strew' : 'set') : null; this.was = c; } else { this.was = 1; if (!ready) return null; }
     const m = this.parts[act === 'strew' ? 'strew' : act === 'lay' ? 'lay' : 'dig'], r = p.model; r.updateMatrixWorld(true); r.worldToLocal(B.handL.getWorldPosition(a)); r.worldToLocal(B.handR.getWorldPosition(b));
     if (m === this.parts.strew) { m.position.copy(a).add(V(-0.04, 0.05, 0.06)); m.scale.setScalar(1); return e; }

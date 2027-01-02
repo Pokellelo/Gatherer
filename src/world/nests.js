@@ -17,6 +17,7 @@ export const BIG = {
   cloud: { ...EGG, name: 'Cloud Egg', price: 560, color: '#8fc6ef' },
   scale: { name: 'Giant Scale', price: 280, color: '#35b39a', at: [0.97, 0.335], mid: 0.15, hand: [0.345, -0.03, 0.02], reach: 0.72, r: 0.34, fragile: false, tilt: -0.16, lie: 1.38, back: [0.012, 0.0, new THREE.Quaternion(0.045, 0, 0, 1).normalize().multiply(new THREE.Quaternion(0, Math.SQRT1_2, Math.SQRT1_2, 0))] },
 };
+BIG.shell = { ...BIG.scale, name: 'Giant Shell Plate', price: 360, color: '#9aa392' }; // from a boulder crab. New kinds go at the end: the shader knows them by their number
 const KINDS = Object.keys(BIG);
 // Roughly where each nest is; the exact spot is the flattest clearing nearby.
 const SITES = [
@@ -98,13 +99,17 @@ export const eggAt = (t) => { const y = Math.sin(t); return [y * 0.325 * FIT, Ma
 /** A point of the great scale: u across, v from the tip to the root, o: 1 the outside, -1 the inside. Broad at the root, drawn to a point below, domed, with a keel down the middle. */
 export const scaleAt = (u, v, o) => { const q = u * 2 - 1, w = 0.37 * Math.min(1, 0.05 + 1.45 * Math.pow(v, 0.62)) * Math.sqrt(Math.max(0.004, 1 - Math.max(0, (v - 0.52) / 0.485) ** 2.6)), y = lerp(-0.5, 0.42, v) + 0.05 * (1 - q * q) * smooth(0.8, 1, v), rim = Math.min(1, Math.min(1 - Math.abs(q), v, 1 - v) * 9); return V(q * w, y, 0.13 * (1 - q * q) * Math.sin(Math.PI * clamp01(0.15 + v * 0.75)) + 0.022 * Math.exp(-((q / 0.13) ** 2)) * (1 - v * 0.6) + o * (0.006 + 0.016 * Math.sqrt(rim)) - 0.07).multiplyScalar(FIT); };
 
+/** A plate of the boulder crab: the same span, but a broken edge, and stones grown onto the outside. */
+const STONES = [[0.3, 0.72, 0.12, 0.07], [0.68, 0.6, 0.15, 0.085], [0.42, 0.4, 0.1, 0.05], [0.62, 0.84, 0.09, 0.05], [0.56, 0.22, 0.08, 0.04]];
+const plateAt = (u, v, o) => { const p = scaleAt(u, v, o), q = u * 2 - 1, e = smooth(0.55, 1, Math.max(Math.abs(q), Math.abs(v * 2 - 1))), a = Math.atan2(v - 0.5, q), k = 1 + e * (0.05 * Math.sin(a * 5 + 1) + 0.035 * Math.sin(a * 11)); p.x *= k * (1 + 0.25 * smooth(0.45, 0, v)); p.y *= k; if (o > 0) { let h = 0; for (const [x, y, r, t] of STONES) h = Math.max(h, t * Math.sqrt(Math.max(0, 1 - ((u - x) ** 2 + ((v - y) * 1.2) ** 2) / (r * r)))); p.z += h + 0.007 * Math.sin(u * 31 + v * 9) * Math.sin(v * 27 - u * 12) * (1 - e); } return p; };
+
 /** The find itself, centred on its middle. An egg stands on its blunt end; a scale is upright, its outside facing +z. */
 function buildBig(kind) {
   const p = [], uv = [], ix = [], put = (nu, nv, f) => { const b = p.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = f(i / nu, j / nv); p.push(q.x, q.y, q.z); uv.push(i / nu, j / nv); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = b + j * (nu + 1) + i; ix.push(a, a + 1, a + nu + 2, a, a + nu + 2, a + nu + 1); } };
-  if (kind !== 'scale') put(56, 44, (u, v) => { const t = (v - 0.5) * Math.PI, y = Math.sin(t), [h, c] = eggAt(t), a = u * TAU, lump = kind === 'ember' ? 1 + 0.012 * Math.sin(a * 7 + y * 9) * Math.sin(y * 13 - a * 3) : 1; return V(-Math.cos(a) * c * lump, h, Math.sin(a) * c * lump); });
-  else { put(36, 44, (u, v) => scaleAt(u, v, 1)); put(36, 44, (u, v) => scaleAt(1 - u, v, -1)); }
+  const flat = !BIG[kind].fragile, at = kind === 'shell' ? plateAt : scaleAt; if (!flat) put(56, 44, (u, v) => { const t = (v - 0.5) * Math.PI, y = Math.sin(t), [h, c] = eggAt(t), a = u * TAU, lump = kind === 'ember' ? 1 + 0.012 * Math.sin(a * 7 + y * 9) * Math.sin(y * 13 - a * 3) : 1; return V(-Math.cos(a) * c * lump, h, Math.sin(a) * c * lump); });
+  else { put(36, 44, (u, v) => at(u, v, 1)); put(36, 44, (u, v) => at(1 - u, v, -1)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aK', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3).fill(KINDS.indexOf(kind)), 1)); g.setIndex(ix); g.computeVertexNormals();
-  if (kind !== 'scale') { const n = g.attributes.normal; for (let j = 0; j <= 44; j++) { const a = j * 57, b = a + 56, q = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, q.x, q.y, q.z); n.setXYZ(b, q.x, q.y, q.z); } } // no seam
+  if (!flat) { const n = g.attributes.normal; for (let j = 0; j <= 44; j++) { const a = j * 57, b = a + 56, q = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, q.x, q.y, q.z); n.setXYZ(b, q.x, q.y, q.z); } } // no seam
   return g;
 }
 
@@ -129,6 +134,11 @@ function bigMaterial(env) {
       else if (id == 3.0) { // sky blue under drifting white, a faint pearl sheen
         vec3 V0 = normalize(vViewPosition); float fr = pow(1.0 - abs(dot(normalize(vNormal), V0)), 2.0), sw = smoothstep(0.40, 0.66, n.r + 0.35 * (m.r - 0.5) + 0.10 * sin(vBP.y * 16.0 + n.g * 7.0));
         c = mix(vec3(0.10, 0.30, 0.52), vec3(0.20, 0.44, 0.62), n.g + vBP.y); c = mix(c, vec3(0.74, 0.77, 0.78), sw * 0.9); c = mix(c, vec3(0.05, 0.11, 0.24), smoothstep(0.68, 0.74, f.g) * 0.7); c += vec3(0.16, 0.07, 0.20) * fr; gRough = 0.32; }
+      else if (id == 5.0) { // stone and moss outside, mother of pearl inside
+        vec3 V0 = normalize(vViewPosition); float fr = 1.0 - abs(dot(normalize(vNormal), V0)), side = smoothstep(-0.15, 0.1, vBN.z), moss = smoothstep(0.5, 0.66, n.r + 0.25 * (vBP.y + 0.1)) * side, lay = sin((vBP.y + 0.3 * vBP.x * vBP.x) * 60.0 + n.g * 9.0);
+        vec3 stone = mix(vec3(0.055, 0.05, 0.042), vec3(0.24, 0.22, 0.185), f.b * 0.7 + 0.3 * m.g); stone = mix(stone, mix(vec3(0.05, 0.085, 0.018), vec3(0.16, 0.2, 0.05), f.r), moss * 0.85);
+        vec3 pearl = mix(vec3(0.42, 0.50, 0.50), vec3(0.58, 0.44, 0.50), 0.5 + 0.5 * sin(fr * 7.0 + n.r * 8.0 + vBP.y * 5.0)) * (0.9 + 0.1 * lay);
+        c = mix(pearl, stone, side); gRough = mix(0.22, 0.9, side); gBump = mix(lay * 0.0005, f.b * 0.004 + m.g * 0.002, side); }
       else { // horn: growth rings, fine ribs, a sheen that slides from jade to violet
         vec3 V0 = normalize(vViewPosition); float fr = pow(1.0 - abs(dot(normalize(vNormal), V0)), 1.5), gr = length(vec2(vBP.x * 1.25, vBP.y - 0.62)) * 15.0 + (n.r - 0.5) * 1.6, ring = 1.0 - 2.0 * pow(fract(gr), 3.0), rib = sin(vQ.x * 150.0 + n.g * 3.0), old = smoothstep(0.55, 0.0, vQ.y + (m.g - 0.5) * 0.35);
         c = mix(vec3(0.012, 0.10, 0.085), vec3(0.04, 0.27, 0.17), clamp(0.25 + 0.5 * n.g + 0.3 * sin(gr * 0.9), 0.0, 1.0)); c = mix(c, vec3(0.30, 0.20, 0.085), old * 0.9); c = mix(c, vec3(0.10, 0.045, 0.20), fr * 0.9); c = mix(c, vec3(0.36, 0.27, 0.12), smoothstep(0.88, 0.99, vQ.y) + smoothstep(0.90, 1.0, abs(vQ.x - 0.5) * 2.0) * 0.8); c *= (0.42 + 0.66 * smoothstep(-0.9, 0.5, ring)) * (0.9 + 0.12 * rib) * (0.8 + 0.4 * f.r);
@@ -216,7 +226,7 @@ export class Nests {
   icons(renderer) {
     const S = 160, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4, colorSpace: THREE.SRGBColorSpace }), px = new Uint8Array(S * S * 4), out = {}, old = renderer.getClearColor(new THREE.Color()).clone(), oa = renderer.getClearAlpha(), at = this.world.data.nests[0], o = at ? V(at.x, at.y + 30, at.z) : V(0, 90, 0);
     for (const k of KINDS) {
-      const scene = new THREE.Scene(), m = new THREE.Mesh(this.geo[k], this.mat), cam = new THREE.PerspectiveCamera(24, 1, 0.05, 20), sun = new THREE.DirectionalLight(0xfff0d8, 3); m.position.copy(o); m.rotation.set(0, k === 'scale' ? 0.5 : 0, k === 'scale' ? 0.15 : 0.2); sun.position.copy(o).add(V(1.5, 3, 2.5)); sun.target = m; scene.add(m, sun, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 1.6)); cam.position.copy(o).add(V(0.3, 0.35, k === 'scale' ? 2.5 : 1.85)); cam.lookAt(o);
+      const scene = new THREE.Scene(), m = new THREE.Mesh(this.geo[k], this.mat), cam = new THREE.PerspectiveCamera(24, 1, 0.05, 20), sun = new THREE.DirectionalLight(0xfff0d8, 3); m.position.copy(o); m.rotation.set(0, BIG[k].fragile ? 0 : 0.5, BIG[k].fragile ? 0.2 : 0.15); sun.position.copy(o).add(V(1.5, 3, 2.5)); sun.target = m; scene.add(m, sun, new THREE.HemisphereLight(0xcfe4ff, 0x6b6a4a, 1.6)); cam.position.copy(o).add(V(0.3, 0.35, BIG[k].fragile ? 1.85 : 2.5)); cam.lookAt(o);
       renderer.setClearColor(0, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); renderer.setRenderTarget(null);
       const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), im = x.createImageData(S, S); for (let y = 0; y < S; y++) im.data.set(px.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4); x.putImageData(im, 0, 0); out[k] = cv.toDataURL();
     }

@@ -198,6 +198,18 @@ Hang it beside a tree, or on its own pole, and get something large to run throug
 
 While a giant sleeps, sits in a pit or hangs in a web, stand beside it and prise off a Drake Scale or a piece of crab shell. Hit the bright mark on the ring: a slip is heard, and a sleeper may wake. Better knives are faster and quieter.
 
+What comes off depends on how the giant is held, on the time of day, the weather and your knife. The prompt shows the chance, or what is still missing.
+
+| Giant | Held by | Big piece (carried in both arms) | Needs |
+| --- | --- | --- | --- |
+| Any | Sleep, lotus bait | None, small scales only | |
+| Hill Drake | Pit | Giant Scale, 80% | Let it struggle for 4 seconds first |
+| Hill Drake | Web | Giant Scale, 80% | Shell Knife or Scale Knife |
+| Boulder Crab | Pit | Giant Shell Plate, 80% | Night or rain, and 2 seconds of struggling |
+| Boulder Crab | Web | Giant Shell Plate, 80% | Night or rain, and a Shell Knife or Scale Knife |
+
+Rain raises the chance for a Giant Scale to 95%. If a big piece splinters you get a small one. A big piece takes three rounds of work, about five seconds with the Camp Knife, so it has to be stuck for long enough. Pull at its back or flank: neck and tail thrash about too much. Near the head it bites. Small scales sometimes come off in pairs: the drake's at night, the crab's in the rain, in a trap only.
+
 ## Nests and big finds
 
 Fifteen giant nests are hidden around the map, five of them on top of towers. Each holds two or three eggs or scales too big for the basket: you carry one in both arms, at about three quarters of your usual speed. You cannot jump, climb, crawl, ride, throw or gather meanwhile, but you can sneak and dash.
@@ -207,6 +219,7 @@ Fifteen giant nests are hidden around the map, five of them on top of towers. Ea
 | Speckled Egg | 240 | 300 |
 | Giant Scale | 280 | 350 |
 | Tiger-stripe Egg | 320 | 400 |
+| Giant Shell Plate (only from a trapped crab) | 360 | 450 |
 | Ember Egg | 480 | 600 |
 | Cloud Egg | 560 | 700 |
 
@@ -299,7 +312,7 @@ To add a pet, write a model builder like `src/pets/armadillo.js` and add an entr
 - `src/world/gatherables.js`: models and habitat tables for those items. `hanging.js` has what grows on trees, `underwater.js` the lake beds, fish and caves.
 - `src/world/nests.js`, `towers.js`, `trunks.js`: giant nests and big finds, the climbable towers, climbing trees.
 - `src/world/pits.js`, `src/player/digging.js`: the pit trap, and the spade, bamboo and leaves in the hunter's hands. `smoke.js` draws the clouds of smoke balls.
-- `src/creatures/`: the guardians of the nests. `drake.js` is the Hill Drake's body, `beast.js` what a guardian does and notices. `crab.js` is the Boulder Crab's body and its walking legs, `lurker.js` its own senses on top of `beast.js`.
+- `src/creatures/`: the guardians of the nests. `drake.js` is the Hill Drake's body, `beast.js` what a guardian does and notices. `crab.js` is the Boulder Crab's body and its walking legs, `lurker.js` its own senses on top of `beast.js`. `drops.js` is the table of what comes off them, with chances and requirements.
 - `src/player/hunter.js`, `skin.js`, `head.js`, `clothes.js`, `outfits.js`, `specials.js`: the character and everything it can wear. `wardrobe.js` lists clothes and baskets, what they cost and do, `traces.js` works out how well they blend in and how strongly the hunter smells.
 - `src/player/animator.js`, `player.js`, `camera.js`: animation, movement, camera. `gear.js` and `basket.js`: pouches, basket and what shows inside it.
 - `src/core/audio.js`: every sound, made in code. `steps.js` makes the footsteps for twelve kinds of ground, `src/world/ground.js` decides which one the hunter stands on.
