@@ -261,6 +261,8 @@ Whether a kind of pet can do this is the `hauls` line in `src/pets/species.js`.
 
 The food bar drains over about 14 minutes, and 2.5 times faster while dashing. In the village and at home neither food nor stamina is used up. Below half, the stamina bar shrinks with it, down to half length. Eat anything edible from the pouch screen.
 
+The pouch is a list in two parts, switched with left and right: what you can use, and what is only for crafting. Beside it stands everything about the find you picked: what it is used for, where it grows, and who in the village has asked you for it. `src/craft/uses.js` collects the uses from the recipes, so a new recipe shows up by itself.
+
 Everything you carry shows up in the basket on the hunter's back, one model per item.
 
 Over the hearth at home or a campfire you can cook dishes from rice, mushrooms, herbs and more. Each fills you and helps in its own way. Rice balls and skewers are eaten while you walk, soup sitting down.
