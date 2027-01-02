@@ -42,6 +42,8 @@ The first load builds the world (roughly 10 to 25 seconds). It is then cached, s
 
 On the map, move the cursor and confirm to set a marker (up to nine, joined into a route). They show on the minimap and out in the world, and a marker you reach is struck off.
 
+The list beside the map shows everything that grows in the wild. Pick something with the mouse, or step through with Q and R (LB and RB), and the map lights up the areas where it grows, stronger where there is more of it. Choose it again to hide them. At first everything is only a shadow: areas show for what you have gathered at least once, and for what somebody in the village has told you about. Whoever asks for finds on the notice board tells you where they grow when you take the request on, and you keep that knowledge. Buying something does not reveal its areas.
+
 ## Who you are
 
 Before you set out for the first time you pick a name and your looks: eight skin tones, six faces, eight eye colours, nine hairstyles in eight colours, and four sets of everyday clothes in seven dyes. Left and right change a row, Q and R (LB and RB) turn you round, F (Y) rolls everything but the name. On a controller the name is written with a letter grid.
@@ -113,7 +115,7 @@ Ban Rim Nong sits on the west shore of Nong Kaeo lake, beside the trail from the
 
 ### Requests
 
-Four new notices go up every morning. Two can be taken on at a time, and each has a deadline that starts when you take it. What you have taken on is listed under the bars, with what you carry and the minutes left. Hand things in at the board.
+Five new notices go up every morning. One of them always asks for Wild Rice or Golden Silk, turn about. Two can be taken on at a time, and each has a deadline that starts when you take it. What you have taken on is listed under the bars, with what you carry and the minutes left. Hand things in at the board.
 
 | Request | What to do |
 | --- | --- |

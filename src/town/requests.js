@@ -16,6 +16,7 @@ const MORE = 1.6; // times the usual price and a little on top, so that a reques
 /** Where the teacher wants somebody to go, with a point on or near a trail. */
 export const PLACES = { cloud: [-440, -760], tarn: [-800, -1190], ravine: [1160, -350], darklake: [1300, 330], bay: [-30, 1000], jungle: [780, -330], west: [-1260, 120] };
 const ASKED = ITEMS.filter((i) => !i.late); // the same day always brings the same notices, so this list must not change
+const LATER = ['khao', 'yai'].map((id) => ITEMS.find((i) => i.id === id)); // these two take turns on a notice of their own, which leaves the other four as they were
 const ASK = {
   Mushroom: [['Uncle Dam, cook', 'The guest house is full tonight and my pot is empty. Nothing fills a pot like these.'], ['Grandmother Bua, healer', 'My knees tell me the rains are coming. I need these for the brew before they do.']],
   Herb: [['Grandmother Bua, healer', 'My drying racks are bare. Fill them, and the whole village stays on its feet.'], ['Uncle Dam, cook', 'I have fish, I have rice, I have nothing that smells of anything. Please.']],
@@ -27,6 +28,8 @@ const ASK = {
   Shell: [['Chai, potter', 'Ground to powder it gives my glaze its shine. You hold your breath better than I do.'], ['Captain Nok, trader', 'The city pays well for these. I pay you well, and everyone is happy.']],
   Insect: [['Fah, nine years old', 'I promised my little brother a lamp that is alive. We let them go in the morning, honest.'], ['Abbot Thep', 'We set them free over the water for those who are gone. It is an old custom.']],
 };
+ASK.Grain = [['Uncle Dam, cook', 'The rice trader is late again. What grows wild by the lake tastes better anyway, do not tell him.'], ['Abbot Thep', 'Every morning we share rice at the temple gate, and the jar is nearly empty.']];
+ASK.Silk = [['Kaeo, weaver', 'One golden thread in the hem and a cloth sells for twice as much. I know which woods the spiders like. I do not like the spiders.'], ['Captain Nok, trader', 'My best net has a hole you could sail through. Nothing mends it like spider silk.']];
 const EGG = [['Captain Nok, trader', 'A buyer in the city pays a fortune for one of these. Whole! One crack and the deal is off.'], ['Teacher Mali', 'I want to measure one and see it hatch. Carry it as if it were your own.']];
 const SCALE = [['Abbot Thep', 'Long ago a scale like this hung over the temple door and sang in the wind. I would like to hear it again.'], ['Chai, potter', 'I have a kiln that cracks every door I give it. A giant scale would not crack.']];
 const TRAP = [['Headman Sak', 'The drake comes closer to our fields every week. Let it fall into a pit once, and it will remember which side of the hill is ours.']];
@@ -35,11 +38,12 @@ const SURVEY = { cloud: 'Is the cloud forest still as green as they say?', tarn:
 export const WATCHED = 30, NEAR = 18; // seconds beside the sleeping drake, and how close
 
 const R = (v) => Math.round(v / 10) * 10, DAY = 24, DAWN = 6;
-/** Notice number slot of a day. The same day always brings the same four. */
+/** Notice number slot of a day. The same day always brings the same five. */
 function make(day, slot) {
   const h = (k) => hash2(day * 7 + 3, slot * 13 + k, 171), pick = (l, k) => l[Math.floor(h(k) * l.length)], id = `${day}.${slot}`, say = (l) => { const [who, text] = pick(l, 5); return { who, text }; };
   const fetch = (list, lo, hi, pts, hours) => { const it = pick(list, 1), n = lo + Math.floor(h(2) * (hi - lo + 1)); return { id, day, slot, kind: 'fetch', item: it.id, n, goal: `${n} × ${it.name}`, hint: it.where, pay: R(30 + it.price * n * MORE), pts, hours, ...say(ASK[it.kind]) }; };
   const big = (k) => ({ id, day, slot, kind: 'big', big: k, n: 1, goal: `One ${BIG[k].name}`, hint: BIG[k].fragile ? 'In giant nests. In your arms or on a pet' : 'In and around giant nests. In your arms or on a pet', pay: R(BIG[k].price * 1.5), pts: 3, hours: 48, ...say(k === 'scale' ? SCALE : EGG) });
+  if (slot === 4) { const it = LATER[day % 2]; return it.id === 'khao' ? fetch([it], 6, 10, 1, 24) : fetch([it], 3, 5, 2, 30); }
   if (slot === 0) return fetch(ASKED.filter((i) => i.rare === 1), 6, 10, 1, 24);
   if (slot === 1) return h(0) < 0.7 ? fetch(ASKED.filter((i) => i.rare === 2), 3, 5, 2, 30) : fetch(ASKED.filter((i) => i.rare === 3), 1, 2, 3, 48);
   if (slot === 2) { if (h(0) < 0.4) return big(pick(['speckled', 'speckled', 'scale', 'ember', 'cloud'], 1)); const at = pick(Object.keys(PLACES), 1), [x, z] = PLACES[at], d = Math.hypot(x + 264, z - 248); return { id, day, slot, kind: 'survey', at, n: 1, goal: `Go to ${REGIONS[at][0]} and report back`, hint: `${(d / 1000).toFixed(1)} km from the village`, pay: R(80 + d * 0.13), pts: 2, hours: 36, who: 'Teacher Mali', text: `${SURVEY[at]} Go and have a look for me.` }; }
@@ -50,12 +54,12 @@ function make(day, slot) {
 export class Requests {
   /** save: what data() returned in an earlier session, or anything at all. now: hours since the first day. */
   constructor(save, now = 0) {
-    const list = (v) => (Array.isArray(v) ? v : []); this.pts = Math.max(0, Math.floor(+save?.pts || 0)); this.now = now; this.events = []; this.gone = new Set(list(save?.gone).filter((k) => /^\d+\.[0-3]$/.test(k)));
-    this.mine = list(save?.mine).filter((q) => q && Number.isInteger(q.day) && q.day >= 0 && [0, 1, 2, 3].includes(q.slot) && Number.isFinite(+q.due)).slice(0, 3).map((q) => { const o = make(q.day, q.slot); return { ...o, due: Math.min(+q.due, now + o.hours), p: clamp(+q.p || 0, 0, o.n) }; }); this.turn();
+    const list = (v) => (Array.isArray(v) ? v : []); this.pts = Math.max(0, Math.floor(+save?.pts || 0)); this.now = now; this.events = []; this.gone = new Set(list(save?.gone).filter((k) => /^\d+\.[0-4]$/.test(k)));
+    this.mine = list(save?.mine).filter((q) => q && Number.isInteger(q.day) && q.day >= 0 && [0, 1, 2, 3, 4].includes(q.slot) && Number.isFinite(+q.due)).slice(0, 3).map((q) => { const o = make(q.day, q.slot); return { ...o, due: Math.min(+q.due, now + o.hours), p: clamp(+q.p || 0, 0, o.n) }; }); this.turn();
   }
   data() { return { pts: this.pts, gone: [...this.gone], mine: this.mine.map((q) => ({ day: q.day, slot: q.slot, due: +q.due.toFixed(2), p: +q.p.toFixed(1) })) }; }
   /** Fresh notices go up at sunrise. */
-  turn() { const d = Math.max(0, Math.floor((this.now - DAWN) / DAY)); if (d === this.day) return false; this.day = d; this.all = [0, 1, 2, 3].map((s) => make(d, s)); this.gone = new Set([...this.gone].filter((k) => +k.split('.')[0] >= d)); return true; }
+  turn() { const d = Math.max(0, Math.floor((this.now - DAWN) / DAY)); if (d === this.day) return false; this.day = d; this.all = [0, 1, 2, 3, 4].map((s) => make(d, s)); this.gone = new Set([...this.gone].filter((k) => +k.split('.')[0] >= d)); return true; }
   get open() { return this.all.filter((q) => !this.gone.has(q.id) && !this.mine.some((m) => m.id === q.id)); }
   get rank() { let i = 0; while (RANKS[i + 1] && this.pts >= RANKS[i + 1].at) i++; return i; }
   get limit() { return this.rank >= 1 ? 3 : 2; }

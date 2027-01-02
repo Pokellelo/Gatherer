@@ -12,6 +12,7 @@ import { SHIELD } from '../world/weather.js';
 import { BAGS, FITS, TRAITS, effect } from '../player/wardrobe.js';
 import { LANDS } from '../player/traces.js';
 import { RANKS } from '../town/requests.js';
+import { GROWS, paintGrowth } from './growth.js';
 import { clamp, lerp } from '../core/math.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -44,7 +45,7 @@ export class Hud {
       </div>
       <div id="title" class="hide"><h1>Gatherer</h1><p>Wander misty ridges, emerald bays and a ravine roofed with giant roots. Fill your pouch with whatever the land is growing.</p><div class="go"></div></div>
       <div id="pause" class="menu hide"><div class="sheet"></div></div><div id="pouch" class="menu hide"><div class="sheet"></div></div>
-      <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="sow" class="menu hide"><div class="sheet"></div></div><div id="pens" class="menu hide"><div class="sheet"></div></div><div id="gear" class="menu hide"><div class="sheet"></div></div><div id="look" class="menu hide"><div class="sheet"></div></div><div id="kit" class="menu hide"><div class="sheet"></div></div><div id="board" class="menu hide"><div class="sheet"></div></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><canvas width="1400" height="1400"></canvas><div class="ft"></div></div></div>`;
+      <div id="pet" class="menu hide"><div class="sheet"></div></div><div id="craft" class="menu hide"></div><div id="market" class="menu hide"><div class="sheet"></div></div><div id="store" class="menu hide"><div class="sheet"></div></div><div id="sow" class="menu hide"><div class="sheet"></div></div><div id="pens" class="menu hide"><div class="sheet"></div></div><div id="gear" class="menu hide"><div class="sheet"></div></div><div id="look" class="menu hide"><div class="sheet"></div></div><div id="kit" class="menu hide"><div class="sheet"></div></div><div id="board" class="menu hide"><div class="sheet"></div></div><div id="black"></div><div id="map" class="menu hide"><div class="sheet"><h2>Field map</h2><div class="land"><canvas width="1400" height="1400"></canvas><div class="grows"></div></div><div class="ft"></div></div></div>`;
     document.body.append(ui);
     this.el = Object.fromEntries(['hud', 'mini', 'prompt', 'ring', 'feed', 'place', 'hints', 'toast', 'title', 'pause', 'pouch', 'map', 'pet', 'store', 'steed', 'black', 'craft', 'tool', 'trip', 'market', 'purse', 'order', 'orders', 'watch', 'air', 'mark', 'sow', 'pens', 'gear', 'look', 'kit', 'alarm', 'trace', 'board', 'quests'].map((k) => [k, $('#' + k, ui)]));
     this.bar = $('#vitals .bar', ui); this.fill = $('i', this.bar); this.cap = $('s', this.bar); this.foodBar = $('#vitals .food', ui); this.foodFill = $('i', this.foodBar); this.arc = $('#ring circle + circle', ui); this.mctx = $('#mini canvas', ui).getContext('2d'); this.rg = $('.rg', ui);
@@ -144,20 +145,27 @@ export class Hud {
   /** Where a point of the map canvas lies in the world. */
   mapAt(e) { const cv = e.target, s = (PLAY * 2 + 60) / cv.clientWidth, f = (v) => clamp(v * s - PLAY - 30, -PLAY, PLAY); return [f(e.offsetX), f(e.offsetY)]; }
   /** marks: the hunter's markers in order; cur: where the cursor is. */
-  drawMap(p, yaw, seen, nests, marks, cur, pits = [], webs = []) {
-    const cv = $('#map canvas', this.ui), out = cv.getContext('2d'), W = cv.width, s = W / (PLAY * 2 + 60), P = (v) => (v + PLAY + 30) * s, im = 1024 / SIZE, key = `${seen.size}|${nests.found.size}`;
-    if (this.sheetKey !== key) { this.sheetKey = key; const c = (this.sheet ||= document.createElement('canvas')); c.width = c.height = W; this.drawSheet(c.getContext('2d'), W, P, im, seen, nests); }
+  /** grow: what grows where, { id: the one picked or '', nodes, inv, mapped: those whose areas are known, pick }. */
+  drawMap(p, yaw, seen, nests, marks, cur, pits = [], webs = [], grow) {
+    const cv = $('#map canvas', this.ui), out = cv.getContext('2d'), W = cv.width, s = W / (PLAY * 2 + 60), P = (v) => (v + PLAY + 30) * s, im = 1024 / SIZE, shown = grow.mapped.has(grow.id) ? grow.id : '', key = `${seen.size}|${nests.found.size}|${shown}`; this.drawGrows(grow);
+    if (this.sheetKey !== key) { this.sheetKey = key; const c = (this.sheet ||= document.createElement('canvas')); c.width = c.height = W; this.drawSheet(c.getContext('2d'), W, P, im, seen, nests, { id: shown, nodes: grow.nodes }); }
     out.drawImage(this.sheet, 0, 0); if (marks.length) this.route(out, [[P(p.x), P(p.z)], ...marks.map(([a, b]) => [P(a), P(b)])], 4.5, [10, 13]);
     for (const o of pits) if (o.state !== 'patch' && o.state !== 'fill') this.pit(out, P(o.x), P(o.z), 15, o.state); for (const o of webs) if (o.state !== 'torn') this.web(out, P(o.x), P(o.z), 17, o.state); this.arrow(out, P(p.x), P(p.z), yaw, 24); marks.forEach(([a, b], i) => this.pin(out, P(a), P(b), 17, i + 1));
     const on = this.near(marks, cur); if (cur) { const [a, b] = [P(cur[0]), P(cur[1])]; for (const [c, w] of [['rgba(30,10,8,.8)', 8], [on >= 0 ? '#ffd2d8' : '#fff4d8', 3.6]]) { out.strokeStyle = c; out.lineWidth = w; out.beginPath(); out.arc(a, b, on >= 0 ? 30 : 19, 0, 7); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { out.moveTo(a + u * 12, b + v * 12); out.lineTo(a + u * 30, b + v * 30); } out.stroke(); } }
-    const ft = `<span>${this.key('confirm')} ${on >= 0 ? 'Remove this marker' : marks.length ? 'Add to the route' : 'Place a marker'}</span>${marks.length ? `<span>${this.key('feed')} Clear markers</span>` : ''}<span>${this.key('back')} Close</span><span>${seen.size} of ${Object.keys(REGIONS).length} places discovered, ${nests.found.size} of ${nests.list.length} nests</span>`; if (ft !== this.mapFt) { this.mapFt = ft; $('#map .ft', this.ui).innerHTML = ft; }
+    const ft = `<span>${this.key('confirm')} ${on >= 0 ? 'Remove this marker' : marks.length ? 'Add to the route' : 'Place a marker'}</span>${marks.length ? `<span>${this.key('feed')} Clear markers</span>` : ''}<span>${this.key('prev')}${this.key('next')} What grows where</span><span>${this.key('back')} Close</span><span>${seen.size} of ${Object.keys(REGIONS).length} places discovered, ${nests.found.size} of ${nests.list.length} nests</span>`; if (ft !== this.mapFt) { this.mapFt = ft; $('#map .ft', this.ui).innerHTML = ft; }
+  }
+  /** The list beside the map: pick something to see where it grows, pick it again to hide the areas. */
+  drawGrows({ id, inv, mapped, pick }) {
+    const key = id + '|' + GROWS.map((i) => +(i.id in inv) + 2 * mapped.has(i.id)).join(''); if (key === this.growKey) return; this.growKey = key; const root = $('#map .grows', this.ui), it = ITEM[id], on = mapped.has(id), have = on || id in inv;
+    root.innerHTML = `<div class="herbs">${GROWS.map((i) => `<div class="slot on ${mapped.has(i.id) ? '' : 'no'} ${i.id === id ? 'sel' : ''}" data-i="${i.id}"><img src="${this.icons[i.id]}" alt=""></div>`).join('')}</div>${it ? `<h3>${have ? it.name : 'Not found yet'}</h3><p>${on ? it.where : 'Gather it once, or help somebody in the village who asks for it, and its areas show here.'}</p>` : `<h3>What grows where</h3><p>${mapped.size ? 'Pick something to see its areas.' : 'The areas of what you gather show here. People in the village know some, too.'}</p>`}`;
+    root.querySelectorAll('.slot').forEach((e) => (e.onclick = (ev) => { ev.stopPropagation(); pick(e.dataset.i === id ? '' : e.dataset.i); }));
   }
   /** The marker under the cursor, or -1. */
   near(marks, q) { let best = -1, bd = 62; if (q) marks.forEach(([a, b], i) => { const d = Math.hypot(a - q[0], b - 32 - q[1]); if (d < bd) { bd = d; best = i; } }); return best; }
   /** The printed part of the map: land, names, nests and houses. */
-  drawSheet(x, W, P, im, seen, nests) {
+  drawSheet(x, W, P, im, seen, nests, grow) {
     x.drawImage(this.mapImg, (HALF - PLAY - 30) * im, (HALF - PLAY - 30) * im, (PLAY * 2 + 60) * im, (PLAY * 2 + 60) * im, 0, 0, W, W);
-    const g = x.createRadialGradient(W / 2, W / 2, W * 0.38, W / 2, W / 2, W * 0.75); g.addColorStop(0, 'rgba(60,36,12,0)'); g.addColorStop(1, 'rgba(45,26,8,.55)'); x.fillStyle = g; x.fillRect(0, 0, W, W);
+    const g = x.createRadialGradient(W / 2, W / 2, W * 0.38, W / 2, W / 2, W * 0.75); g.addColorStop(0, 'rgba(60,36,12,0)'); g.addColorStop(1, 'rgba(45,26,8,.55)'); x.fillStyle = g; x.fillRect(0, 0, W, W); if (grow.id) paintGrowth(x, W, grow.nodes, grow.id);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
     for (const k in LABELS) { const on = seen.has(k); x.font = `700 ${on ? 30 : 26}px Cinzel, serif`; x.lineWidth = 7; x.strokeStyle = 'rgba(24,15,6,.82)'; x.fillStyle = on ? '#fff1d0' : 'rgba(255,241,208,.6)'; const t = on ? REGIONS[k][0] : '?', [a, b] = LABELS[k]; x.strokeText(t, P(a), P(b)); x.fillText(t, P(a), P(b)); }
     for (const n of nests.list) if (nests.found.has(n.id)) this.nest(x, P(n.x), P(n.z), 15);
@@ -225,12 +233,12 @@ export class Hud {
     const mine = asked.mine, open = asked.open, l = [...mine, ...open], q = l[sel], root = $('#board .sheet', this.ui), r = asked.rank, next = RANKS[r + 1], btn = (a, label, on, c = '') => `<button class="eat on ${c}" data-a="${a}" ${on ? '' : 'disabled'}>${this.key(a)} ${label}</button>`, coin = (v) => `<span class="sum">${COIN}${v}</span>`;
     const card = (o, i) => { const s = state(o), own = i < mine.length; return `<button class="note on ${i === sel ? 'sel' : ''} ${own && s.ready ? 'ok' : ''}" data-i="${i}"><img src="${this.noticeIcon(o)}" alt=""><b>${o.goal}</b><small>${own ? (s.ready ? 'Ready to hand in' : `${s.left} left`) : o.who}</small>${coin(asked.pays(o))}</button>`; };
     let body = '<p class="none">Nothing hangs here any more. New requests come at sunrise.</p>'; if (q) { const s = state(q), own = sel < mine.length, full = mine.length >= asked.limit, done = Math.min(s.have, q.n);
-      body = `<div class="paper"><img src="${this.noticeIcon(q)}" alt=""><h3>${q.goal}</h3><p class="say">${q.text}</p><p class="who">${q.who}</p><dl><dt>Where</dt><dd>${q.hint}</dd><dt>Time</dt><dd>${own ? `${s.left} left` : `About ${s.left}`}</dd>${q.kind === 'fetch' || (own && q.kind === 'watch') ? `<dt>${q.kind === 'watch' ? 'Watched' : 'You carry'}</dt><dd>${Math.floor(done)} of ${q.n}${q.kind === 'watch' ? ' seconds' : ''}</dd>` : ''}<dt>Reward</dt><dd>${coin(asked.pays(q))}<i>${'\u2605'.repeat(q.pts)}</i></dd></dl></div>
+      body = `<div class="paper"><img src="${this.noticeIcon(q)}" alt=""><h3>${q.goal}</h3><p class="say">${q.text}</p><p class="who">${q.who}</p><dl><dt>Where</dt><dd>${q.hint}${q.kind === 'fetch' ? (s.known ? '. The areas are on your map' : '. Take it on to get the areas on your map') : ''}</dd><dt>Time</dt><dd>${own ? `${s.left} left` : `About ${s.left}`}</dd>${q.kind === 'fetch' || (own && q.kind === 'watch') ? `<dt>${q.kind === 'watch' ? 'Watched' : 'You carry'}</dt><dd>${Math.floor(done)} of ${q.n}${q.kind === 'watch' ? ' seconds' : ''}</dd>` : ''}<dt>Reward</dt><dd>${coin(asked.pays(q))}<i>${'\u2605'.repeat(q.pts)}</i></dd></dl></div>
         ${own ? btn('confirm', s.ready ? (q.kind === 'fetch' || q.kind === 'big' ? 'Hand it over' : 'Report back') : { fetch: 'You do not have enough yet', big: 'You have not brought it yet', survey: 'You have not been there yet', watch: 'You have not watched long enough', trap: 'It has not been in a pit yet' }[q.kind], s.ready) + btn('take', 'Give it up', true, 'low') : btn('confirm', full ? `You already have ${mine.length} requests` : 'Take it on', !full)}`; }
     root.innerHTML = `<h2>Notice board<span class="cash">${COIN}<b>${(this.cash ?? money).toLocaleString('en')}</b></span></h2><div class="list"><h4>Taken on <i>${mine.length} of ${asked.limit}</i></h4>${mine.map(card).join('') || '<p class="none">Nothing yet</p>'}<h4>On the board</h4>${open.map((o, i) => card(o, i + mine.length)).join('') || '<p class="none">New requests come at sunrise</p>'}</div><div class="read">${body}</div>
       <div class="name"><b>${RANKS[r].name}</b><div class="bar"><i style="transform:scaleX(${next ? (asked.pts - RANKS[r].at) / (next.at - RANKS[r].at) : 1})"></i></div><span>${next ? `${next.at - asked.pts} more \u2605 to ${next.name}: ${next.gift[0].toLowerCase() + next.gift.slice(1)}` : 'The village could not think more of you'}</span></div>
       <div class="ft"><span>${this.key('back')} Close</span></div>`;
-    root.querySelectorAll('.note').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a)));
+    root.querySelectorAll('.note').forEach((e) => (e.onclick = () => pick(+e.dataset.i))); $('.note.sel', root)?.scrollIntoView({ block: 'nearest' }); root.querySelectorAll('.eat').forEach((e) => (e.onclick = () => act(e.dataset.a)));
   }
   fade(on) { this.el.black.classList.toggle('on2', on); }
   setPrompt(node, item, pos, key = 'gather') {
